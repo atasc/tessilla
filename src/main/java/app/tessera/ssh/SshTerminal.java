@@ -15,6 +15,7 @@ import java.io.InterruptedIOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -23,6 +24,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** A shell on a remote host. */
 public final class SshTerminal implements TerminalSession {
 
+    /** Longest time that a closed terminal keeps its connection, to remove incomplete files. */
+    private static final Duration HOLD_LIMIT = Duration.ofSeconds(5);
+
     private final ConnectionPool.Lease lease;
     private final FileAccess fileAccess;
     private final String fileId;
@@ -30,6 +34,7 @@ public final class SshTerminal implements TerminalSession {
     private final OutputStream input;
     private final InputStream output;
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final Holds holds = new Holds();
 
     private SshTerminal(ConnectionPool.Lease lease, SshSetup setup, ChannelShell channel) {
         this.lease = lease;
@@ -170,6 +175,11 @@ public final class SshTerminal implements TerminalSession {
             }
 
             @Override
+            public Hold hold() throws IOException {
+                return holds.add();
+            }
+
+            @Override
             public String id() {
                 return fileId;
             }
@@ -202,7 +212,59 @@ public final class SshTerminal implements TerminalSession {
             // Other terminals may be using the connection, so the server must be told to end this shell.
             // An immediate close would not tell it. This one does not wait for the answer.
             channel.close(false);
-            lease.release();
+            if (holds.endIfNone()) {
+                lease.release();
+            } else {
+                // Not a daemon, so Tessera waits for it before it ends.
+                Thread.ofPlatform().daemon(false).name("ssh-finish").start(() -> {
+                    holds.awaitEnd(HOLD_LIMIT);
+                    lease.release();
+                });
+            }
+        }
+    }
+
+    /** Counts what still needs the connection. Nothing can be added after the end. */
+    private static final class Holds {
+
+        private int count;
+        private boolean ended;
+
+        private synchronized FileSource.Hold add() throws IOException {
+            if (ended) {
+                throw new IOException("La connessione è stata chiusa");
+            }
+            count++;
+            var released = new AtomicBoolean();
+            return () -> {
+                if (released.compareAndSet(false, true)) {
+                    remove();
+                }
+            };
+        }
+
+        private synchronized void remove() {
+            count--;
+            notifyAll();
+        }
+
+        private synchronized boolean endIfNone() {
+            ended = count == 0;
+            return ended;
+        }
+
+        /** Waits for everything to finish, but not longer than the limit. */
+        private synchronized void awaitEnd(Duration limit) {
+            long deadline = System.nanoTime() + limit.toNanos();
+            try {
+                for (long left = limit.toMillis(); count > 0 && left > 0;
+                     left = (deadline - System.nanoTime()) / 1_000_000) {
+                    wait(left);
+                }
+            } catch (InterruptedException _) {
+                // Nobody does this. Closing the connection now is still right.
+            }
+            ended = true;
         }
     }
 

@@ -7,6 +7,7 @@ import app.tessera.terminal.LocalTerminal;
 import app.tessera.terminal.TerminalSession;
 import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
+import app.tessera.testing.TestShell;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Menu;
@@ -213,7 +214,7 @@ class MultipleWindowsTest implements Windows {
     // --- Helpers ---
 
     private TerminalSession openShell(int columns, int rows, Object prompts) throws IOException {
-        var session = LocalTerminal.open(List.of("/bin/bash", "--norc", "--noprofile", "-i"), columns, rows);
+        var session = LocalTerminal.open(TestShell.COMMAND, columns, rows);
         sessions.add(session);
         return session;
     }

@@ -11,6 +11,7 @@ import app.tessera.terminal.TerminalSession;
 import app.tessera.settings.Theme;
 import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
+import app.tessera.testing.TestShell;
 import app.tessera.testing.Menus;
 import app.tessera.workspace.TabId;
 import app.tessera.workspace.Workspace;
@@ -838,7 +839,7 @@ class WorkspaceViewTest {
     // --- Helpers ---
 
     private TerminalSession openShell(int columns, int rows) throws IOException {
-        var session = LocalTerminal.open(List.of("/bin/bash", "--norc", "--noprofile", "-i"), columns, rows);
+        var session = LocalTerminal.open(TestShell.COMMAND, columns, rows);
         sessions.add(session);
         return session;
     }

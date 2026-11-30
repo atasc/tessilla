@@ -109,7 +109,7 @@ public final class LocalTerminal implements TerminalSession {
         } else {
             process.destroy();
         }
-        Thread.ofPlatform().name("terminal-reaper-" + process.pid()).start(() -> {
+        Thread.ofPlatform().daemon(false).name("terminal-reaper-" + process.pid()).start(() -> {
             try {
                 if (!process.waitFor(HANGUP_GRACE_MILLIS, TimeUnit.MILLISECONDS)) {
                     process.destroyForcibly();
