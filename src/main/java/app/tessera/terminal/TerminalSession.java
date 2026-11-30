@@ -50,5 +50,10 @@ public interface TerminalSession extends Terminal {
         default String restartLabel() {
             return "Riavvia";
         }
+
+        /** Whether these sessions are connections to a host, which Space opens again after they end. */
+        default boolean reconnects() {
+            return false;
+        }
     }
 }

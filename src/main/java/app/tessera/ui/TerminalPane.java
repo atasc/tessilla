@@ -3,6 +3,7 @@ package app.tessera.ui;
 import app.tessera.files.FileSource;
 import app.tessera.ssh.PortForwards;
 import app.tessera.terminal.Appearance;
+import app.tessera.terminal.FinalMessage;
 import app.tessera.terminal.TerminalSession;
 import app.tessera.terminal.UserCancellation;
 import app.tessera.terminal.UserPrompts.Prompt;
@@ -23,6 +24,8 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.input.ContextMenuEvent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
@@ -57,6 +60,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private static final double SIDE_WIDTH = 0.45;
     /** Seconds after which the pane shows how long it has been waiting. */
     private static final int SHOW_WAIT_AFTER = 3;
+    private static final String RECONNECT_HINT = "Premi Spazio per riconnetterti";
 
     private final StackPane content = new StackPane();
     private final Label openingText = new Label();
@@ -76,6 +80,8 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private Appearance appearance;
     private Run run;
     private PromptForm prompt;
+    /** Whether the current session has ended, or could not be opened. */
+    private boolean ended;
     private boolean closed;
 
     public TerminalPane(TerminalSession.Factory factory, Appearance appearance, Runnable onCloseRequest) {
@@ -180,6 +186,34 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
                 onMenuRequest.accept(event);
             }
             event.consume();
+        });
+    }
+
+    /**
+     * After the end of a connection, Space opens it again. As with a button, this happens when the key
+     * is released: otherwise the space could reach the new session, or the field of a password.
+     */
+    private void installReconnect(TerminalView view) {
+        var pressed = new boolean[1];
+        view.addEventFilter(KeyEvent.ANY, event -> {
+            if (!ended || !factory.reconnects() || isInTextField(event.getTarget()) || event.isShiftDown()
+                    || event.isControlDown() || event.isAltDown() || event.isMetaDown()) {
+                return;
+            }
+            if (event.getEventType() == KeyEvent.KEY_TYPED) {
+                if (event.getCharacter().equals(" ")) {
+                    event.consume();
+                }
+            } else if (event.getCode() == KeyCode.SPACE) {
+                event.consume();
+                if (event.getEventType() == KeyEvent.KEY_PRESSED) {
+                    pressed[0] = true;
+                } else if (pressed[0]) {
+                    // The space being typed when the connection ended was pressed before.
+                    pressed[0] = false;
+                    restart();
+                }
+            }
         });
     }
 
@@ -393,6 +427,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private void start() {
         var current = new Run();
         run = current;
+        ended = false;
         applyAppearance();
         current.view.terminalStateProperty().subscribe(state -> onState(current, state));
         // Until the program sets a title, GhosttyFX shows a generic one.
@@ -403,6 +438,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
             }
         });
         installMenu(current.view);
+        installReconnect(current.view);
         content.getChildren().setAll(current.view);
     }
 
@@ -412,10 +448,10 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         }
         switch (state) {
             case TerminalState.Failed(var error) when error instanceof UserCancellation ->
-                    showEnded(describe(error), false);
+                    showEnded(withHint(describe(error)), false);
             case TerminalState.Failed(var error) -> {
                 LOG.warn("Terminal session failed", error);
-                showEnded("Sessione non riuscita: " + describe(error), true);
+                showEnded(withHint("Sessione non riuscita: " + describe(error)), true);
             }
             case TerminalState.Closed() -> {
                 var code = source.exitCode();
@@ -432,7 +468,22 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         }
     }
 
+    /** Adds how to connect. After a session that was open, {@link #withFinalMessage} explains it. */
+    private String withHint(String text) {
+        return factory.reconnects() ? text.replaceFirst("\\.$", "") + ". " + RECONNECT_HINT + "." : text;
+    }
+
+    private Terminal withFinalMessage(TerminalSession session) throws Exception {
+        if (!factory.reconnects()) {
+            return session;
+        }
+        // The name of a host must not send commands to the terminal.
+        var name = factory.title().replaceAll("\\p{Cc}", "");
+        return new FinalMessage(session, "\033[7m SSH \033[0m " + name + ": sessione chiusa", RECONNECT_HINT);
+    }
+
     private void showEnded(String text, boolean problem) {
+        ended = true;
         // Includes the button that cancels, which is no longer in the pane.
         boolean hadFocus = Focus.isInside(this) || getScene() != null && getScene().getFocusOwner() == cancelOpening;
         var message = new Label(text);
@@ -456,7 +507,12 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         setBottom(bar);
         // A session ending in the background must not steal the keyboard from another pane.
         if (hadFocus) {
-            restart.requestFocus();
+            if (factory.reconnects() && (files == null || !files.isWide())) {
+                // Only Space connects again, and the text can still be scrolled and copied.
+                run.view.requestFocus();
+            } else {
+                restart.requestFocus();
+            }
         }
     }
 
@@ -492,7 +548,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private void cancelOpening() {
         if (run.cancelOpening()) {
             hideOpening();
-            showEnded("Connessione annullata", false);
+            showEnded(withHint("Connessione annullata"), false);
         }
     }
 
@@ -589,7 +645,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
                 showForwardProblems(this);
                 openRequestedFiles(this);
             });
-            return opened;
+            return withFinalMessage(opened);
         }
 
         private synchronized boolean isCancelled() {

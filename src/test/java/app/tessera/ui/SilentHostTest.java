@@ -91,11 +91,12 @@ class SilentHostTest {
             await("not connecting", 5_000, () -> !opening().isEmpty());
             run(() -> cancelButton().requestFocus());
             run(() -> cancelButton().fire());
-            assertEquals(List.of("Connessione annullata"), get(this::endings));
+            var cancelled = List.of("Connessione annullata. Premi Spazio per riconnetterti.");
+            assertEquals(cancelled, get(this::endings));
             assertEquals("", get(this::opening));
             assertTrue(get(() -> Focus.isInside(view)), "the keyboard must stay in the pane");
             Thread.sleep(500);
-            assertEquals(List.of("Connessione annullata"), get(this::endings), "the end must not change later");
+            assertEquals(cancelled, get(this::endings), "the end must not change later");
 
             run(() -> button("Riconnetti").fire());
             await("not connecting again", 5_000, () -> !opening().isEmpty() && endings().isEmpty());

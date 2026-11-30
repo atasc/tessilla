@@ -221,6 +221,10 @@ record Child(LayoutNode node, double weight) {}
   verificano entrambe le chiavi e le credenziali di un host non vengono mai provate sull'altro.
 - Canale shell con PTY `xterm-256color`, ridimensionamento, keepalive e timeout. Alla disconnessione
   il pannello resta aperto e propone di riconnettersi.
+  - Quando una sessione finisce, anche con `exit`, il terminale mostra "sessione chiusa" e "Premi Spazio
+    per riconnetterti". Prima esce dai programmi a tutto schermo e disattiva il mouse (`FinalMessage`).
+  - Solo Spazio riconnette, quando viene rilasciato: così non arriva alla nuova sessione né al campo
+    della password. Vale anche dopo una connessione non riuscita o annullata, ma non per le shell locali.
 - L'inoltro dell'agent resta disattivato.
 - Ogni host della catena ha un proprio client MINA. Per il jump host si apre una porta su
   `127.0.0.1`, attiva fino alla fine della connessione. Altri utenti del computer potrebbero
