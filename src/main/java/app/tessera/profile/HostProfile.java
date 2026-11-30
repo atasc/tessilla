@@ -76,6 +76,12 @@ public record HostProfile(UUID id, String name, String group, String host, int p
         }
     }
 
+    /** A different host with the same settings. */
+    HostProfile copy(String newName) {
+        return new HostProfile(UUID.randomUUID(), newName, group, host, port, user, auth, keyFile, jump,
+                credential, forwards, reuse, files, startCommand);
+    }
+
     /** The address, with the user when it does not depend on the vault. */
     public String label() {
         return credential == null

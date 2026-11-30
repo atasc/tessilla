@@ -246,6 +246,55 @@ class HostsPaneTest {
     }
 
     @Test
+    void duplicatesAHostOnlyWhenSaved() throws Exception {
+        assertTrue(Fx.call(() -> pane.lookup("#duplicate-button").isDisabled()), "nothing is selected");
+        // The vault is locked: the credential must be kept even if its name is not known.
+        var jump = new HostProfile(UUID.randomUUID(), "bastion", "Lavoro", "bastion.test", 22,
+                "anna", AuthMethod.AUTO, "", null, null);
+        var original = new HostProfile(UUID.randomUUID(), "web", "Lavoro", "web.test", 2222, "marco",
+                AuthMethod.KEY, "~/.ssh/web", jump.id(), UUID.randomUUID(),
+                List.of(new PortForward(PortForward.Kind.LOCAL, "127.0.0.1", 8080, "db.test", 5432)), false,
+                new FileAccess(FileAccess.Protocol.SCP, "sudo su -"), "sudo su -");
+        store.save(jump);
+        store.save(original);
+        // Reloads the list.
+        write("host-search", "web");
+        run(() -> list().getSelectionModel().selectLast());
+
+        press("duplicate-button");
+        assertEquals("web (copia)", field("host-name").getText());
+        themes("hosts-duplicate");
+        press("cancel-button");
+        assertEquals(List.of(jump, original), store.hosts());
+
+        press("duplicate-button");
+        press("save-button");
+        assertEquals("", error());
+        var hosts = ProfileStore.open(directory.resolve("profiles.json")).hosts();
+        assertEquals(3, hosts.size());
+        assertEquals(original, hosts.get(1), "the original must not change");
+        var copy = hosts.get(2);
+        assertNotEquals(original.id(), copy.id());
+        assertEquals(new HostProfile(copy.id(), "web (copia)", original.group(), original.host(), original.port(),
+                original.user(), original.auth(), original.keyFile(), original.jump(), original.credential(),
+                original.forwards(), original.reuse(), original.files(), original.startCommand()), copy);
+        press("connect-button");
+        assertEquals(copy, opened.getFirst(), "the copy must be selected");
+        themes("hosts-duplicated");
+    }
+
+    private void themes(String picture) throws Exception {
+        for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
+            run(() -> {
+                themes.set(theme);
+                pane.applyCss();
+                pane.layout();
+            });
+            Fx.save(Fx.snapshot(pane), picture + "-" + theme);
+        }
+    }
+
+    @Test
     void editsForwardedPortsAndSharing() throws Exception {
         press("new-button");
         write("host-name", "web");

@@ -110,16 +110,20 @@ public final class HostsPane extends BorderPane {
 
         var quickRow = new HBox(8, quick, button("Connetti", "quick-button", this::quickConnect));
         var edit = button("Modifica", "edit-button", () -> selected().ifPresent(this::edit));
+        var duplicate = button("Duplica", "duplicate-button", () -> selected().ifPresent(this::duplicate));
+        duplicate.setTooltip(new Tooltip("Crea un nuovo host con le stesse impostazioni"));
         var delete = button("Elimina", "delete-button", () -> selected().ifPresent(this::delete));
         var connect = button("Connetti", "connect-button", () -> selected().ifPresent(this::connect));
         var files = button("File", "files-button", () -> selected().ifPresent(onFiles));
         files.setTooltip(new Tooltip("Apre l'host con il gestore file"));
         var noHost = list.getSelectionModel().selectedItemProperty().map(row -> !(row instanceof HostRow)).orElse(true);
         edit.disableProperty().bind(noHost);
+        duplicate.disableProperty().bind(noHost);
         delete.disableProperty().bind(noHost);
         connect.disableProperty().bind(noHost);
         files.disableProperty().bind(noHost);
-        var buttons = new HBox(8, button("Nuovo", "new-button", () -> edit(null)), edit, delete,
+        var buttons = new HBox(8, button("Nuovo", "new-button", () -> showEditor("Nuovo host", null, null)), edit,
+                duplicate, delete,
                 button("Importa…", "import-button", this::importHosts), spacer(), files, connect);
         listPage = new VBox(8, new Label("Connessione rapida"), quickRow, new Label("Host salvati"),
                 search, list, notice, buttons);
@@ -186,10 +190,23 @@ public final class HostsPane extends BorderPane {
     }
 
     private void edit(HostProfile profile) {
+        showEditor("Modifica host", profile, profile);
+    }
+
+    /** The copy is saved only if the user confirms it. */
+    private void duplicate(HostProfile profile) {
+        showEditor("Duplica host", store.duplicate(profile), profile);
+    }
+
+    /**
+     * @param initial  contents of the form, or null for an empty one
+     * @param selected host to select in the list if the user cancels, or null
+     */
+    private void showEditor(String heading, HostProfile initial, HostProfile selected) {
         error.setText("");
-        var editor = new HostEditor(profile, store.hosts(), defaultUser, keyChooser,
+        var editor = new HostEditor(initial, store.hosts(), defaultUser, keyChooser,
                 vault::credentials, onCredentials);
-        var title = new Label(profile == null ? "Nuovo host" : "Modifica host");
+        var title = new Label(heading);
         title.getStyleClass().add("page-title");
         var note = new Label("Con una credenziale, utente e accesso vengono dal vault. "
                 + "Altrimenti password e passphrase ti saranno chieste quando ti connetti.");
@@ -201,7 +218,7 @@ public final class HostsPane extends BorderPane {
             showList(changed);
         }));
         save.setDefaultButton(true);
-        var cancel = button("Annulla", "cancel-button", () -> showList(profile));
+        var cancel = button("Annulla", "cancel-button", () -> showList(selected));
         cancel.setCancelButton(true);
         var form = new ScrollPane(editor);
         form.setFitToWidth(true);

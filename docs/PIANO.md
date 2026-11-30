@@ -385,6 +385,8 @@ conferma, la cartella del terminale e file grandi su una rete lenta o interrotta
 - **Port forwarding** locale, remoto e dinamico (SOCKS). Le porte si salvano nell'host, dove si aprono
   alla connessione, oppure si gestiscono dal pannello **Porte inoltrate** (`Ctrl+Shift+G`). Se una porta
   non si apre, un avviso lo segnala e il terminale funziona lo stesso.
+- **Duplica**, nella finestra degli host, apre il modulo con tutte le impostazioni dell'host scelto e un
+  nome nuovo. La copia ha un proprio ID e si crea solo con **Salva**.
 - **Importazione** dalla finestra degli host (**Importa…**): si vede l'elenco e si scelgono gli host. I
   file di origine non vengono modificati.
   - **`~/.ssh/config`:** alias, modelli, `Include` e `Match all`, con le precedenze di OpenSSH. Non si
