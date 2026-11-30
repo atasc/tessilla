@@ -20,7 +20,7 @@ import javafx.scene.layout.Priority;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 /** Form for one credential. Saved secrets are never shown: an empty field keeps the saved one. */
 final class CredentialEditor extends GridPane {
@@ -38,7 +38,7 @@ final class CredentialEditor extends GridPane {
     private final CheckBox withoutPassphrase = new CheckBox("La chiave non ha una passphrase");
 
     /** @param existing the credential to change, or null to create one */
-    CredentialEditor(Credential existing, String defaultUser, Supplier<Optional<Path>> keyChooser) {
+    CredentialEditor(Credential existing, String defaultUser, Function<String, Optional<Path>> keyChooser) {
         this.existing = existing;
         getStyleClass().add("form");
         var grow = new ColumnConstraints();
@@ -68,7 +68,8 @@ final class CredentialEditor extends GridPane {
 
         var browse = new Button("Sfoglia…");
         browse.setMinWidth(USE_PREF_SIZE);
-        browse.setOnAction(_ -> keyChooser.get().ifPresent(path -> keyFile.setText(path.toString())));
+        browse.setOnAction(_ -> keyChooser.apply(keyFile.getText())
+                .ifPresent(path -> keyFile.setText(path.toString())));
         HBox.setHgrow(keyFile, Priority.ALWAYS);
 
         // Fixed rows: getRowCount() ignores hidden ones. Only one type is visible, so they share row 3.
