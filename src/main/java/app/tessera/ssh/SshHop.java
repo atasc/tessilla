@@ -113,7 +113,14 @@ final class SshHop implements AutoCloseable {
     private void connect(String address, int port) throws IOException {
         // Never read ~/.ssh/config or the default keys behind our back.
         client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
-        client.setServerKeyVerifier((_, _, key) -> verify(key));
+        client.setServerKeyVerifier((current, _, key) -> {
+            boolean accepted = verify(key);
+            if (!accepted) {
+                // The reason is already known. Closing now keeps SSHD from reporting it as an error of its own.
+                current.close(true);
+            }
+            return accepted;
+        });
         var signatures = plainSignatures();
         client.setUserAuthFactories(authFactories(signatures));
         client.setSignatureFactories(hostSignatures(signatures));
@@ -236,7 +243,7 @@ final class SshHop implements AutoCloseable {
     }
 
     private List<KeyPair> loadKeys(SessionContext context) {
-        if (host.auth() != AuthMethod.AUTO && host.auth() != AuthMethod.KEY) {
+        if (failure != null || host.auth() != AuthMethod.AUTO && host.auth() != AuthMethod.KEY) {
             return List.of();
         }
         if (host.keyFile().isPresent()) {
@@ -317,7 +324,8 @@ final class SshHop implements AutoCloseable {
 
         /** Returns the saved password the first time, so a wrong one cannot lock the account. */
         private Optional<String> takeSavedPassword() {
-            if (savedPasswordUsed || host.auth() != AuthMethod.PASSWORD) {
+            if (failure != null || savedPasswordUsed || host.auth() != AuthMethod.PASSWORD
+                    || host.secret().isEmpty()) {
                 return Optional.empty();
             }
             savedPasswordUsed = true;
@@ -325,15 +333,13 @@ final class SshHop implements AutoCloseable {
         }
 
         @Override
-        public String resolveAuthPasswordAttempt(ClientSession current) throws SshFailure {
+        public String resolveAuthPasswordAttempt(ClientSession current) {
             var saved = takeSavedPassword();
             if (saved.isPresent()) {
                 return saved.get();
             }
-            var retry = passwordAttempts++ > 0 ? "Password errata, riprova."
-                    : host.secret().isPresent() ? "La password salvata non è stata accettata." : "";
-            return askOrFail(new Prompt("Password per " + host.label(), retry,
-                    List.of(new Field("Password", true)), "Accedi")).getFirst();
+            return ask(new Prompt("Password per " + host.label(), passwordProblem(),
+                    List.of(new Field("Password", true)), "Accedi")).map(List::getFirst).orElse(null);
         }
 
         @Override
@@ -342,23 +348,22 @@ final class SshHop implements AutoCloseable {
             if (prompt.length == 0) {
                 return new String[0];
             }
+            var problem = "";
             if (prompt.length == 1 && !echo[0] && PASSWORD_PROMPT.matcher(clean(prompt[0])).matches()) {
                 var saved = takeSavedPassword();
                 if (saved.isPresent()) {
                     return new String[]{saved.get()};
                 }
+                problem = passwordProblem();
             }
             var fields = IntStream.range(0, prompt.length)
                     .mapToObj(i -> new Field(clean(prompt[i]), !echo[i]))
                     .toList();
             var text = (clean(name) + "\n" + clean(instruction)).strip();
-            var message = text.isEmpty() ? "" : "Messaggio del server:\n" + text;
-            try {
-                return askOrFail(new Prompt("Richiesta di " + host.label(), message, fields, "Invia"))
-                        .toArray(String[]::new);
-            } catch (SshFailure _) {
-                return null;
-            }
+            var message = text.isEmpty() ? problem : (problem + "\n\nMessaggio del server:\n" + text).strip();
+            return ask(new Prompt("Richiesta di " + host.label(), message, fields, "Invia"))
+                    .map(answers -> answers.toArray(String[]::new))
+                    .orElse(null);
         }
 
         @Override
@@ -368,12 +373,30 @@ final class SshHop implements AutoCloseable {
             return null;
         }
 
-        private List<String> askOrFail(Prompt prompt) throws SshFailure {
+        /** Explains why a password is needed again. The server never says why it refused one. */
+        private String passwordProblem() {
+            boolean root = host.user().equals("root");
+            if (passwordAttempts++ > 0) {
+                return "Password errata, riprova." + (root
+                        ? " Il server potrebbe anche non permettere a root di accedere con la password." : "");
+            }
+            if (!savedPasswordUsed) {
+                return "";
+            }
+            return "Il server ha rifiutato la password salvata. Potrebbe essere errata" + (root
+                    ? ", oppure il server potrebbe non permettere a root di accedere con la password." : ".");
+        }
+
+        /** Empty after a refusal. Throwing here would make SSHD log the user's choice as an error. */
+        private Optional<List<String>> ask(Prompt prompt) {
+            if (failure != null) {
+                return Optional.empty();
+            }
             try {
-                return prompts.ask(prompt);
+                return Optional.of(prompts.ask(prompt));
             } catch (SshFailure e) {
                 fail(e);
-                throw e;
+                return Optional.empty();
             }
         }
     }
@@ -410,7 +433,7 @@ final class SshHop implements AutoCloseable {
                     return known;
                 }
                 case InterruptedIOException _ -> {
-                    return new SshFailure("Connessione annullata", error);
+                    return new SshCancelled();
                 }
                 case UnknownHostException _ -> {
                     return new SshFailure("Host " + host.host() + " non trovato", error);
