@@ -3,7 +3,7 @@ package app.tessera.ssh;
 import java.io.IOException;
 
 /** A connection problem with a message meant for the user. */
-public final class SshFailure extends IOException {
+public sealed class SshFailure extends IOException permits SshCancelled {
 
     public SshFailure(String message) {
         super(message);

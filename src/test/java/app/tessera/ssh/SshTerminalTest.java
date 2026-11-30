@@ -16,6 +16,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -27,8 +29,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -70,6 +77,8 @@ class SshTerminalTest {
         assertTrue(prompts.titles().getFirst().startsWith("Host sconosciuto"));
         assertTrue(prompts.asked.getFirst().message().contains("SHA256:"));
         assertEquals(List.of("sbagliata", "giusta"), server.passwords);
+        assertEquals("", prompts.asked.get(1).message(), "there is no saved password to blame");
+        assertEquals("Password errata, riprova.", prompts.asked.get(2).message());
 
         var output = new Output(terminal);
         output.await("[xterm-256color 90x30]");
@@ -233,7 +242,17 @@ class SshTerminalTest {
         server.passwords.clear();
         open(saved(server, "vecchia"), prompts);
         assertEquals(List.of("vecchia", "giusta"), server.passwords);
-        assertEquals("La password salvata non è stata accettata.", prompts.asked.getLast().message());
+        assertEquals("Il server ha rifiutato la password salvata. Potrebbe essere errata.",
+                prompts.asked.getLast().message());
+
+        server.passwords.clear();
+        var wrong = new FakePrompts(prompt -> Optional.of(prompt.fields().isEmpty() ? List.of() : List.of("errata")));
+        var asRoot = new SshHost("127.0.0.1", server.port(), "root", AuthMethod.PASSWORD, Optional.empty(),
+                Optional.of(new Secret("vecchia")));
+        assertTrue(failure(asRoot, wrong).startsWith("Accesso rifiutato"));
+        assertEquals(1, server.passwords.stream().filter("vecchia"::equals).count());
+        assertTrue(wrong.asked.getFirst().message().endsWith("non permettere a root di accedere con la password."));
+        assertTrue(wrong.asked.get(1).message().startsWith("Password errata, riprova. Il server potrebbe"));
         assertFalse(saved(server, "vecchia").toString().contains("vecchia"));
     }
 
@@ -244,6 +263,7 @@ class SshTerminalTest {
             assertEquals("segreta", interactiveAnswer(plain, false, prompts), plain);
             assertEquals(1, prompts.asked.size(), plain);
         }
+        rejectedSavedPasswordIsExplainedInInteractiveLogins();
         for (var other : List.of("One-time password:", "Password OTP:", "Verification code:", "Codice:",
                 "New password:", "Password (token):", "Passphrase:")) {
             var prompts = FakePrompts.answering("codice");
@@ -253,8 +273,20 @@ class SshTerminalTest {
         assertEquals("codice", interactiveAnswer("Password:", true, FakePrompts.answering("codice")), "visible field");
     }
 
-    /** Logs in with the saved password "segreta" and returns what the server received. */
+    private void rejectedSavedPasswordIsExplainedInInteractiveLogins() throws Exception {
+        var prompts = FakePrompts.answering("giusta");
+        assertEquals("giusta", interactiveAnswer("Password:", false, prompts, "giusta"));
+        assertEquals("Il server ha rifiutato la password salvata. Potrebbe essere errata.",
+                prompts.asked.getLast().message());
+    }
+
     private String interactiveAnswer(String prompt, boolean echo, FakePrompts prompts) throws Exception {
+        return interactiveAnswer(prompt, echo, prompts, null);
+    }
+
+    /** Logs in with the saved password "segreta" and returns what the server received. */
+    private String interactiveAnswer(String prompt, boolean echo, FakePrompts prompts, String accepted)
+            throws Exception {
         var received = new AtomicReference<String>();
         var server = register(new TestServer(TestServer.ecKey(), null));
         server.server.setPasswordAuthenticator(null);
@@ -273,12 +305,61 @@ class SshTerminalTest {
             @Override
             public boolean authenticate(ServerSession session, String user, List<String> responses) {
                 received.set(responses.getFirst());
-                return true;
+                return accepted == null || accepted.equals(responses.getFirst());
             }
         });
         server.start();
         open(saved(server, "segreta"), prompts);
         return received.get();
+    }
+
+    /** Refusing a prompt is a normal choice: no errors in the log, and no other prompt after it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"password", "interactive", "passphrase", "host key"})
+    void refusingAPromptIsNotAnError(String kind) throws Exception {
+        var key = keygen("locked", "ed25519", "prova-123");
+        var server = register(new TestServer(TestServer.ecKey(), "segreta"));
+        // Other methods stay available, so SSHD could try them after the refusal.
+        server.server.setKeyboardInteractiveAuthenticator(challenge("123456"));
+        server.server.setPublickeyAuthenticator(accept(key));
+        if (kind.equals("interactive")) {
+            server.requireMethods("keyboard-interactive password");
+        }
+        server.start();
+        var host = switch (kind) {
+            case "password" -> saved(server, "vecchia");
+            case "passphrase" -> host(server, AuthMethod.AUTO, key);
+            default -> host(server, AuthMethod.AUTO);
+        };
+        var warnings = new CopyOnWriteArrayList<String>();
+        var handler = new Handler() {
+            @Override
+            public void publish(LogRecord entry) {
+                if (entry.getLevel().intValue() >= Level.WARNING.intValue()) {
+                    warnings.add(entry.getLoggerName() + ": " + entry.getMessage());
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        var logger = Logger.getLogger("org.apache.sshd.client");
+        var prompts = new FakePrompts(prompt ->
+                prompt.fields().isEmpty() && !kind.equals("host key") ? Optional.of(List.of()) : Optional.empty());
+        logger.addHandler(handler);
+        try {
+            assertEquals("Connessione annullata", failure(host, prompts));
+            assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().isEmpty(), 5_000));
+        } finally {
+            logger.removeHandler(handler);
+        }
+        assertEquals(kind.equals("host key") ? 1 : 2, prompts.asked.size(), prompts.titles().toString());
+        assertEquals(List.of(), warnings);
     }
 
     @Test

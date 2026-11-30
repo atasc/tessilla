@@ -1,5 +1,6 @@
 package app.tessera.profile;
 
+import app.tessera.ssh.SshCancelled;
 import app.tessera.ssh.SshFailure;
 import app.tessera.ssh.SshHost;
 import app.tessera.ssh.SshRoute;
@@ -85,17 +86,17 @@ public final class RouteResolver {
             // It may have been unlocked just before the subscription.
             dismissIfUnlocked(answer);
             return Optional.of(answer.get()
-                    .orElseThrow(() -> new SshFailure("Connessione annullata"))
+                    .orElseThrow(SshCancelled::new)
                     .getFirst());
         } catch (InterruptedException _) {
             answer.cancel(false);
             Thread.currentThread().interrupt();
-            throw new SshFailure("Connessione annullata");
+            throw new SshCancelled();
         } catch (CancellationException | ExecutionException _) {
             if (vault.state() == Vault.State.UNLOCKED) {
                 return Optional.empty();
             }
-            throw new SshFailure("Connessione annullata");
+            throw new SshCancelled();
         }
     }
 

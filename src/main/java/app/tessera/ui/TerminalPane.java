@@ -2,6 +2,7 @@ package app.tessera.ui;
 
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.TerminalSession;
+import app.tessera.terminal.UserCancellation;
 import app.tessera.terminal.UserPrompts.Prompt;
 import io.github.vlaaad.ghosttyfx.Terminal;
 import io.github.vlaaad.ghosttyfx.TerminalState;
@@ -119,6 +120,8 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
             return;
         }
         switch (state) {
+            case TerminalState.Failed(var error) when error instanceof UserCancellation ->
+                    showEnded(describe(error), false);
             case TerminalState.Failed(var error) -> {
                 LOG.warn("Terminal session failed", error);
                 showEnded("Sessione non riuscita: " + describe(error), true);

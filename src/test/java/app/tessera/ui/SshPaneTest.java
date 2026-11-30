@@ -245,6 +245,24 @@ class SshPaneTest {
     }
 
     @Test
+    void refusingAPromptEndsTheConnectionWithoutAnError() throws Exception {
+        server = new TestServer(TestServer.ecKey(), "giusta").start();
+        var host = new SshHost("127.0.0.1", server.port(), "anna", AuthMethod.AUTO, Optional.empty());
+        var environment = new SshEnvironment(
+                new KnownHosts(directory.resolve("known_hosts"), List.of()), Optional.empty(), List.of());
+        run(() -> view.openTab(SshTerminal.factory(_ -> SshRoute.direct(host), environment, "prova")));
+        var pane = focused();
+        awaitPrompt(pane, "Host sconosciuto");
+        press(pane, "Considera affidabile");
+        awaitPrompt(pane, "Password per anna@");
+        press(pane, "Annulla");
+        assertTrue(Fx.waitUntil(() -> endedText(pane).equals("Connessione annullata"), 5_000), endedText(pane));
+        assertFalse(has(pane, ".session-ended.problem"));
+        assertFalse(has(pane, ".prompt-form"));
+        assertTrue(server.passwords.isEmpty());
+    }
+
+    @Test
     void closingThePaneWhileConnectingClosesTheConnection() throws Exception {
         server = new TestServer(TestServer.ecKey(), "giusta").start();
         var host = new SshHost("127.0.0.1", server.port(), "anna", AuthMethod.AUTO, Optional.empty());
