@@ -1,6 +1,7 @@
 package app.tessera.terminal;
 
 import app.tessera.testing.Fx;
+import app.tessera.testing.TestShell;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -29,7 +30,7 @@ class LocalTerminalTest {
     @Test
     @Timeout(15)
     void closeEndsInteractiveShellAndItsJobs() throws Exception {
-        var terminal = LocalTerminal.open(List.of("/bin/bash", "--norc", "-i"), 80, 24);
+        var terminal = LocalTerminal.open(TestShell.COMMAND, 80, 24);
         var shell = ProcessHandle.of(terminal.pid()).orElseThrow();
         Thread.ofVirtual().start(() -> {
             try {

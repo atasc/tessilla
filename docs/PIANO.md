@@ -682,6 +682,29 @@ tre volte di seguito.
   gruppo sì), una vera interruzione della rete, le finestre di scelta del desktop e un vero riavvio
   dopo un arresto improvviso. La ripresa è provata con una nuova connessione e il registro su disco.
 
+### Chiusura delle connessioni
+
+Provata con l'app vera (non il pacchetto) e un server OpenSSH temporaneo: connessioni condivise e
+separate, una porta inoltrata e un programma attivo in ogni terminale.
+
+- **Casi provati:** chiusura dell'unica finestra, uscita con due finestre, chiusura di una finestra per
+  volta, `SIGTERM`, `SIGINT`, `SIGKILL`, server bloccato, host che non risponde o tace, e chiusura in otto
+  momenti diversi del collegamento. Ogni volta Tessera è terminata in circa un secondo o meno, senza
+  connessioni, porte, sessioni sul server o programmi remoti rimasti.
+- **Corretto:** chiudendo durante un caricamento, la connessione finiva prima della pulizia. In cinque
+  prove su cinque restava una voce nel registro, e in una anche il file parziale. Ora un terminale chiuso
+  tiene la connessione solo per la pulizia, **al massimo per 5 secondi** (`FileSource.hold`). Tessera
+  aspetta la chiusura anche prima di uscire. Con `SIGKILL` e simili la pulizia non è possibile.
+- **Limiti:** un programma remoto che ignora la disconnessione (`nohup`, `tmux`, servizi) continua sul
+  server. Se si spegne il computer o cade la rete, il server può accorgersene solo dopo i suoi timeout.
+
+**Cronologia della shell (corretto nei test):** le shell `bash --norc` dei test accorciavano
+`~/.bash_history` del vero utente a 500 righe, e quelle SSH vi aggiungevano comandi. Non riguarda l'app.
+Ora i test usano solo `TestShell`, Gradle imposta `HISTFILE` vuoto e i server di prova anche. Tre test
+controllano queste regole, un quarto verifica su dati inventati che il file resti identico. Con la suite
+completa, l'impronta del file vero è rimasta uguale. **Ogni nuova shell o server di prova deve seguire
+queste regole.**
+
 ### Controllo della memoria
 
 Dopo mezz'ora una sessione reale occupava 1,7 GB. Era già chiusa al momento del controllo, quindi la sua

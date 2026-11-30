@@ -621,6 +621,8 @@ class SshTerminalTest {
                 ListenAddress 127.0.0.1
                 HostKey %s
                 PidFile none
+                # The shells are those of the real user, whose history must stay as it is.
+                SetEnv HISTFILE=
                 AuthorizedKeysFile %s.pub
                 StrictModes no
                 UsePAM no
