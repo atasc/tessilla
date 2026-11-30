@@ -45,3 +45,20 @@
     -fx-hgap: 12;
     -fx-vgap: 8;
 }
+
+.hosts-pane .check-box {
+    -fx-text-fill: #d5dbe5;
+}
+
+.hosts-pane .scroll-pane,
+.hosts-pane .scroll-pane > .viewport {
+    -fx-background-color: transparent;
+}
+
+.settings-content {
+    -fx-padding: 0 14 10 0;
+}
+
+.settings-buttons {
+    -fx-padding: 10 0 0 0;
+}

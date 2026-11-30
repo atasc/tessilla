@@ -28,6 +28,11 @@ public interface TerminalSession extends Terminal {
             return "";
         }
 
+        /** Text, without secrets, from which this factory can be created again after a restart. */
+        default String key() {
+            return "";
+        }
+
         /** Name of the action that opens a new session after this one ends. */
         default String restartLabel() {
             return "Riavvia";

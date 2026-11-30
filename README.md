@@ -23,6 +23,16 @@ principale che non si può recuperare. Scorciatoie e prossime tappe sono nel
 ./gradlew run
 ```
 
+Per creare un pacchetto `.deb` di prova, in `build/distributions`:
+
+```bash
+./gradlew packageDeb
+```
+
+Il pacchetto include il JDK 27 usato per la build; per sceglierne un altro aggiungi
+`-PruntimeJdk=/percorso/del/jdk`. **Prima di distribuirlo**, leggi i punti ancora aperti in M5 nel
+[piano](docs/PIANO.md).
+
 La cartella `tabby/` contiene i sorgenti di Tabby, solo per consultazione: non fa parte della build
 ed è esclusa da Git.
 

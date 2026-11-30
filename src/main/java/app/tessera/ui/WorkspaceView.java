@@ -4,8 +4,11 @@ import app.tessera.layout.LayoutNode;
 import app.tessera.layout.Layouts;
 import app.tessera.layout.PaneId;
 import app.tessera.layout.Side;
+import app.tessera.settings.Command;
+import app.tessera.settings.Settings;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.TerminalSession;
+import app.tessera.workspace.SavedWorkspace;
 import app.tessera.workspace.TabId;
 import app.tessera.workspace.TabState;
 import app.tessera.workspace.Workspace;
@@ -17,17 +20,19 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -38,7 +43,6 @@ import java.util.stream.Stream;
 public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
     private final TerminalSession.Factory defaultFactory;
-    private final Appearance appearance;
     private final Predicate<String> confirmation;
     private final Runnable onEmpty;
 
@@ -49,7 +53,11 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
     private final Shortcuts shortcuts = new Shortcuts();
 
+    private final Map<Command, Button> buttons = new EnumMap<>(Command.class);
+
+    private Appearance appearance;
     private Workspace workspace = Workspace.EMPTY;
+    private Runnable onChange = () -> { };
     private TabId previewed;
     private ContextMenu openMenu;
     private boolean rendering;
@@ -85,16 +93,68 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         installShortcuts();
     }
 
-    /** Adds a button beside the tabs, and its shortcut: Ctrl+Shift with the given key. */
-    public Button addCommand(String text, KeyCode key, Runnable action) {
-        var button = tabBar.addButton(text, action);
-        shortcuts.add(key, () -> {
+    /** Adds a button beside the tabs for a command of the application. */
+    public Button addCommand(Command command, Runnable action) {
+        var button = tabBar.addButton(command.label(), action);
+        buttons.put(command, button);
+        shortcuts.register(command, () -> {
             if (!button.isDisabled()) {
                 action.run();
             }
-        }, KeyCombination.CONTROL_DOWN, KeyCombination.SHIFT_DOWN);
-        button.setTooltip(new Tooltip(text + " (Ctrl+Shift+" + key.getName() + ")"));
+        });
         return button;
+    }
+
+    /** Changes appearance and shortcuts, also for the open terminals. Call it after adding the commands. */
+    public void apply(Settings settings) {
+        appearance = Appearance.of(settings.fontFamily(), settings.fontSize());
+        frames.values().forEach(frame -> frame.terminal().setAppearance(appearance));
+        shortcuts.setShortcuts(settings.shortcuts());
+        buttons.forEach((command, button) -> {
+            var shortcut = settings.shortcuts().get(command);
+            button.setTooltip(shortcut == null ? null : new Tooltip(shortcut.label()));
+        });
+    }
+
+    /** Calls {@code action} after each change of tabs, panes or focus. */
+    public void setOnChange(Runnable action) {
+        onChange = action;
+    }
+
+    /** The current arrangement, with the key of each session. */
+    public SavedWorkspace save() {
+        return SavedWorkspace.of(workspace, pane -> frames.get(pane).factory().key());
+    }
+
+    /**
+     * Opens a saved arrangement with new sessions. Only for an empty workspace.
+     *
+     * @param sessions creates a session from its key
+     * @throws IllegalArgumentException if the arrangement or a key is not valid; nothing is opened
+     */
+    public void restore(SavedWorkspace saved, Function<String, TerminalSession.Factory> sessions) {
+        if (!workspace.tabs().isEmpty()) {
+            throw new IllegalStateException("The workspace is not empty");
+        }
+        var factories = new LinkedHashMap<PaneId, TerminalSession.Factory>();
+        var restored = saved.restore(new SavedWorkspace.Panes() {
+            @Override
+            public PaneId newPane(String session) {
+                var pane = new PaneId(++lastId);
+                factories.put(pane, sessions.apply(session));
+                return pane;
+            }
+
+            @Override
+            public TabId newTab() {
+                return new TabId(++lastId);
+            }
+        });
+        // Sessions start here, after everything has been checked.
+        factories.forEach(this::createFrame);
+        if (!restored.tabs().isEmpty()) {
+            apply(restored);
+        }
     }
 
     public Workspace workspace() {
@@ -169,6 +229,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         workspace = next;
         render();
         removeClosedPanes();
+        onChange.run();
         if (workspace.tabs().isEmpty()) {
             onEmpty.run();
         }
@@ -205,6 +266,11 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
     private PaneId createPane(TerminalSession.Factory factory) {
         var pane = new PaneId(++lastId);
+        createFrame(pane, factory);
+        return pane;
+    }
+
+    private void createFrame(PaneId pane, TerminalSession.Factory factory) {
         var terminal = new TerminalPane(factory, appearance, () -> closePane(pane));
         var frame = new PaneFrame(pane, factory, terminal);
         frames.put(pane, frame);
@@ -229,7 +295,6 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
             }
         });
         drag.install(frame.header(), new DragGesture.PaneSource(pane));
-        return pane;
     }
 
     private void removeClosedPanes() {
@@ -388,25 +453,26 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     // --- Keyboard ---
 
     private void installShortcuts() {
-        var ctrl = KeyCombination.CONTROL_DOWN;
-        var shift = KeyCombination.SHIFT_DOWN;
-        var alt = KeyCombination.ALT_DOWN;
-        shortcuts.add(KeyCode.T, this::newTab, ctrl, shift);
-        shortcuts.add(KeyCode.W, () -> onFocused(this::closePane), ctrl, shift);
-        shortcuts.add(KeyCode.E, () -> onFocused(pane -> split(pane, Side.RIGHT)), ctrl, shift);
-        shortcuts.add(KeyCode.O, () -> onFocused(pane -> split(pane, Side.BOTTOM)), ctrl, shift);
-        shortcuts.add(KeyCode.M, () -> onFocused(pane -> apply(workspace.toggleMaximized(pane))), ctrl, shift);
-        shortcuts.add(KeyCode.N, () -> onFocused(this::moveToNewTab), ctrl, shift);
-        shortcuts.add(KeyCode.R, () -> workspace.selected().ifPresent(this::rename), ctrl, shift);
-        shortcuts.add(KeyCode.PAGE_UP, () -> apply(workspace.selectRelative(-1)), ctrl);
-        shortcuts.add(KeyCode.PAGE_DOWN, () -> apply(workspace.selectRelative(1)), ctrl);
-        shortcuts.add(KeyCode.PAGE_UP, () -> workspace.selected().ifPresent(tab -> moveTab(tab, -1)), ctrl, shift);
-        shortcuts.add(KeyCode.PAGE_DOWN, () -> workspace.selected().ifPresent(tab -> moveTab(tab, 1)), ctrl, shift);
-        Map.of(KeyCode.LEFT, Side.LEFT, KeyCode.RIGHT, Side.RIGHT, KeyCode.UP, Side.TOP, KeyCode.DOWN, Side.BOTTOM)
-                .forEach((key, side) -> {
-                    shortcuts.add(key, () -> apply(workspace.focusNeighbor(side)), alt);
-                    shortcuts.add(key, () -> apply(workspace.swapWithNeighbor(side)), alt, shift);
-                });
+        shortcuts.register(Command.NEW_TAB, this::newTab);
+        shortcuts.register(Command.CLOSE_PANE, () -> onFocused(this::closePane));
+        shortcuts.register(Command.SPLIT_RIGHT, () -> onFocused(pane -> split(pane, Side.RIGHT)));
+        shortcuts.register(Command.SPLIT_BELOW, () -> onFocused(pane -> split(pane, Side.BOTTOM)));
+        shortcuts.register(Command.MAXIMIZE, () -> onFocused(pane -> apply(workspace.toggleMaximized(pane))));
+        shortcuts.register(Command.MOVE_TO_NEW_TAB, () -> onFocused(this::moveToNewTab));
+        shortcuts.register(Command.RENAME_TAB, () -> workspace.selected().ifPresent(this::rename));
+        shortcuts.register(Command.PREVIOUS_TAB, () -> apply(workspace.selectRelative(-1)));
+        shortcuts.register(Command.NEXT_TAB, () -> apply(workspace.selectRelative(1)));
+        shortcuts.register(Command.MOVE_TAB_LEFT, () -> workspace.selected().ifPresent(tab -> moveTab(tab, -1)));
+        shortcuts.register(Command.MOVE_TAB_RIGHT, () -> workspace.selected().ifPresent(tab -> moveTab(tab, 1)));
+        shortcuts.register(Command.FOCUS_LEFT, () -> apply(workspace.focusNeighbor(Side.LEFT)));
+        shortcuts.register(Command.FOCUS_RIGHT, () -> apply(workspace.focusNeighbor(Side.RIGHT)));
+        shortcuts.register(Command.FOCUS_UP, () -> apply(workspace.focusNeighbor(Side.TOP)));
+        shortcuts.register(Command.FOCUS_DOWN, () -> apply(workspace.focusNeighbor(Side.BOTTOM)));
+        shortcuts.register(Command.SWAP_LEFT, () -> apply(workspace.swapWithNeighbor(Side.LEFT)));
+        shortcuts.register(Command.SWAP_RIGHT, () -> apply(workspace.swapWithNeighbor(Side.RIGHT)));
+        shortcuts.register(Command.SWAP_UP, () -> apply(workspace.swapWithNeighbor(Side.TOP)));
+        shortcuts.register(Command.SWAP_DOWN, () -> apply(workspace.swapWithNeighbor(Side.BOTTOM)));
+        shortcuts.setShortcuts(Settings.defaultShortcuts());
         shortcuts.install(this, () -> !tabBar.isEditing());
     }
 
