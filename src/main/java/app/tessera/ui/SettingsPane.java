@@ -101,15 +101,18 @@ public final class SettingsPane extends BorderPane {
         error.setWrapText(true);
         error.setMinHeight(USE_PREF_SIZE);
         error.managedProperty().bind(error.textProperty().isNotEmpty());
-        var spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
+        var version = new Label("Tessera " + AppVersion.current());
+        version.setId("app-version");
+        version.getStyleClass().add("app-version");
+        version.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        HBox.setHgrow(version, Priority.ALWAYS);
         var save = button("Salva", "save-settings", () -> {
             if (save(onSave)) {
                 onClose.run();
             }
         });
         var buttons = new HBox(8, button("Valori predefiniti", "default-settings", () -> show(Settings.DEFAULT)),
-                spacer, button("Annulla", "cancel-settings", onClose), save);
+                version, button("Annulla", "cancel-settings", onClose), save);
         buttons.getStyleClass().add("settings-buttons");
 
         getStyleClass().add("hosts-pane");

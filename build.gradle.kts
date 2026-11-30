@@ -11,6 +11,9 @@ plugins {
 group = "app.tessera"
 version = "0.8.0-SNAPSHOT"
 
+/** The version shown to the user. */
+val packageVersion = version.toString().removeSuffix("-SNAPSHOT")
+
 val javafxVersion = providers.gradleProperty("javafxVersion").get()
 val ghosttyfxVersion = providers.gradleProperty("ghosttyfxVersion").get()
 val pty4jVersion = providers.gradleProperty("pty4jVersion").get()
@@ -91,6 +94,12 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.addAll(listOf("--enable-preview", "-Xlint:deprecation,unchecked"))
 }
 
+tasks.processResources {
+    val values = mapOf("version" to packageVersion)
+    inputs.properties(values)
+    filesMatching("app/tessera/version.properties") { expand(values) }
+}
+
 /** An invisible screen for the test windows, which would take the focus on the desktop. Closed after the build. */
 abstract class VirtualScreen : BuildService<BuildServiceParameters.None>, AutoCloseable {
 
@@ -129,6 +138,7 @@ tasks.test {
     environment("HISTFILE", "")
     // Lets the tests replace the clipboard of the desktop with their own, see Fx.
     jvmArgs("--add-opens=javafx.graphics/javafx.scene.input=ALL-UNNAMED")
+    systemProperty("tessera.expectedVersion", packageVersion)
     // UI tests save snapshots here for visual inspection.
     systemProperty("tessera.snapshots", layout.buildDirectory.dir("snapshots").get().asFile.path)
 }
@@ -149,7 +159,6 @@ tasks.register<JavaExec>("run") {
 
 // --- Debian package ---
 
-val packageVersion = version.toString().removeSuffix("-SNAPSHOT")
 val licensesDirectory = layout.buildDirectory.dir("package/licenses")
 val packageInput = layout.buildDirectory.dir("package/input")
 

@@ -111,6 +111,12 @@ class SettingsPaneTest {
     }
 
     @Test
+    void showsTheVersionOfTheBuild() {
+        assertEquals("Tessera " + System.getProperty("tessera.expectedVersion"),
+                get(() -> ((Label) pane.lookup("#app-version")).getText()));
+    }
+
+    @Test
     void explainsInvalidNumbersAndFailedSaves() throws Exception {
         run(() -> ((TextField) pane.lookup("#settings-font-size")).setText("grande"));
         click("save-settings");
