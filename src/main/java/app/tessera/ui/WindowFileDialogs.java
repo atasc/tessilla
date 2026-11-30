@@ -1,11 +1,16 @@
 package app.tessera.ui;
 
+import app.tessera.files.RemoteFile;
 import app.tessera.files.Transfer.Conflict;
+import javafx.event.ActionEvent;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.Label;
 import javafx.scene.control.TextInputDialog;
+import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
@@ -41,6 +46,41 @@ public final class WindowFileDialogs implements FileDialogs {
         var chooser = new DirectoryChooser();
         chooser.setTitle(title);
         return Optional.ofNullable(chooser.showDialog(owner.get())).map(File::toPath);
+    }
+
+    @Override
+    public Optional<Path> chooseSaveFile(String name) {
+        var chooser = new FileChooser();
+        chooser.setTitle("Salva una copia");
+        chooser.setInitialFileName(name);
+        return Optional.ofNullable(chooser.showSaveDialog(owner.get())).map(File::toPath);
+    }
+
+    @Override
+    public Optional<AttributeChange> askAttributes(List<RemoteFile> files) {
+        var form = new AttributeForm(files);
+        var problem = new Label();
+        problem.setWrapText(true);
+        problem.setStyle("-fx-text-fill: -tessera-error-text;");
+        var accept = new ButtonType("Cambia", ButtonBar.ButtonData.OK_DONE);
+        var dialog = new Dialog<AttributeChange>();
+        dialog.initOwner(owner.get());
+        var pane = dialog.getDialogPane();
+        themes.install(pane.getScene());
+        dialog.setTitle("Tessera");
+        dialog.setHeaderText(files.size() == 1 ? files.getFirst().label() : files.size() + " elementi");
+        pane.setContent(new VBox(10, form, problem));
+        pane.getButtonTypes().setAll(accept, new ButtonType("Annulla", ButtonBar.ButtonData.CANCEL_CLOSE));
+        pane.lookupButton(accept).addEventFilter(ActionEvent.ACTION, event -> {
+            try {
+                form.toChange();
+            } catch (IllegalArgumentException e) {
+                problem.setText(e.getMessage());
+                event.consume();
+            }
+        });
+        dialog.setResultConverter(type -> type == accept ? form.toChange() : null);
+        return dialog.showAndWait();
     }
 
     @Override

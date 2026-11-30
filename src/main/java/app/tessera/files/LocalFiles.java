@@ -16,6 +16,7 @@ import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /** Operations on the files of this computer. Their errors have a message meant for the user. */
@@ -44,6 +45,17 @@ public final class LocalFiles {
                 throw e.getCause();
             }
             return files;
+        });
+    }
+
+    /** Describes a file without following its last link, or returns empty if there is none. */
+    static Optional<LocalFile> find(Path path) throws FilesException {
+        return attempt(() -> {
+            try {
+                return Optional.of(describe(path));
+            } catch (NoSuchFileException _) {
+                return Optional.empty();
+            }
         });
     }
 

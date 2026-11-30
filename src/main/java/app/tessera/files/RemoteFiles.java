@@ -3,6 +3,7 @@ package app.tessera.files;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -43,6 +44,17 @@ public interface RemoteFiles extends AutoCloseable {
     /** Reads a file. Nothing else can use this channel until the stream is closed. */
     InputStream read(String path) throws IOException;
 
+    /** Like {@link #read(String)}, from the given position. */
+    InputStream read(String path, long offset) throws IOException;
+
+    /**
+     * Continues a file whose size is {@code offset}, which must have been checked. Nothing else can
+     * use this channel until the stream is closed.
+     *
+     * @param size exact number of bytes that will be added
+     */
+    OutputStream append(String path, long offset, long size) throws IOException;
+
     /**
      * Creates a file that only its owner can read. Fails if it exists. Nothing else can use this
      * channel until the stream is closed.
@@ -54,7 +66,28 @@ public interface RemoteFiles extends AutoCloseable {
     /** Sets the permissions, if the server supports them. */
     void setPermissions(String path, int permissions) throws IOException;
 
+    /** Sets the time of the last change. It is only useful to compare files, so a refusal is not an error. */
+    void setModified(String path, Instant modified) throws IOException;
+
+    /**
+     * Changes the permissions, but not the special ones, like setuid. Links are refused.
+     *
+     * @param contents whether to also change the contents of a folder, without following links. The
+     *                 folders then also get the permission to be opened by those who can read them.
+     */
+    void changePermissions(RemoteFile file, int permissions, boolean contents) throws IOException;
+
+    /**
+     * Changes the owner or the group; an empty string leaves it as it is. Links are refused.
+     *
+     * @param contents whether to also change the contents of a folder, without following links
+     */
+    void changeOwner(RemoteFile file, String owner, String group, boolean contents) throws IOException;
+
     void remove(String path) throws IOException;
+
+    /** Deletes a folder, only if it is empty. */
+    void removeFolder(String path) throws IOException;
 
     /** Moves a complete file to its place, which must be free. */
     void publish(String temporary, String target) throws IOException;
@@ -78,6 +111,18 @@ public interface RemoteFiles extends AutoCloseable {
     static String parentOf(String path) {
         int slash = path.lastIndexOf('/');
         return slash <= 0 ? "/" : path.substring(0, slash);
+    }
+
+    /** A change on a link would act on another file, maybe in another folder. */
+    static void checkNotLink(RemoteFile file) throws FilesException {
+        if (file.link()) {
+            throw new FilesException("È un link: scegli il file a cui punta (" + file.label() + ")");
+        }
+    }
+
+    /** The permissions for a folder: whoever can read it can also open it. */
+    static int forFolder(int permissions) {
+        return permissions | (permissions & 0444) >> 2;
     }
 
     static void checkDepth(int depth) throws FilesException {

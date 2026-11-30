@@ -65,7 +65,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     private Appearance appearance;
     private Workspace workspace = Workspace.EMPTY;
     private Runnable onChange = () -> { };
-    private FileDialogs fileDialogs;
+    private FileTools fileTools;
     /** Null if there can be only one window. */
     private Windows windows;
     private TabId previewed;
@@ -138,25 +138,25 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     }
 
     /** Lets the panes of remote sessions show their files and their ports. */
-    public void setFileDialogs(FileDialogs dialogs) {
-        fileDialogs = dialogs;
+    public void setFileTools(FileTools tools) {
+        fileTools = tools;
     }
 
     private void toggleFiles(PaneId pane) {
-        if (fileDialogs != null) {
-            frames.get(pane).terminal().toggleFiles(fileDialogs);
+        if (fileTools != null) {
+            frames.get(pane).terminal().toggleFiles(fileTools);
         }
     }
 
     private void toggleFileManager(PaneId pane) {
-        if (fileDialogs != null) {
-            frames.get(pane).terminal().toggleFileManager(fileDialogs);
+        if (fileTools != null) {
+            frames.get(pane).terminal().toggleFileManager(fileTools);
         }
     }
 
     private void toggleForwards(PaneId pane) {
-        if (fileDialogs != null) {
-            frames.get(pane).terminal().toggleForwards(fileDialogs);
+        if (fileTools != null) {
+            frames.get(pane).terminal().toggleForwards(fileTools);
         }
     }
 
@@ -237,8 +237,8 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     /** Like {@link #openTab}, and shows the local and the remote files once connected. */
     public void openFiles(TerminalSession.Factory factory) {
         openTab(factory);
-        if (fileDialogs != null) {
-            onFocused(pane -> frames.get(pane).terminal().showFileManagerWhenReady(fileDialogs));
+        if (fileTools != null) {
+            onFocused(pane -> frames.get(pane).terminal().showFileManagerWhenReady(fileTools));
         }
     }
 
@@ -530,10 +530,10 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         maximize.setDisable(alone);
 
         var files = item("File remoti", () -> toggleFiles(pane));
-        files.setDisable(fileDialogs == null || !frames.get(pane).terminal().hasFiles());
+        files.setDisable(fileTools == null || !frames.get(pane).terminal().hasFiles());
 
         var forwards = item("Porte inoltrate", () -> toggleForwards(pane));
-        forwards.setDisable(fileDialogs == null || !frames.get(pane).terminal().hasForwards());
+        forwards.setDisable(fileTools == null || !frames.get(pane).terminal().hasForwards());
 
         var manager = item("Gestore file (locale e remoto)", () -> toggleFileManager(pane));
         manager.disableProperty().bind(files.disableProperty());
