@@ -10,6 +10,9 @@ import io.github.vlaaad.ghosttyfx.Terminal;
 import io.github.vlaaad.ghosttyfx.TerminalState;
 import io.github.vlaaad.ghosttyfx.TerminalView;
 import javafx.application.ColorScheme;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
@@ -26,9 +29,13 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.text.TextAlignment;
+import javafx.util.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -48,9 +55,15 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper("");
 
     private static final double SIDE_WIDTH = 0.45;
+    /** Seconds after which the pane shows how long it has been waiting. */
+    private static final int SHOW_WAIT_AFTER = 3;
 
     private final StackPane content = new StackPane();
-    private final Label opening = new Label();
+    private final Label openingText = new Label();
+    private final Button cancelOpening = new Button("Annulla");
+    private final VBox opening = new VBox(10, openingText, cancelOpening);
+    private final Timeline openingClock = new Timeline(new KeyFrame(Duration.seconds(1), _ -> updateOpening()));
+    private long openingSince;
 
     private ColorScheme colorScheme = Platform.getPreferences().getColorScheme();
     /** At most one of these two panes is open. */
@@ -72,7 +85,13 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         getStyleClass().add("terminal-pane");
         content.setMinSize(0, 0);
         opening.getStyleClass().add("session-opening");
-        opening.setMouseTransparent(true);
+        opening.setAlignment(Pos.CENTER);
+        opening.setMaxSize(USE_PREF_SIZE, USE_PREF_SIZE);
+        openingText.setWrapText(true);
+        openingText.setTextAlignment(TextAlignment.CENTER);
+        cancelOpening.setId("session-cancel");
+        cancelOpening.setOnAction(_ -> cancelOpening());
+        openingClock.setCycleCount(Animation.INDEFINITE);
         setCenter(content);
         getStylesheets().add(TerminalPane.class.getResource("terminal-pane.css").toExternalForm());
         start();
@@ -341,6 +360,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         hideFiles();
         hideForwards();
         run.close();
+        hideOpening();
         setBottom(null);
         start();
         requestFocus();
@@ -360,6 +380,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
+        openingClock.stop();
         hideFiles();
         hideForwards();
         run.close();
@@ -403,12 +424,13 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
             }
         }
         if (state instanceof TerminalState.Failed || state instanceof TerminalState.Closed) {
-            content.getChildren().remove(opening);
+            hideOpening();
         }
     }
 
     private void showEnded(String text, boolean problem) {
-        boolean hadFocus = Focus.isInside(this);
+        // Includes the button that cancels, which is no longer in the pane.
+        boolean hadFocus = Focus.isInside(this) || getScene() != null && getScene().getFocusOwner() == cancelOpening;
         var message = new Label(text);
         message.setWrapText(true);
         message.setMinHeight(USE_PREF_SIZE);
@@ -435,10 +457,38 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     }
 
     private void showOpening(Run source, boolean visible) {
-        content.getChildren().remove(opening);
-        if (visible && !closed && source == run && !factory.title().isEmpty()) {
-            opening.setText("Connessione a " + factory.title() + "…");
+        if (source != run) {
+            return;
+        }
+        hideOpening();
+        if (visible && !closed && !source.isCancelled() && !factory.title().isEmpty()) {
+            openingSince = System.nanoTime();
+            updateOpening();
             content.getChildren().add(1, opening);
+            openingClock.play();
+        }
+    }
+
+    private void hideOpening() {
+        openingClock.stop();
+        content.getChildren().remove(opening);
+    }
+
+    private void updateOpening() {
+        if (prompt != null) {
+            // Now the user is the one being waited for.
+            openingSince = System.nanoTime();
+        }
+        long seconds = (System.nanoTime() - openingSince) / 1_000_000_000;
+        openingText.setText("Connessione a " + factory.title() + "…"
+                + (seconds < SHOW_WAIT_AFTER ? "" : "\nIn attesa da " + seconds + " secondi"));
+    }
+
+    /** Takes effect at once, even if what is being waited for cannot be interrupted. */
+    private void cancelOpening() {
+        if (run.cancelOpening()) {
+            hideOpening();
+            showEnded("Connessione annullata", false);
         }
     }
 
@@ -478,6 +528,13 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         }
     }
 
+    private static final class OpeningCancelled extends IOException implements UserCancellation {
+
+        private OpeningCancelled() {
+            super("Connessione annullata");
+        }
+    }
+
     private static String describe(Exception error) {
         var message = error.getMessage();
         return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
@@ -489,28 +546,65 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         private final Set<CompletableFuture<?>> prompts = new HashSet<>();
         private TerminalSession session;
         private boolean cancelled;
+        /** The thread that is opening the session, or null. */
+        private Thread opener;
         /** Must stay last: creating it calls {@link #open} on another thread, which uses the other fields. */
         private final TerminalView view = new TerminalView(this::open);
 
         private Terminal open(int columns, int rows) throws Exception {
+            synchronized (this) {
+                if (cancelled) {
+                    throw new OpeningCancelled();
+                }
+                opener = Thread.currentThread();
+            }
             Platform.runLater(() -> showOpening(this, true));
-            TerminalSession opened;
+            TerminalSession opened = null;
             try {
                 opened = factory.open(columns, rows, this::ask);
+            } catch (Exception e) {
+                throw isCancelled() ? new OpeningCancelled() : e;
             } finally {
+                synchronized (this) {
+                    opener = null;
+                    session = opened;
+                    if (cancelled) {
+                        // From here on, an interruption would disturb something else.
+                        Thread.interrupted();
+                        if (opened != null) {
+                            opened.close();
+                        }
+                    }
+                }
                 Platform.runLater(() -> showOpening(this, false));
             }
-            synchronized (this) {
-                session = opened;
-                if (cancelled) {
-                    opened.close();
-                }
+            if (isCancelled()) {
+                throw new OpeningCancelled();
             }
             Platform.runLater(() -> {
                 showForwardProblems(this);
                 openRequestedFiles(this);
             });
             return opened;
+        }
+
+        private synchronized boolean isCancelled() {
+            return cancelled;
+        }
+
+        /** Gives up without waiting. Returns false if it is too late, or already done. */
+        private boolean cancelOpening() {
+            List<CompletableFuture<?>> pending;
+            synchronized (this) {
+                if (opener == null || cancelled) {
+                    return false;
+                }
+                cancelled = true;
+                opener.interrupt();
+                pending = List.copyOf(prompts);
+            }
+            pending.forEach(result -> result.cancel(false));
+            return true;
         }
 
         private CompletableFuture<Optional<List<String>>> ask(Prompt request) {

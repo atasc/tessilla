@@ -23,6 +23,9 @@ public final class ConnectionPool {
         private final ReentrantLock connecting = new ReentrantLock();
         private final List<Shared> connections = new ArrayList<>();
         private int callers;
+        /** Attempts that ended because the host was not reachable, and the last of those problems. */
+        private int unreachable;
+        private SshUnreachable problem;
     }
 
     private static final class Shared {
@@ -79,16 +82,20 @@ public final class ConnectionPool {
 
     /**
      * Returns an open connection, or opens one. If another terminal is already connecting, waits for
-     * it. If that attempt fails or is cancelled, this one connects by itself.
+     * it. If that attempt finds that the host is not reachable, this one fails too: otherwise, each
+     * terminal would wait in turn for a host that is off. If it fails for another reason, or is
+     * cancelled, this one connects by itself.
      */
     Lease acquire(ConnectionSpec spec, SshEnvironment environment, UserPrompts prompts) throws IOException {
         if (!spec.shared()) {
             return new Lease(spec, new Shared(SshConnection.open(spec, environment, prompts)), false);
         }
         Slot slot;
+        int unreachable;
         synchronized (this) {
             slot = slots.computeIfAbsent(spec, _ -> new Slot());
             slot.callers++;
+            unreachable = slot.unreachable;
         }
         try {
             slot.connecting.lockInterruptibly();
@@ -97,7 +104,8 @@ public final class ConnectionPool {
                 if (available != null) {
                     return new Lease(spec, available, true);
                 }
-                var opened = new Shared(SshConnection.open(spec, environment, prompts));
+                checkReachable(slot, unreachable);
+                var opened = new Shared(open(slot, spec, environment, prompts));
                 synchronized (this) {
                     slot.connections.add(opened);
                 }
@@ -113,6 +121,26 @@ public final class ConnectionPool {
                 slot.callers--;
                 removeIfUnused(spec, slot);
             }
+        }
+    }
+
+    /** Fails if an attempt made while this caller was waiting did not reach the host. */
+    private synchronized void checkReachable(Slot slot, int unreachableBefore) throws SshUnreachable {
+        if (slot.unreachable != unreachableBefore) {
+            throw new SshUnreachable(slot.problem.getMessage(), slot.problem);
+        }
+    }
+
+    private SshConnection open(Slot slot, ConnectionSpec spec, SshEnvironment environment, UserPrompts prompts)
+            throws IOException {
+        try {
+            return SshConnection.open(spec, environment, prompts);
+        } catch (SshUnreachable e) {
+            synchronized (this) {
+                slot.unreachable++;
+                slot.problem = e;
+            }
+            throw e;
         }
     }
 

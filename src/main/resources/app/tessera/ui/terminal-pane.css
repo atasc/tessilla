@@ -16,9 +16,14 @@
 
 .terminal-pane .session-ended.problem {
     -fx-border-color: -tessera-problem;
+    -fx-border-width: 2 0 0 0;
 }
 
-.terminal-pane .session-opening {
+.terminal-pane .session-ended.problem .label {
+    -fx-text-fill: -tessera-error-text;
+}
+
+.terminal-pane .session-opening .label {
     -fx-font-size: 1.1em;
     -fx-text-fill: -tessera-text-muted;
 }
