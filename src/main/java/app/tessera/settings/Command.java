@@ -7,6 +7,8 @@ public enum Command {
     SPLIT_RIGHT("Dividi a destra", "Ctrl+Shift+E"),
     SPLIT_BELOW("Dividi sotto", "Ctrl+Shift+O"),
     MAXIMIZE("Ingrandisci o ripristina", "Ctrl+Shift+M"),
+    COPY("Copia", "Ctrl+Shift+C"),
+    PASTE("Incolla", "Ctrl+Shift+V"),
     NEW_WINDOW("Nuova finestra", "Ctrl+Shift+I"),
     MOVE_TO_NEW_WINDOW("Sposta il pannello in una nuova finestra", "Ctrl+Shift+J"),
     MOVE_TO_NEW_TAB("Sposta il pannello in un nuovo tab", "Ctrl+Shift+N"),

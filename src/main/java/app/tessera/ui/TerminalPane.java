@@ -13,9 +13,15 @@ import javafx.application.ColorScheme;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.event.EventTarget;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextInputControl;
+import javafx.scene.input.ContextMenuEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -28,6 +34,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 /**
  * One terminal and its session. It can be moved to another parent without affecting the session,
@@ -50,6 +57,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private FilesPane files;
     private ForwardsPane forwards;
     private Runnable onCloseRequest;
+    private Consumer<ContextMenuEvent> onMenuRequest = _ -> { };
     private Appearance appearance;
     private Run run;
     private PromptForm prompt;
@@ -93,6 +101,74 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     /** Changes what the button that closes the pane does, for example in another window. */
     void setOnCloseRequest(Runnable action) {
         onCloseRequest = action;
+    }
+
+    /** Changes what opens the menu of the terminal, for example in another window. */
+    void setOnMenuRequest(Consumer<ContextMenuEvent> action) {
+        onMenuRequest = action;
+    }
+
+    private boolean acceptsInput() {
+        return run.view.getTerminalState() instanceof TerminalState.Running;
+    }
+
+    boolean canCopy() {
+        return run.view.canCopySelection();
+    }
+
+    void copy() {
+        run.view.copySelection();
+    }
+
+    boolean canPaste() {
+        return acceptsInput() && run.view.canPasteClipboard();
+    }
+
+    void paste() {
+        if (canPaste()) {
+            run.view.pasteClipboard();
+        }
+    }
+
+    /**
+     * A right click opens the menu. If the program uses the mouse, it receives the click instead,
+     * and the menu needs Shift. That click must not reach the program too.
+     */
+    private void installMenu(TerminalView view) {
+        var forMenu = new boolean[1];
+        view.addEventFilter(MouseEvent.ANY, event -> {
+            if (event.getButton() != MouseButton.SECONDARY) {
+                return;
+            }
+            if (event.getEventType() == MouseEvent.MOUSE_PRESSED) {
+                forMenu[0] = event.isShiftDown() && view.isMouseTrackingEnabled();
+                if (forMenu[0]) {
+                    view.requestFocus();
+                }
+            }
+            if (forMenu[0]) {
+                event.consume();
+            }
+        });
+        view.addEventHandler(ContextMenuEvent.CONTEXT_MENU_REQUESTED, event -> {
+            // The search field has its own menu.
+            if (isInTextField(event.getTarget())) {
+                return;
+            }
+            if (event.isKeyboardTrigger() || forMenu[0] || !view.isMouseTrackingEnabled()) {
+                onMenuRequest.accept(event);
+            }
+            event.consume();
+        });
+    }
+
+    private static boolean isInTextField(EventTarget target) {
+        for (var node = target instanceof Node start ? start : null; node != null; node = node.getParent()) {
+            if (node instanceof TextInputControl) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Title set by the running program, or an empty string. */
@@ -245,6 +321,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
                 title.set(text == null || text.isBlank() || text.equals(generic) ? factory.title() : text.strip());
             }
         });
+        installMenu(current.view);
         content.getChildren().setAll(current.view);
     }
 
