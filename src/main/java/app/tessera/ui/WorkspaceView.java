@@ -1,0 +1,466 @@
+package app.tessera.ui;
+
+import app.tessera.layout.LayoutNode;
+import app.tessera.layout.Layouts;
+import app.tessera.layout.PaneId;
+import app.tessera.layout.Side;
+import app.tessera.terminal.Appearance;
+import app.tessera.terminal.TerminalSession;
+import app.tessera.workspace.TabId;
+import app.tessera.workspace.TabState;
+import app.tessera.workspace.Workspace;
+import javafx.scene.Node;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCombination;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.BorderPane;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
+
+/**
+ * The tabs and panes of a window. It keeps the current {@link Workspace}, shows it, and owns the
+ * terminals: one is closed only when its pane leaves the workspace.
+ */
+public final class WorkspaceView extends BorderPane implements AutoCloseable {
+
+    private final TerminalSession.Factory defaultFactory;
+    private final Appearance appearance;
+    private final Predicate<String> confirmation;
+    private final Runnable onHosts;
+    private final Runnable onEmpty;
+
+    private final Map<PaneId, PaneFrame> frames = new HashMap<>();
+    private final LayoutArea area;
+    private final TabBar tabBar;
+    private final DragGesture drag;
+
+    private Workspace workspace = Workspace.EMPTY;
+    private TabId previewed;
+    private ContextMenu openMenu;
+    private boolean rendering;
+    private long lastId;
+
+    /**
+     * @param confirmation asks the user a question and returns whether to go on
+     * @param onHosts      opens the list of saved hosts
+     * @param onEmpty      called after the last tab is closed
+     */
+    public WorkspaceView(TerminalSession.Factory defaultFactory, Appearance appearance,
+                         Predicate<String> confirmation, Runnable onHosts, Runnable onEmpty) {
+        this.defaultFactory = defaultFactory;
+        this.appearance = appearance;
+        this.confirmation = confirmation;
+        this.onHosts = onHosts;
+        this.onEmpty = onEmpty;
+
+        area = new LayoutArea((path, index, delta) -> workspace.selected()
+                .ifPresent(tab -> apply(workspace.resize(tab, path, index, delta))));
+        tabBar = new TabBar(this::newTab, onHosts, this::setUpHeader,
+                (tab, name) -> {
+                    if (workspace.tabs().stream().anyMatch(state -> state.id().equals(tab))) {
+                        apply(workspace.rename(tab, name));
+                    }
+                },
+                this::render);
+        drag = new DragGesture(area, tabBar, new DragHost());
+
+        getStyleClass().add("workspace");
+        getStylesheets().add(WorkspaceView.class.getResource("workspace.css").toExternalForm());
+        setTop(tabBar);
+        setCenter(area);
+        installDragFilters();
+        installShortcuts();
+    }
+
+    public Workspace workspace() {
+        return workspace;
+    }
+
+    public void newTab() {
+        openTab(defaultFactory);
+    }
+
+    /** Opens a session of the given kind in a new tab. */
+    public void openTab(TerminalSession.Factory factory) {
+        var pane = createPane(factory);
+        apply(workspace.addTab(new TabId(++lastId), pane));
+    }
+
+    /** Opens a new session of the same kind beside a pane. */
+    public void split(PaneId pane, Side side) {
+        var added = createPane(frames.get(pane).factory());
+        apply(workspace.splitPane(pane, side, added));
+    }
+
+    public void closePane(PaneId pane) {
+        if (!frames.get(pane).terminal().busy()
+                || confirmation.test("In questo pannello c'è un programma o una connessione attiva. Chiuderlo?")) {
+            apply(workspace.closePane(pane));
+        }
+    }
+
+    public void closeTab(TabId tab) {
+        long busy = countBusy(workspace.tab(tab).root().panes());
+        if (busy == 0 || confirmation.test(
+                "Pannelli con programmi o connessioni attive in questo tab: " + busy + ". Chiudere il tab?")) {
+            apply(workspace.closeTab(tab));
+        }
+    }
+
+    /** Asks for confirmation if closing the window would interrupt a program. */
+    public boolean confirmClose() {
+        long busy = countBusy(workspace.panes());
+        return busy == 0 || confirmation.test(
+                "Pannelli con programmi o connessioni attive: " + busy + ". Chiudere Tessera?");
+    }
+
+    /** Closes every session without asking. */
+    @Override
+    public void close() {
+        drag.reset();
+        frames.values().forEach(frame -> frame.terminal().close());
+    }
+
+    PaneFrame frame(PaneId pane) {
+        return frames.get(pane);
+    }
+
+    LayoutArea area() {
+        return area;
+    }
+
+    TabBar tabBar() {
+        return tabBar;
+    }
+
+    Optional<TabId> shownTab() {
+        return previewed == null ? workspace.selected() : Optional.of(previewed);
+    }
+
+    void apply(Workspace next) {
+        if (next == workspace) {
+            return;
+        }
+        workspace = next;
+        render();
+        removeClosedPanes();
+        if (workspace.tabs().isEmpty()) {
+            onEmpty.run();
+        }
+    }
+
+    private void render() {
+        // Hiding nodes can make JavaFX move the focus: those changes do not come from the user.
+        rendering = true;
+        try {
+            var shown = shownTab().map(workspace::tab);
+            area.show(shown.map(TabState::visibleRoot).orElse(null));
+            frames.forEach((pane, frame) ->
+                    frame.setActive(shown.map(tab -> tab.focused().equals(pane)).orElse(false)));
+            updateTabs();
+            if (previewed == null && !tabBar.isEditing()) {
+                shown.map(tab -> frames.get(tab.focused()).terminal())
+                        .filter(terminal -> !Focus.isInside(terminal))
+                        .ifPresent(TerminalPane::requestFocus);
+            }
+        } finally {
+            rendering = false;
+        }
+    }
+
+    private void updateTabs() {
+        tabBar.update(workspace.tabs(), shownTab(), this::titleOf);
+    }
+
+    private String titleOf(TabState tab) {
+        var title = tab.name().isEmpty() ? frames.get(tab.focused()).title() : tab.name();
+        long count = tab.root().panes().count();
+        return count > 1 ? title + " (" + count + ")" : title;
+    }
+
+    private PaneId createPane(TerminalSession.Factory factory) {
+        var pane = new PaneId(++lastId);
+        var terminal = new TerminalPane(factory, appearance, () -> closePane(pane));
+        var frame = new PaneFrame(pane, factory, terminal);
+        frames.put(pane, frame);
+        area.add(frame);
+
+        terminal.titleProperty().subscribe((_, _) -> updateTabs());
+        frame.focusWithinProperty().subscribe((_, focused) -> {
+            if (focused && !rendering && previewed == null && frames.containsKey(pane)) {
+                apply(workspace.focus(pane));
+            }
+        });
+        frame.menuButton().setOnAction(_ ->
+                showMenu(paneMenu(pane), frame.menuButton()));
+        frame.header().setOnContextMenuRequested(event -> {
+            showMenu(paneMenu(pane), frame.header(), event.getScreenX(), event.getScreenY());
+            event.consume();
+        });
+        frame.header().addEventHandler(MouseEvent.MOUSE_CLICKED, event -> {
+            if (event.getButton() == MouseButton.PRIMARY && event.isStillSincePress()) {
+                apply(event.getClickCount() == 2 ? workspace.toggleMaximized(pane) : workspace.focus(pane));
+                frame.terminal().requestFocus();
+            }
+        });
+        drag.install(frame.header(), new DragGesture.PaneSource(pane));
+        return pane;
+    }
+
+    private void removeClosedPanes() {
+        var open = new HashSet<>(workspace.panes().toList());
+        var closed = frames.keySet().stream().filter(pane -> !open.contains(pane)).toList();
+        for (var pane : closed) {
+            var frame = frames.remove(pane);
+            frame.terminal().close();
+            area.remove(frame);
+        }
+    }
+
+    private long countBusy(Stream<PaneId> panes) {
+        return panes.filter(pane -> frames.get(pane).terminal().busy()).count();
+    }
+
+    private void setUpHeader(TabBar.Header header) {
+        var tab = header.tabId();
+        header.closeButton().setOnAction(_ -> closeTab(tab));
+        header.setOnContextMenuRequested(event -> {
+            showMenu(tabMenu(tab), header, event.getScreenX(), event.getScreenY());
+            event.consume();
+        });
+        header.addEventHandler(MouseEvent.MOUSE_CLICKED, event -> {
+            if (!event.isStillSincePress() || tabBar.isEditing()) {
+                return;
+            }
+            if (event.getButton() == MouseButton.MIDDLE) {
+                closeTab(tab);
+            } else if (event.getButton() == MouseButton.PRIMARY) {
+                apply(workspace.select(tab));
+                if (event.getClickCount() == 2) {
+                    rename(tab);
+                }
+            }
+        });
+        drag.install(header, new DragGesture.TabSource(tab));
+    }
+
+    private void rename(TabId tab) {
+        tabBar.startRename(tab, workspace.tab(tab).name());
+    }
+
+    // --- Menus: every move that can be done by dragging is also available here ---
+
+    ContextMenu paneMenu(PaneId pane) {
+        var tab = workspace.tabOf(pane);
+        boolean alone = tab.root() instanceof LayoutNode.Leaf;
+
+        var swap = new Menu("Scambia con il pannello");
+        for (var side : Side.values()) {
+            Layouts.neighbor(tab.root(), pane, side).ifPresent(other ->
+                    swap.getItems().add(item(name(side), () -> apply(workspace.swapPanes(pane, other)))));
+        }
+        swap.setDisable(swap.getItems().isEmpty());
+
+        var move = new Menu("Sposta in");
+        var toNewTab = item("Nuovo tab", () -> moveToNewTab(pane));
+        toNewTab.setDisable(alone);
+        move.getItems().add(toNewTab);
+        for (var other : workspace.tabs()) {
+            if (!other.id().equals(tab.id())) {
+                move.getItems().add(item(titleOf(other), () -> moveIntoTab(pane, other.id())));
+            }
+        }
+
+        var maximize = item(tab.maximized() ? "Ripristina" : "Ingrandisci",
+                () -> apply(workspace.toggleMaximized(pane)));
+        maximize.setDisable(alone);
+
+        return new ContextMenu(
+                item("Dividi a destra", () -> split(pane, Side.RIGHT)),
+                item("Dividi sotto", () -> split(pane, Side.BOTTOM)),
+                item("Dividi a sinistra", () -> split(pane, Side.LEFT)),
+                item("Dividi sopra", () -> split(pane, Side.TOP)),
+                new SeparatorMenuItem(),
+                maximize, swap, move,
+                new SeparatorMenuItem(),
+                item("Chiudi pannello", () -> closePane(pane)));
+    }
+
+    ContextMenu tabMenu(TabId tab) {
+        int index = workspace.tabs().indexOf(workspace.tab(tab));
+        var left = item("Sposta a sinistra", () -> moveTab(tab, -1));
+        left.setDisable(index == 0);
+        var right = item("Sposta a destra", () -> moveTab(tab, 1));
+        right.setDisable(index == workspace.tabs().size() - 1);
+
+        var merge = new Menu("Unisci al tab");
+        for (var other : workspace.tabs()) {
+            if (!other.id().equals(tab)) {
+                merge.getItems().add(item(titleOf(other), () ->
+                        apply(workspace.mergeTab(tab, workspace.tab(other.id()).focused(), Side.RIGHT))));
+            }
+        }
+        merge.setDisable(merge.getItems().isEmpty());
+
+        return new ContextMenu(
+                item("Rinomina", () -> rename(tab)),
+                left, right, merge,
+                new SeparatorMenuItem(),
+                item("Chiudi tab", () -> closeTab(tab)));
+    }
+
+    private static String name(Side side) {
+        return switch (side) {
+            case LEFT -> "A sinistra";
+            case RIGHT -> "A destra";
+            case TOP -> "Sopra";
+            case BOTTOM -> "Sotto";
+        };
+    }
+
+    private static MenuItem item(String text, Runnable action) {
+        var item = new MenuItem(text);
+        // Titles come from running programs: an underscore must not become a shortcut.
+        item.setMnemonicParsing(false);
+        item.setOnAction(_ -> action.run());
+        return item;
+    }
+
+    private void showMenu(ContextMenu menu, Node owner) {
+        replaceMenu(menu);
+        menu.show(owner, javafx.geometry.Side.BOTTOM, 0, 0);
+    }
+
+    private void showMenu(ContextMenu menu, Node owner, double screenX, double screenY) {
+        replaceMenu(menu);
+        menu.show(owner, screenX, screenY);
+    }
+
+    private void replaceMenu(ContextMenu menu) {
+        if (openMenu != null) {
+            openMenu.hide();
+        }
+        openMenu = menu;
+    }
+
+    private void moveToNewTab(PaneId pane) {
+        int index = workspace.tabs().indexOf(workspace.tabOf(pane));
+        apply(workspace.movePaneToNewTab(pane, new TabId(++lastId), index + 1));
+    }
+
+    private void moveIntoTab(PaneId pane, TabId tab) {
+        apply(workspace.movePane(pane, workspace.tab(tab).focused(), Side.RIGHT));
+    }
+
+    private void moveTab(TabId tab, int offset) {
+        int index = workspace.tabs().indexOf(workspace.tab(tab));
+        int gap = offset < 0 ? index - 1 : index + 2;
+        if (gap >= 0 && gap <= workspace.tabs().size()) {
+            apply(workspace.moveTabToGap(tab, gap));
+        }
+    }
+
+    // --- Keyboard ---
+
+    private void installShortcuts() {
+        var ctrl = KeyCombination.CONTROL_DOWN;
+        var shift = KeyCombination.SHIFT_DOWN;
+        var alt = KeyCombination.ALT_DOWN;
+        var shortcuts = new Shortcuts();
+        shortcuts.add(KeyCode.T, this::newTab, ctrl, shift);
+        shortcuts.add(KeyCode.H, onHosts, ctrl, shift);
+        shortcuts.add(KeyCode.W, () -> onFocused(this::closePane), ctrl, shift);
+        shortcuts.add(KeyCode.E, () -> onFocused(pane -> split(pane, Side.RIGHT)), ctrl, shift);
+        shortcuts.add(KeyCode.O, () -> onFocused(pane -> split(pane, Side.BOTTOM)), ctrl, shift);
+        shortcuts.add(KeyCode.M, () -> onFocused(pane -> apply(workspace.toggleMaximized(pane))), ctrl, shift);
+        shortcuts.add(KeyCode.N, () -> onFocused(this::moveToNewTab), ctrl, shift);
+        shortcuts.add(KeyCode.R, () -> workspace.selected().ifPresent(this::rename), ctrl, shift);
+        shortcuts.add(KeyCode.PAGE_UP, () -> apply(workspace.selectRelative(-1)), ctrl);
+        shortcuts.add(KeyCode.PAGE_DOWN, () -> apply(workspace.selectRelative(1)), ctrl);
+        shortcuts.add(KeyCode.PAGE_UP, () -> workspace.selected().ifPresent(tab -> moveTab(tab, -1)), ctrl, shift);
+        shortcuts.add(KeyCode.PAGE_DOWN, () -> workspace.selected().ifPresent(tab -> moveTab(tab, 1)), ctrl, shift);
+        Map.of(KeyCode.LEFT, Side.LEFT, KeyCode.RIGHT, Side.RIGHT, KeyCode.UP, Side.TOP, KeyCode.DOWN, Side.BOTTOM)
+                .forEach((key, side) -> {
+                    shortcuts.add(key, () -> apply(workspace.focusNeighbor(side)), alt);
+                    shortcuts.add(key, () -> apply(workspace.swapWithNeighbor(side)), alt, shift);
+                });
+        shortcuts.install(this, () -> !tabBar.isEditing());
+    }
+
+    private void onFocused(Consumer<PaneId> action) {
+        workspace.selectedTab().map(TabState::focused).ifPresent(action);
+    }
+
+    // --- Dragging ---
+
+    private void installDragFilters() {
+        // During a drag no key may reach a terminal. Registered first, so it also blocks shortcuts.
+        addEventFilter(KeyEvent.ANY, event -> {
+            if (drag.isInProgress()) {
+                if (event.getEventType() == KeyEvent.KEY_PRESSED && event.getCode() == KeyCode.ESCAPE) {
+                    drag.cancel();
+                }
+                event.consume();
+            }
+        });
+        // A pointer moving with no button pressed means that the release event was lost.
+        addEventFilter(MouseEvent.MOUSE_MOVED, _ -> {
+            if (drag.isInProgress()) {
+                drag.reset();
+            }
+        });
+    }
+
+    private final class DragHost implements DragGesture.Host {
+
+        @Override
+        public Optional<TabId> shownTab() {
+            return WorkspaceView.this.shownTab();
+        }
+
+        @Override
+        public TabId tabOf(PaneId pane) {
+            return workspace.tabOf(pane).id();
+        }
+
+        @Override
+        public void preview(TabId tab) {
+            previewed = workspace.selected().equals(Optional.ofNullable(tab)) ? null : tab;
+            render();
+        }
+
+        @Override
+        public void drop(DragGesture.Source source, DragGesture.Target target) {
+            switch (source) {
+                case DragGesture.PaneSource(var pane) -> {
+                    switch (target) {
+                        case DragGesture.Beside(var other, var side) -> apply(workspace.movePane(pane, other, side));
+                        case DragGesture.Swap(var other) -> apply(workspace.swapPanes(pane, other));
+                        case DragGesture.IntoTab(var tab) -> moveIntoTab(pane, tab);
+                        case DragGesture.Gap(var index) ->
+                                apply(workspace.movePaneToNewTab(pane, new TabId(++lastId), index));
+                    }
+                }
+                case DragGesture.TabSource(var tab) -> {
+                    switch (target) {
+                        case DragGesture.Beside(var other, var side) -> apply(workspace.mergeTab(tab, other, side));
+                        case DragGesture.Gap(var index) -> apply(workspace.moveTabToGap(tab, index));
+                        case DragGesture.Swap _, DragGesture.IntoTab _ -> { }
+                    }
+                }
+            }
+        }
+    }
+}

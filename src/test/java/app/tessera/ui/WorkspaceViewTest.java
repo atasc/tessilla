@@ -1,0 +1,558 @@
+package app.tessera.ui;
+
+import app.tessera.layout.PaneId;
+import app.tessera.layout.Side;
+import app.tessera.terminal.Appearance;
+import app.tessera.terminal.LocalTerminal;
+import app.tessera.terminal.TerminalSession;
+import app.tessera.testing.Fx;
+import app.tessera.testing.IsolatedInput;
+import app.tessera.workspace.TabId;
+import app.tessera.workspace.Workspace;
+import javafx.event.EventType;
+import javafx.geometry.Point2D;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.stage.Stage;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Drives the real interface with real shells. Events are sent to the test window only. */
+@Timeout(60)
+@EnabledIfEnvironmentVariable(named = "DISPLAY", matches = ".+")
+class WorkspaceViewTest {
+
+    private final List<LocalTerminal> sessions = new CopyOnWriteArrayList<>();
+    private final List<String> questions = new ArrayList<>();
+    private boolean answer = true;
+    private boolean emptied;
+    private WorkspaceView view;
+    private Stage stage;
+    private IsolatedInput input;
+
+    @BeforeAll
+    static void startToolkit() throws Exception {
+        Fx.start();
+    }
+
+    @BeforeEach
+    void open() throws Exception {
+        Fx.call(() -> {
+            view = new WorkspaceView((columns, rows, _) -> openShell(columns, rows), Appearance.defaults(), question -> {
+                questions.add(question);
+                return answer;
+            }, () -> { }, () -> emptied = true);
+            stage = new Stage();
+            input = new IsolatedInput(stage);
+            stage.setTitle("Tessera UI test");
+            stage.setScene(new Scene(view, 1100, 720));
+            stage.show();
+            view.newTab();
+            return null;
+        });
+        awaitSessions(1);
+    }
+
+    @AfterEach
+    void close() throws Exception {
+        Fx.call(() -> {
+            System.out.println(input.summary());
+            view.close();
+            stage.close();
+            return null;
+        });
+        for (var session : sessions) {
+            assertTrue(Fx.waitUntil(() -> !alive(session), 5_000), "session leaked");
+        }
+    }
+
+    @Test
+    void everyDragPathKeepsSessionsContentAndFocus() throws Exception {
+        split(Side.RIGHT);
+        split(Side.BOTTOM);
+        run(view::newTab);
+        awaitSessions(4);
+        var panes = Fx.call(() -> view.workspace().panes().toList());
+        var pids = sessions.stream().map(LocalTerminal::pid).toList();
+        for (int i = 0; i < panes.size(); i++) {
+            mark(panes.get(i), i);
+        }
+        PaneId a = panes.get(0);
+        PaneId b = panes.get(1);
+        PaneId c = panes.get(2);
+        PaneId d = panes.get(3);
+        TabId first = tabOf(a);
+        TabId second = tabOf(d);
+        save("drag-0-start");
+
+        run(() -> view.apply(view.workspace().select(first)));
+        dragPane(a, inPane(c, 0.5, 0.9));
+        check("pane beside pane", a, panes, pids);
+        assertEquals(List.of(b, c, a), panesOf(first));
+
+        dragPane(b, inPane(a, 0.5, 0.5));
+        check("swap", b, panes, pids);
+        assertEquals(List.of(a, c, b), panesOf(first));
+
+        dragPane(b, inHeader(second, 0.5));
+        check("pane onto tab header", b, panes, pids);
+        assertEquals(List.of(d, b), panesOf(second));
+
+        // Hover a header until its tab is previewed, then drop on one of its panes.
+        press(header(d), center(header(d)));
+        drag(header(d), inHeader(first, 0.5));
+        assertTrue(Fx.waitUntil(() -> get(() -> view.shownTab().orElseThrow()).equals(first), 3_000), "no preview");
+        assertEquals(second, Fx.call(() -> view.workspace().selected().orElseThrow()), "preview changed the state");
+        layout();
+        var inA = inPane(a, 0.5, 0.1);
+        drag(header(d), inA);
+        save("drag-1-preview");
+        release(header(d), inA);
+        check("pane into previewed tab", d, panes, pids);
+        assertEquals(List.of(b), panesOf(second));
+        assertTrue(panesOf(first).containsAll(List.of(a, c, d)));
+
+        dragPane(c, inHeader(first, 0.05));
+        check("pane to new tab", c, panes, pids);
+        var third = tabOf(c);
+        assertEquals(List.of(third, first, second), tabs());
+
+        dragTab(second, inHeader(third, 0.05));
+        check("reorder tabs", c, panes, pids);
+        assertEquals(List.of(second, third, first), tabs());
+
+        dragTab(first, inPane(c, 0.9, 0.5));
+        assertEquals(List.of(second, third), tabs());
+        assertEquals(List.of(c, d, a), panesOf(third));
+        check("whole tab into pane", d, panes, pids);
+        save("drag-2-end");
+
+        for (int i = 0; i < panes.size(); i++) {
+            assertEquals(1, occurrences(panes.get(i), "MARK" + i + "END"), "content of pane " + i);
+        }
+    }
+
+    @Test
+    void cancelledDragsChangeNothing() throws Exception {
+        split(Side.RIGHT);
+        run(view::newTab);
+        awaitSessions(3);
+        var panes = Fx.call(() -> view.workspace().panes().toList());
+        var a = panes.get(0);
+        var first = tabOf(a);
+        var last = panes.get(2);
+        var before = Fx.call(view::workspace);
+
+        // Escape while another tab is previewed, then release over a valid target.
+        press(header(last), center(header(last)));
+        drag(header(last), inHeader(first, 0.5));
+        assertTrue(Fx.waitUntil(() -> get(() -> view.shownTab().orElseThrow()).equals(first), 3_000), "no preview");
+        layout();
+        var target = inPane(a, 0.1, 0.5);
+        drag(header(last), target);
+        key(KeyCode.ESCAPE, false, false, false);
+        drag(header(last), target);
+        release(header(last), target);
+        assertSame(before, Fx.call(view::workspace));
+        assertEquals(tabOf(last), Fx.call(() -> view.shownTab().orElseThrow()));
+        assertFocused(last);
+
+        // Release outside of the window, on itself, and after a movement that is too short.
+        dragPane(last, new Point2D(-50, -50));
+        dragPane(last, inPane(last, 0.2, 0.7));
+        press(header(last), center(header(last)));
+        drag(header(last), center(header(last)).add(3, 3));
+        release(header(last), center(header(last)).add(3, 3));
+        assertSame(before, Fx.call(view::workspace));
+
+        // A lost release must not block the keyboard.
+        press(header(last), center(header(last)));
+        drag(header(last), inHeader(first, 0.5));
+        Fx.call(() -> {
+            fire(view, MouseEvent.MOUSE_MOVED, new Point2D(300, 300), MouseButton.NONE, 0);
+            return null;
+        });
+        assertSame(before, Fx.call(view::workspace));
+        key(KeyCode.T, true, true, false);
+        awaitSessions(4);
+        assertEquals(3, tabs().size());
+    }
+
+    @Test
+    void dividerFollowsThePointerAndResizesThePty() throws Exception {
+        split(Side.RIGHT);
+        var panes = Fx.call(() -> view.workspace().panes().toList());
+        var left = sessions.get(0);
+        assertTrue(Fx.waitUntil(() -> matchesView(panes.get(0), left), 5_000));
+        int columns = left.size().columns();
+
+        var handle = Fx.call(() -> view.area().lookup(".divider-handle"));
+        var start = center(handle);
+        press(handle, start);
+        drag(handle, start.add(100, 0));
+        layout();
+        drag(handle, start.add(5_000, 0));
+        layout();
+        drag(handle, start.add(200, 0));
+        layout();
+        release(handle, start.add(200, 0));
+
+        assertEquals(start.getX() + 200, center(handle).getX(), 1.5);
+        assertTrue(Fx.waitUntil(() -> left.size().columns() > columns + 10
+                && matchesView(panes.get(0), left), 5_000), "PTY not resized");
+    }
+
+    @Test
+    void shortcutsWorkWithoutReachingTheTerminal() throws Exception {
+        var a = Fx.call(() -> view.workspace().panes().findFirst().orElseThrow());
+        key(KeyCode.E, true, true, false);
+        awaitSessions(2);
+        var b = focused();
+        assertFocused(b);
+        key(KeyCode.LEFT, false, false, true);
+        assertFocused(a);
+        key(KeyCode.RIGHT, false, true, true);
+        assertEquals(List.of(b, a), panesOf(tabOf(a)));
+        assertFocused(a);
+
+        key(KeyCode.M, true, true, false);
+        layout();
+        assertFalse(Fx.call(() -> view.frame(b).isVisible()));
+        key(KeyCode.M, true, true, false);
+        layout();
+        assertTrue(Fx.call(() -> view.frame(b).isVisible()));
+
+        key(KeyCode.N, true, true, false);
+        assertEquals(2, tabs().size());
+        assertFocused(a);
+        key(KeyCode.PAGE_UP, true, false, false);
+        assertFocused(b);
+        key(KeyCode.PAGE_DOWN, true, true, false);
+        assertEquals(List.of(tabOf(a), tabOf(b)), tabs());
+
+        key(KeyCode.W, true, true, false);
+        assertEquals(List.of(tabOf(a)), tabs());
+        assertFocused(a);
+        mark(a, 7);
+        assertEquals(2, sessions.size());
+        assertTrue(questions.isEmpty());
+    }
+
+    @Test
+    void asksBeforeInterruptingProgramsOnly() throws Exception {
+        split(Side.RIGHT);
+        var panes = Fx.call(() -> view.workspace().panes().toList());
+        sendLine(panes.get(1), "sleep 300");
+        assertTrue(Fx.waitUntil(() -> sessions.get(1).busy(), 5_000));
+
+        answer = false;
+        run(() -> view.closePane(panes.get(1)));
+        run(() -> view.closeTab(tabOfNow(panes.get(1))));
+        assertFalse(Fx.call(view::confirmClose));
+        assertEquals(3, questions.size());
+        assertTrue(alive(sessions.get(1)));
+
+        run(() -> view.closePane(panes.get(0)));
+        assertEquals(3, questions.size(), "an idle pane closes without questions");
+        assertFalse(emptied);
+
+        answer = true;
+        run(() -> view.closePane(panes.get(1)));
+        assertEquals(4, questions.size());
+        assertTrue(Fx.call(() -> emptied));
+        assertTrue(Fx.waitUntil(() -> !alive(sessions.get(1)), 5_000));
+    }
+
+    @Test
+    void backgroundSessionEndDoesNotStealFocus() throws Exception {
+        split(Side.RIGHT);
+        var panes = Fx.call(() -> view.workspace().panes().toList());
+        sendLine(panes.get(0), "exit 0");
+        assertTrue(Fx.waitUntil(() -> get(() -> view.frame(panes.get(0)).lookup(".session-ended") != null), 5_000));
+        assertFocused(panes.get(1));
+    }
+
+    @Test
+    void menusOfferTheSameMovesAsDragging() throws Exception {
+        split(Side.RIGHT);
+        run(view::newTab);
+        awaitSessions(3);
+        var panes = Fx.call(() -> view.workspace().panes().toList());
+        var a = panes.get(0);
+        var first = tabOf(a);
+        var second = tabOf(panes.get(2));
+
+        choose(() -> view.paneMenu(a).getItems(), "Scambia con il pannello", "A destra");
+        assertEquals(List.of(panes.get(1), a), panesOf(first));
+        run(() -> view.apply(view.workspace().rename(second, "web_server")));
+        choose(() -> view.paneMenu(a).getItems(), "Sposta in", "web_server");
+        assertEquals(List.of(panes.get(2), a), panesOf(second));
+        choose(() -> view.paneMenu(a).getItems(), "Sposta in", "Nuovo tab");
+        assertEquals(3, tabs().size());
+        choose(() -> view.tabMenu(tabOfNow(a)).getItems(), "Sposta a sinistra");
+        assertEquals(List.of(first, tabOf(a), second), tabs());
+        choose(() -> view.tabMenu(tabOfNow(a)).getItems(), "Unisci al tab", "web_server");
+        assertEquals(List.of(panes.get(2), a), panesOf(second));
+        assertFocused(a);
+        assertEquals(3, sessions.size());
+    }
+
+    @Test
+    void renamingKeepsKeysInTheFieldAndGivesFocusBack() throws Exception {
+        var pane = focused();
+        var tab = tabOf(pane);
+        key(KeyCode.R, true, true, false);
+        var field = (TextField) Fx.call(() -> view.lookup(".tab-header .text-field"));
+        assertTrue(Fx.call(() -> Focus.isInside(field)));
+        run(() -> {
+            field.setText("  produzione ");
+            field.fireEvent(new javafx.event.ActionEvent());
+        });
+        assertEquals("produzione", Fx.call(() -> view.workspace().tab(tab).name()));
+        assertFocused(pane);
+
+        key(KeyCode.R, true, true, false);
+        var again = (TextField) Fx.call(() -> view.lookup(".tab-header .text-field"));
+        run(() -> {
+            again.setText("scartato");
+            input.send(again, keyEvent(KeyEvent.KEY_PRESSED, KeyCode.ESCAPE, "", false, false, false));
+        });
+        assertEquals("produzione", Fx.call(() -> view.workspace().tab(tab).name()));
+        assertFocused(pane);
+    }
+
+    // --- Helpers ---
+
+    private TerminalSession openShell(int columns, int rows) throws IOException {
+        var session = LocalTerminal.open(List.of("/bin/bash", "--norc", "--noprofile", "-i"), columns, rows);
+        sessions.add(session);
+        return session;
+    }
+
+    private void split(Side side) throws Exception {
+        int expected = sessions.size() + 1;
+        run(() -> view.split(view.workspace().selectedTab().orElseThrow().focused(), side));
+        awaitSessions(expected);
+    }
+
+    private void awaitSessions(int count) throws Exception {
+        assertTrue(Fx.waitUntil(() -> sessions.size() == count, 5_000), "sessions: " + sessions.size());
+        layout();
+    }
+
+    private void check(String step, PaneId focused, List<PaneId> panes, List<Long> pids) throws Exception {
+        layout();
+        assertEquals(panes.size(), sessions.size(), step + ": a session was opened");
+        assertEquals(pids, sessions.stream().map(LocalTerminal::pid).toList(), step);
+        assertTrue(sessions.stream().allMatch(WorkspaceViewTest::alive), step + ": a shell ended");
+        assertEquals(panes.size(), Fx.call(() -> view.workspace().panes().distinct().count()).intValue(), step);
+        assertEquals(focused, focused(), step);
+        assertFocused(focused);
+        assertTrue(Fx.waitUntil(() -> matchesView(focused, sessions.get(panes.indexOf(focused))), 5_000),
+                step + ": PTY size differs from view size");
+    }
+
+    /** Prints a marker that differs from the typed command, so only real output can match. */
+    private void mark(PaneId pane, int number) throws Exception {
+        sendLine(pane, "echo MARK" + number + "'E'ND");
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "MARK" + number + "END") == 1, 5_000),
+                "marker " + number + " not shown");
+    }
+
+    private void sendLine(PaneId pane, String command) throws Exception {
+        assertTrue(Fx.waitUntil(() -> get(() -> view.frame(pane).terminal().view().sendText(command + "\r")), 5_000));
+    }
+
+    /** Counts matches in the real contents of the terminal, scrollback included. */
+    private int occurrences(PaneId pane, String text) {
+        return get(() -> TerminalText.count(view.frame(pane).terminal().view(), text));
+    }
+
+    private boolean matchesView(PaneId pane, LocalTerminal session) {
+        return get(() -> session.size().equals(view.frame(pane).terminal().view().getTerminalSize()));
+    }
+
+    private void assertFocused(PaneId pane) throws Exception {
+        assertEquals(pane, focused());
+        assertTrue(Fx.call(() -> Focus.isInside(view.frame(pane))), "keyboard focus is elsewhere: "
+                + Fx.call(() -> stage.getScene().getFocusOwner()));
+    }
+
+    private PaneId focused() throws Exception {
+        return Fx.call(() -> view.workspace().selectedTab().orElseThrow().focused());
+    }
+
+    private TabId tabOf(PaneId pane) throws Exception {
+        return Fx.call(() -> tabOfNow(pane));
+    }
+
+    private TabId tabOfNow(PaneId pane) {
+        return view.workspace().tabOf(pane).id();
+    }
+
+    private List<TabId> tabs() throws Exception {
+        return Fx.call(() -> view.workspace().tabs().stream().map(tab -> tab.id()).toList());
+    }
+
+    private List<PaneId> panesOf(TabId tab) throws Exception {
+        return Fx.call(() -> view.workspace().tab(tab).root().panes().toList());
+    }
+
+    private void choose(Callable<List<MenuItem>> items, String... path) throws Exception {
+        Fx.call(() -> {
+            var current = items.call();
+            for (int i = 0; i < path.length; i++) {
+                var text = path[i];
+                var item = current.stream().filter(candidate -> text.equals(candidate.getText())).findFirst()
+                        .orElseThrow(() -> new AssertionError("No menu item " + text));
+                assertFalse(item.isDisable(), text);
+                if (i == path.length - 1) {
+                    item.fire();
+                } else {
+                    current = ((Menu) item).getItems();
+                }
+            }
+            return null;
+        });
+        layout();
+    }
+
+    private void dragPane(PaneId pane, Point2D target) throws Exception {
+        dragNode(header(pane), target);
+    }
+
+    private void dragTab(TabId tab, Point2D target) throws Exception {
+        dragNode(tabHeader(tab), target);
+    }
+
+    private void dragNode(Node node, Point2D target) throws Exception {
+        press(node, center(node));
+        drag(node, center(node).add(10, 10));
+        drag(node, target);
+        release(node, target);
+        layout();
+    }
+
+    private Node header(PaneId pane) throws Exception {
+        return Fx.call(() -> view.frame(pane).header());
+    }
+
+    private Node tabHeader(TabId tab) throws Exception {
+        return Fx.call(() -> view.tabBar().lookupAll(".tab-header").stream()
+                .filter(node -> ((TabBar.Header) node).tabId().equals(tab)).findFirst().orElseThrow());
+    }
+
+    private Point2D center(Node node) throws Exception {
+        return inNode(node, 0.5, 0.5);
+    }
+
+    private Point2D inHeader(TabId tab, double x) throws Exception {
+        return inNode(tabHeader(tab), x, 0.5);
+    }
+
+    private Point2D inPane(PaneId pane, double x, double y) throws Exception {
+        return Fx.call(() -> {
+            assertTrue(view.frame(pane).isVisible(), "target pane is hidden");
+            return inNodeNow(view.frame(pane), x, y);
+        });
+    }
+
+    private Point2D inNode(Node node, double x, double y) throws Exception {
+        return Fx.call(() -> inNodeNow(node, x, y));
+    }
+
+    private static Point2D inNodeNow(Node node, double x, double y) {
+        var bounds = node.getLayoutBounds();
+        return node.localToScene(bounds.getMinX() + bounds.getWidth() * x, bounds.getMinY() + bounds.getHeight() * y);
+    }
+
+    private void press(Node node, Point2D point) throws Exception {
+        mouse(node, MouseEvent.MOUSE_PRESSED, point);
+    }
+
+    private void drag(Node node, Point2D point) throws Exception {
+        mouse(node, MouseEvent.MOUSE_DRAGGED, point);
+    }
+
+    private void release(Node node, Point2D point) throws Exception {
+        mouse(node, MouseEvent.MOUSE_RELEASED, point);
+    }
+
+    private void mouse(Node node, EventType<MouseEvent> type, Point2D point) throws Exception {
+        run(() -> fire(node, type, point, MouseButton.PRIMARY, 1));
+    }
+
+    private void fire(Node node, EventType<MouseEvent> type, Point2D point, MouseButton button, int clicks) {
+        boolean down = button == MouseButton.PRIMARY && type != MouseEvent.MOUSE_RELEASED;
+        input.send(node, new MouseEvent(type, point.getX(), point.getY(), point.getX(), point.getY(),
+                button, clicks, false, false, false, false, down, false, false, false, false, false, null));
+    }
+
+    /** Sends a key to the focused node, with the typed event that follows it on a real keyboard. */
+    private void key(KeyCode code, boolean ctrl, boolean shift, boolean alt) throws Exception {
+        for (var type : List.of(KeyEvent.KEY_PRESSED, KeyEvent.KEY_TYPED, KeyEvent.KEY_RELEASED)) {
+            run(() -> input.send(stage.getScene().getFocusOwner(), keyEvent(type,
+                    type == KeyEvent.KEY_TYPED ? KeyCode.UNDEFINED : code,
+                    type == KeyEvent.KEY_TYPED ? "x" : KeyEvent.CHAR_UNDEFINED, ctrl, shift, alt)));
+        }
+        layout();
+    }
+
+    private static KeyEvent keyEvent(EventType<KeyEvent> type, KeyCode code, String character,
+                                     boolean ctrl, boolean shift, boolean alt) {
+        return new KeyEvent(type, character, "", code, shift, ctrl, alt, false);
+    }
+
+    private void layout() throws Exception {
+        run(() -> {
+            view.applyCss();
+            view.layout();
+        });
+    }
+
+    private void save(String name) throws Exception {
+        Thread.sleep(300);
+        Fx.save(Fx.snapshot(view), "workspace-" + name);
+    }
+
+    private static void run(Runnable action) throws Exception {
+        Fx.call(() -> {
+            action.run();
+            return null;
+        });
+    }
+
+    private static <T> T get(Callable<T> action) {
+        try {
+            return Fx.call(action);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static boolean alive(LocalTerminal session) {
+        return ProcessHandle.of(session.pid()).map(ProcessHandle::isAlive).orElse(false);
+    }
+}

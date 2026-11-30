@@ -1,0 +1,6 @@
+.gradle/
+build/
+.idea/
+*.iml
+# Upstream reference checkout, not part of this project
+/tabby/

@@ -1,0 +1,53 @@
+.terminal-pane {
+    -fx-background-color: #14181f;
+}
+
+.terminal-pane .session-ended {
+    -fx-background-color: #232a35;
+    -fx-border-color: #566173;
+    -fx-border-width: 1 0 0 0;
+    -fx-padding: 6 10 6 10;
+    -fx-spacing: 8;
+}
+
+.terminal-pane .session-ended .label {
+    -fx-text-fill: #d5dbe5;
+}
+
+.terminal-pane .session-ended.problem {
+    -fx-border-color: #e5707a;
+}
+
+.terminal-pane .session-opening {
+    -fx-font-size: 1.1em;
+    -fx-text-fill: #a6b0c0;
+}
+
+.prompt-form {
+    -fx-background-color: rgba(14, 17, 22, 0.75);
+    -fx-padding: 12;
+}
+
+.prompt-card {
+    -fx-background-color: #232a35;
+    -fx-background-radius: 6;
+    -fx-border-color: #566173;
+    -fx-border-radius: 6;
+    -fx-padding: 16;
+    -fx-spacing: 8;
+}
+
+.prompt-card .label {
+    -fx-text-fill: #d5dbe5;
+}
+
+.prompt-card .prompt-title {
+    -fx-font-size: 1.15em;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f2f5fa;
+}
+
+.prompt-buttons {
+    -fx-padding: 8 0 0 0;
+    -fx-spacing: 8;
+}

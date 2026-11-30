@@ -1,0 +1,406 @@
+package app.tessera.ssh;
+
+import app.tessera.terminal.UserPrompts.Field;
+import app.tessera.terminal.UserPrompts.Prompt;
+import org.apache.sshd.client.SshClient;
+import org.apache.sshd.client.auth.UserAuthFactory;
+import org.apache.sshd.client.auth.keyboard.UserAuthKeyboardInteractiveFactory;
+import org.apache.sshd.client.auth.keyboard.UserInteraction;
+import org.apache.sshd.client.auth.password.UserAuthPasswordFactory;
+import org.apache.sshd.client.auth.pubkey.UserAuthPublicKeyFactory;
+import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
+import org.apache.sshd.client.session.ClientSession;
+import org.apache.sshd.common.NamedResource;
+import org.apache.sshd.common.config.keys.FilePasswordProvider;
+import org.apache.sshd.common.config.keys.KeyUtils;
+import org.apache.sshd.common.digest.BuiltinDigests;
+import org.apache.sshd.common.session.SessionContext;
+import org.apache.sshd.common.signature.Signature;
+import org.apache.sshd.common.NamedFactory;
+import org.apache.sshd.common.util.security.SecurityUtils;
+import org.apache.sshd.core.CoreModuleProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.UnknownHostException;
+import java.nio.channels.UnresolvedAddressException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.KeyPair;
+import java.security.PublicKey;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+import java.util.concurrent.TimeoutException;
+import java.util.stream.IntStream;
+
+/**
+ * An authenticated connection to one host. Each hop has its own client, so host keys and
+ * credentials of a host can never be used for another one.
+ */
+final class SshHop implements AutoCloseable {
+
+    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(15);
+    /** Longest wait for the server. Time spent waiting for the user does not count. */
+    static final Duration SERVER_TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration AUTH_LIMIT = Duration.ofMinutes(15);
+    private static final Duration HEARTBEAT = Duration.ofSeconds(15);
+    private static final int MISSED_HEARTBEATS = 3;
+    private static final int PASSPHRASE_ATTEMPTS = 3;
+    private static final int MAX_SERVER_TEXT = 1_000;
+
+    private static final Logger LOG = LoggerFactory.getLogger(SshHop.class);
+
+    private final SshHost host;
+    private final SshEnvironment environment;
+    private final PromptGate prompts;
+    private final SshClient client = SshClient.setUpDefaultClient();
+
+    private ClientSession session;
+    /** The first problem found by a callback. It explains more than the error SSHD reports later. */
+    private volatile SshFailure failure;
+    private volatile boolean hostVerified;
+
+    private SshHop(SshHost host, SshEnvironment environment, PromptGate prompts) {
+        this.host = host;
+        this.environment = environment;
+        this.prompts = prompts;
+    }
+
+    /**
+     * Connects and authenticates.
+     *
+     * @param address where to connect, which is a local tunnel when there is a jump host
+     */
+    static SshHop open(SshHost host, String address, int port, SshEnvironment environment, PromptGate prompts)
+            throws IOException {
+        var hop = new SshHop(host, environment, prompts);
+        try {
+            hop.connect(address, port);
+            return hop;
+        } catch (IOException | RuntimeException e) {
+            hop.close();
+            throw hop.explain(e);
+        }
+    }
+
+    ClientSession session() {
+        return session;
+    }
+
+    @Override
+    public void close() {
+        if (session != null) {
+            session.close(true);
+        }
+        client.stop();
+    }
+
+    private void connect(String address, int port) throws IOException {
+        // Never read ~/.ssh/config or the default keys behind our back.
+        client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
+        client.setServerKeyVerifier((_, _, key) -> verify(key));
+        var signatures = plainSignatures();
+        client.setUserAuthFactories(authFactories(signatures));
+        client.setSignatureFactories(hostSignatures(signatures));
+        client.setKeyIdentityProvider(current -> () -> lazyKeys(current));
+        client.setUserInteraction(new Interaction());
+        if (host.auth() == AuthMethod.AUTO || host.auth() == AuthMethod.AGENT) {
+            configureAgent();
+        }
+        CoreModuleProperties.AUTH_TIMEOUT.set(client, AUTH_LIMIT);
+        CoreModuleProperties.HEARTBEAT_INTERVAL.set(client, HEARTBEAT);
+        CoreModuleProperties.HEARTBEAT_NO_REPLY_MAX.set(client, MISSED_HEARTBEATS);
+        client.start();
+
+        session = client.connect(host.user(), address, port).verify(CONNECT_TIMEOUT).getSession();
+        var authentication = session.auth();
+        long deadline = System.nanoTime() + SERVER_TIMEOUT.toNanos();
+        while (!authentication.await(Duration.ofMillis(100))) {
+            if (failure != null) {
+                throw failure;
+            }
+            if (prompts.isWaiting()) {
+                deadline = System.nanoTime() + SERVER_TIMEOUT.toNanos();
+            } else if (System.nanoTime() - deadline > 0) {
+                throw new SshFailure("Il server " + host.address() + " non risponde");
+            }
+        }
+        authentication.verify(CONNECT_TIMEOUT);
+    }
+
+    // --- Host key ---
+
+    private boolean verify(PublicKey key) {
+        try {
+            var fingerprint = KeyUtils.getFingerPrint(BuiltinDigests.sha256, key);
+            var type = KeyUtils.getKeyType(key);
+            switch (environment.knownHosts().check(host, key)) {
+                case TRUSTED -> { }
+                case UNKNOWN -> {
+                    prompts.ask(new Prompt("Host sconosciuto: " + host.address(),
+                            "Non ti sei mai collegato a questo host. Controlla che l'impronta sia quella giusta, "
+                                    + "per esempio chiedendola a chi lo gestisce.\n\n" + type + "\n" + fingerprint,
+                            List.of(), "Considera affidabile"));
+                    environment.knownHosts().add(host, key);
+                }
+                case CHANGED -> throw new SshFailure("CHIAVE DELL'HOST CAMBIATA: connessione a " + host.address()
+                        + " bloccata. Qualcuno potrebbe intercettarla, oppure il server è stato reinstallato. "
+                        + "Nuova impronta (" + type + "): " + fingerprint + ". Verificala con chi gestisce l'host; "
+                        + "solo dopo, aggiorna " + environment.knownHosts().userFile());
+                case REVOKED -> throw new SshFailure("CHIAVE DELL'HOST REVOCATA: connessione a " + host.address()
+                        + " bloccata. Impronta: " + fingerprint);
+            }
+            hostVerified = true;
+            return true;
+        } catch (IOException e) {
+            fail(e instanceof SshFailure known ? known
+                    : new SshFailure("Impossibile verificare la chiave di " + host.address(), e));
+            return false;
+        }
+    }
+
+    /** Host certificates are not supported. */
+    private List<NamedFactory<Signature>> plainSignatures() {
+        return client.getSignatureFactories().stream()
+                .filter(factory -> !factory.getName().contains("-cert-"))
+                .toList();
+    }
+
+    /** Asks the server for a key of a type we already know. */
+    private List<NamedFactory<Signature>> hostSignatures(List<NamedFactory<Signature>> plain) throws IOException {
+        var known = environment.knownHosts().keyTypes(host);
+        var preferred = plain.stream()
+                .filter(factory -> known.contains(KeyUtils.getCanonicalKeyType(factory.getName())))
+                .toList();
+        return preferred.isEmpty() ? plain : preferred;
+    }
+
+    // --- Authentication ---
+
+    /** User keys need their own list: by default SSHD reuses the one limited to the known host keys. */
+    private List<UserAuthFactory> authFactories(List<NamedFactory<Signature>> signatures) {
+        var key = new UserAuthPublicKeyFactory(signatures);
+        var interactive = UserAuthKeyboardInteractiveFactory.INSTANCE;
+        var password = UserAuthPasswordFactory.INSTANCE;
+        return switch (host.auth()) {
+            case AUTO -> List.of(key, interactive, password);
+            case AGENT, KEY -> List.of(key);
+            case KEYBOARD_INTERACTIVE -> List.of(interactive);
+            case PASSWORD -> List.of(password);
+        };
+    }
+
+    private void configureAgent() throws SshFailure {
+        var socket = environment.agentSocket().filter(Files::exists);
+        if (socket.isPresent()) {
+            client.setAgentFactory(UnixAgent.factory(socket.get()));
+        } else if (host.auth() == AuthMethod.AGENT) {
+            throw new SshFailure("Nessun agent SSH attivo: SSH_AUTH_SOCK non indica un socket esistente");
+        }
+    }
+
+    /** Reads key files only when the agent was not enough, so no passphrase is asked in vain. */
+    private Iterator<KeyPair> lazyKeys(SessionContext context) {
+        return new Iterator<>() {
+            private Iterator<KeyPair> keys;
+
+            @Override
+            public boolean hasNext() {
+                if (keys == null) {
+                    keys = loadKeys(context).iterator();
+                }
+                return keys.hasNext();
+            }
+
+            @Override
+            public KeyPair next() {
+                return hasNext() ? keys.next() : Collections.<KeyPair>emptyIterator().next();
+            }
+        };
+    }
+
+    private List<KeyPair> loadKeys(SessionContext context) {
+        if (host.auth() != AuthMethod.AUTO && host.auth() != AuthMethod.KEY) {
+            return List.of();
+        }
+        if (host.keyFile().isPresent()) {
+            try {
+                return loadChosenKey(context, host.keyFile().get());
+            } catch (SshFailure e) {
+                fail(e);
+                return List.of();
+            }
+        }
+        var keys = new ArrayList<KeyPair>();
+        for (var file : environment.defaultKeys()) {
+            if (Files.isReadable(file)) {
+                try {
+                    keys.addAll(read(context, file, FilePasswordProvider.EMPTY));
+                } catch (IOException | GeneralSecurityException | RuntimeException e) {
+                    LOG.debug("Skipping default key {}: {}", file, e.getClass().getSimpleName());
+                }
+            }
+        }
+        return keys;
+    }
+
+    private List<KeyPair> loadChosenKey(SessionContext context, Path file) throws SshFailure {
+        if (!Files.isReadable(file)) {
+            throw new SshFailure("Impossibile leggere la chiave " + file);
+        }
+        String passphrase = null;
+        for (int attempt = 0; attempt <= PASSPHRASE_ATTEMPTS; attempt++) {
+            var current = passphrase;
+            var encrypted = new boolean[1];
+            try {
+                var keys = read(context, file, (_, _, _) -> {
+                    encrypted[0] = true;
+                    return current;
+                });
+                if (!keys.isEmpty()) {
+                    return keys;
+                }
+            } catch (IOException | GeneralSecurityException | RuntimeException e) {
+                // SSHD reports a wrong passphrase as a corrupted file: what matters is whether it asked for one.
+                if (!encrypted[0]) {
+                    throw new SshFailure("Formato della chiave " + file + " non supportato", e);
+                }
+            }
+            if (!encrypted[0]) {
+                throw new SshFailure("Il file " + file + " non contiene una chiave privata");
+            }
+            if (attempt < PASSPHRASE_ATTEMPTS) {
+                passphrase = prompts.ask(new Prompt("Passphrase della chiave",
+                        (attempt == 0 ? "" : "Passphrase errata, riprova.\n") + "Chiave: " + file,
+                        List.of(new Field("Passphrase", true)), "Sblocca")).getFirst();
+            }
+        }
+        throw new SshFailure("Passphrase errata per la chiave " + file);
+    }
+
+    private static List<KeyPair> read(SessionContext context, Path file, FilePasswordProvider passwords)
+            throws IOException, GeneralSecurityException {
+        try (var input = Files.newInputStream(file)) {
+            var keys = new ArrayList<KeyPair>();
+            var found = SecurityUtils.loadKeyPairIdentities(
+                    context, NamedResource.ofName(file.toString()), input, passwords);
+            if (found != null) {
+                found.forEach(keys::add);
+            }
+            return keys;
+        }
+    }
+
+    private final class Interaction implements UserInteraction {
+
+        private int passwordAttempts;
+
+        @Override
+        public String resolveAuthPasswordAttempt(ClientSession current) throws SshFailure {
+            var retry = passwordAttempts++ == 0 ? "" : "Password errata, riprova.";
+            return askOrFail(new Prompt("Password per " + host.label(), retry,
+                    List.of(new Field("Password", true)), "Accedi")).getFirst();
+        }
+
+        @Override
+        public String[] interactive(ClientSession current, String name, String instruction, String language,
+                                    String[] prompt, boolean[] echo) {
+            if (prompt.length == 0) {
+                return new String[0];
+            }
+            var fields = IntStream.range(0, prompt.length)
+                    .mapToObj(i -> new Field(clean(prompt[i]), !echo[i]))
+                    .toList();
+            var text = (clean(name) + "\n" + clean(instruction)).strip();
+            var message = text.isEmpty() ? "" : "Messaggio del server:\n" + text;
+            try {
+                return askOrFail(new Prompt("Richiesta di " + host.label(), message, fields, "Invia"))
+                        .toArray(String[]::new);
+            } catch (SshFailure _) {
+                return null;
+            }
+        }
+
+        @Override
+        public String getUpdatedPassword(ClientSession current, String prompt, String language) {
+            fail(new SshFailure("Password scaduta su " + host.address()
+                    + ": cambiala con un altro client SSH, poi riprova"));
+            return null;
+        }
+
+        private List<String> askOrFail(Prompt prompt) throws SshFailure {
+            try {
+                return prompts.ask(prompt);
+            } catch (SshFailure e) {
+                fail(e);
+                throw e;
+            }
+        }
+    }
+
+    /** Server text is not trusted: drop characters that could disguise it, and limit its length. */
+    private static String clean(String text) {
+        if (text == null) {
+            return "";
+        }
+        var cleaned = new StringBuilder();
+        text.codePoints()
+                .filter(c -> c == '\n' || (Character.getType(c) != Character.CONTROL
+                        && Character.getType(c) != Character.FORMAT))
+                .limit(MAX_SERVER_TEXT)
+                .forEach(cleaned::appendCodePoint);
+        return cleaned.toString().strip();
+    }
+
+    // --- Errors ---
+
+    private void fail(SshFailure problem) {
+        if (failure == null) {
+            failure = problem;
+        }
+    }
+
+    private SshFailure explain(Exception error) {
+        if (failure != null) {
+            return failure;
+        }
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            switch (cause) {
+                case SshFailure known -> {
+                    return known;
+                }
+                case InterruptedIOException _ -> {
+                    return new SshFailure("Connessione annullata", error);
+                }
+                case UnknownHostException _ -> {
+                    return new SshFailure("Host " + host.host() + " non trovato", error);
+                }
+                case UnresolvedAddressException _ -> {
+                    return new SshFailure("Host " + host.host() + " non trovato", error);
+                }
+                case ConnectException _ -> {
+                    return new SshFailure("Connessione a " + host.address() + " rifiutata", error);
+                }
+                case NoRouteToHostException _ -> {
+                    return new SshFailure("Host " + host.address() + " non raggiungibile", error);
+                }
+                case TimeoutException _ -> {
+                    return new SshFailure("Il server " + host.address() + " non risponde", error);
+                }
+                default -> { }
+            }
+        }
+        if (hostVerified) {
+            return new SshFailure("Accesso rifiutato per " + host.label(), error);
+        }
+        return new SshFailure("Connessione a " + host.address() + " non riuscita: " + error.getMessage(), error);
+    }
+}

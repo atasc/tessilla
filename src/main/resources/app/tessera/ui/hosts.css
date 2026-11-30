@@ -1,0 +1,47 @@
+.hosts-pane {
+    -fx-background-color: #14181f;
+    -fx-padding: 16;
+}
+
+.hosts-pane .label {
+    -fx-text-fill: #d5dbe5;
+}
+
+.hosts-pane .page-title {
+    -fx-font-size: 1.3em;
+    -fx-font-weight: bold;
+}
+
+.hosts-pane #host-error {
+    -fx-padding: 10 0 0 0;
+    -fx-text-fill: #f28c95;
+}
+
+.hosts-pane .list-view {
+    -fx-background-color: #566173, #1b212b;
+    -fx-background-insets: 0, 1;
+    -fx-padding: 1;
+}
+
+.hosts-pane .list-view .list-cell {
+    -fx-background-color: #1b212b;
+    -fx-padding: 6 10 6 18;
+    -fx-text-fill: #d5dbe5;
+}
+
+.hosts-pane .list-view .list-cell:filled:selected {
+    -fx-background-color: #34455e;
+}
+
+.hosts-pane .list-view .group-row,
+.hosts-pane .list-view .group-row:filled:selected {
+    -fx-background-color: #232a35;
+    -fx-font-weight: bold;
+    -fx-padding: 6 10 6 10;
+    -fx-text-fill: #a6b0c0;
+}
+
+.host-editor {
+    -fx-hgap: 12;
+    -fx-vgap: 8;
+}
