@@ -10,7 +10,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
  * Cost of turning the master password into a key with Argon2id. The limits reject weak values, and
- * values that would exhaust the memory when reading a damaged or hostile file.
+ * values that would exhaust the memory when reading a damaged or hostile file. The memory limit
+ * must fit in the heap of the application, see {@code maxHeap} in {@code gradle.properties}.
  */
 record KdfParameters(int memoryKib, int iterations, int parallelism) {
 
@@ -18,7 +19,7 @@ record KdfParameters(int memoryKib, int iterations, int parallelism) {
     static final int KEY_BYTES = 32;
 
     private static final int MIN_MEMORY_KIB = 19 * 1024;
-    private static final int MAX_MEMORY_KIB = 1024 * 1024;
+    private static final int MAX_MEMORY_KIB = 512 * 1024;
 
     KdfParameters {
         if (memoryKib < MIN_MEMORY_KIB || memoryKib > MAX_MEMORY_KIB
