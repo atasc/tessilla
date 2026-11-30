@@ -3,6 +3,7 @@ package app.tessera.terminal;
 import io.github.vlaaad.ghosttyfx.TerminalTheme;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
+import javafx.scene.text.Text;
 
 import java.util.List;
 import java.util.Set;
@@ -12,13 +13,39 @@ import java.util.stream.Stream;
 public record Appearance(Font font, TerminalTheme theme) {
 
     private static final double DEFAULT_FONT_SIZE = 14;
+    private static final double WIDTH_TOLERANCE = 0.01;
     private static final List<String> PREFERRED_FONTS =
             List.of("JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono");
 
     public static Appearance defaults() {
+        return of("", DEFAULT_FONT_SIZE);
+    }
+
+    /** Uses the given font if it is installed, or else one of the preferred ones. */
+    public static Appearance of(String family, double size) {
         var installed = Set.copyOf(Font.getFamilies());
-        var family = PREFERRED_FONTS.stream().filter(installed::contains).findFirst().orElse("Monospaced");
-        return new Appearance(Font.font(family, DEFAULT_FONT_SIZE), slateTheme());
+        var chosen = Stream.concat(Stream.of(family), PREFERRED_FONTS.stream())
+                .filter(installed::contains)
+                .findFirst()
+                .orElse("Monospaced");
+        return new Appearance(Font.font(chosen, size), slateTheme());
+    }
+
+    /** Installed fonts whose characters all have the same width, as terminals need. */
+    public static List<String> fixedWidthFonts() {
+        return Font.getFamilies().stream().filter(Appearance::isFixedWidth).toList();
+    }
+
+    private static boolean isFixedWidth(String family) {
+        double narrow = width(family, "iiiiiiiiii");
+        return narrow > 0 && Math.abs(narrow - width(family, "WWWWWWWWWW")) < WIDTH_TOLERANCE
+                && Math.abs(narrow - width(family, "mmmmm.....")) < WIDTH_TOLERANCE;
+    }
+
+    private static double width(String family, String text) {
+        var node = new Text(text);
+        node.setFont(Font.font(family, DEFAULT_FONT_SIZE));
+        return node.getLayoutBounds().getWidth();
     }
 
     /** Tessera's own dark theme. */

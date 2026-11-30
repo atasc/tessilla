@@ -2,18 +2,24 @@ package app.tessera;
 
 import app.tessera.profile.ProfileStore;
 import app.tessera.profile.RouteResolver;
+import app.tessera.profile.SessionCatalog;
+import app.tessera.settings.Command;
+import app.tessera.settings.Settings;
+import app.tessera.settings.SettingsStore;
 import app.tessera.ssh.SshEnvironment;
-import app.tessera.ssh.SshRoute;
-import app.tessera.ssh.SshTerminal;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
+import app.tessera.terminal.TerminalSession;
 import app.tessera.ui.CredentialsPane;
 import app.tessera.ui.HostsPane;
+import app.tessera.ui.SettingsPane;
 import app.tessera.ui.WorkspaceView;
 import app.tessera.vault.AutoLock;
 import app.tessera.vault.Vault;
+import app.tessera.workspace.LayoutStore;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
+import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -23,7 +29,6 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.input.InputEvent;
-import javafx.scene.input.KeyCode;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import org.slf4j.Logger;
@@ -36,38 +41,45 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.InstantSource;
 import java.util.Optional;
-import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /** Application entry point: creates the services and the main window. */
 public final class TesseraApp extends Application {
 
     private static final Logger LOG = LoggerFactory.getLogger(TesseraApp.class);
-    private static final Duration LOCK_AFTER = Duration.ofMinutes(15);
     private static final javafx.util.Duration LOCK_CHECK = javafx.util.Duration.seconds(5);
+    private static final javafx.util.Duration LAYOUT_SAVE_DELAY = javafx.util.Duration.seconds(1);
 
     static void main(String[] args) {
         launch(TesseraApp.class, args);
     }
 
-    private final SshEnvironment sshEnvironment = SshEnvironment.ofUser();
     private final Vault vault = new Vault(Vault.defaultFile());
-    private final RouteResolver routes = new RouteResolver(vault);
+    private final SessionCatalog sessions = new SessionCatalog(LocalTerminal::openShell,
+            () -> ProfileStore.open(ProfileStore.defaultFile()).hosts(), new RouteResolver(vault),
+            SshEnvironment.ofUser());
+    private final LayoutStore layout = new LayoutStore(LayoutStore.defaultFile());
+    private final PauseTransition saveLayout = new PauseTransition(LAYOUT_SAVE_DELAY);
     private final AutoLock autoLock =
-            new AutoLock(vault, LOCK_AFTER, InstantSource.system(), Platform::runLater);
+            new AutoLock(vault, lockAfter(Settings.DEFAULT), InstantSource.system(), Platform::runLater);
+    private final SettingsStore settingsStore = new SettingsStore(SettingsStore.defaultFile());
+    private Settings settings = Settings.DEFAULT;
+    private Stage settingsWindow;
     private Stage hostsWindow;
     private Stage credentialsWindow;
-    private BiConsumer<SshTerminal.RouteSource, String> open;
+    private Consumer<TerminalSession.Factory> open;
 
     @Override
     public void start(Stage stage) {
-        var workspace = new WorkspaceView((columns, rows, _) -> LocalTerminal.openShell(columns, rows),
-                Appearance.defaults(), question -> confirm(stage, question, "Chiudi"),
+        var workspace = new WorkspaceView(sessions.local(), Appearance.defaults(),
+                question -> confirm(stage, question, "Chiudi"),
                 stage::close);
-        open = (route, title) -> workspace.openTab(SshTerminal.factory(route, sshEnvironment, title));
+        open = workspace::openTab;
 
-        workspace.addCommand("Host SSH", KeyCode.H, () -> showHosts(stage));
-        workspace.addCommand("Credenziali", KeyCode.K, () -> showCredentials(stage));
-        var lock = workspace.addCommand("Blocca vault", KeyCode.L, vault::lock);
+        workspace.addCommand(Command.HOSTS, () -> showHosts(stage));
+        workspace.addCommand(Command.CREDENTIALS, () -> showCredentials(stage));
+        var lock = workspace.addCommand(Command.LOCK_VAULT, vault::lock);
+        workspace.addCommand(Command.SETTINGS, () -> showSettings(stage, workspace));
         lock.setDisable(true);
         vault.onChange(() -> {
             boolean unlocked = vault.state() == Vault.State.UNLOCKED;
@@ -75,6 +87,8 @@ public final class TesseraApp extends Application {
         });
         startAutomaticLock();
         trackUse(stage);
+        var settingsProblem = loadSettings();
+        applySettings(workspace);
 
         stage.setTitle("Tessera");
         stage.setScene(new Scene(workspace, 1100, 720));
@@ -84,12 +98,17 @@ public final class TesseraApp extends Application {
             }
         });
         stage.setOnHidden(_ -> {
+            saveLayout.stop();
+            saveLayout(workspace);
+            layout.close();
             workspace.close();
             vault.lock();
         });
         stage.show();
-        workspace.newTab();
+        openLayout(workspace);
         LOG.info("Tessera started");
+        settingsProblem.ifPresent(problem -> showError(stage, "Impossibile leggere le impostazioni",
+                problem + "\n\nTessera usa quelle predefinite. Il file non è stato modificato."));
     }
 
     private void showHosts(Stage owner) {
@@ -104,10 +123,8 @@ public final class TesseraApp extends Application {
             store = ProfileStore.open(ProfileStore.defaultFile());
         } catch (IOException e) {
             LOG.warn("Could not read the hosts", e);
-            var alert = new Alert(Alert.AlertType.ERROR, e.getMessage() + "\n\nIl file non è stato modificato.");
-            alert.initOwner(owner);
-            alert.setHeaderText("Impossibile leggere gli host salvati");
-            alert.showAndWait();
+            showError(owner, "Impossibile leggere gli host salvati",
+                    e.getMessage() + "\n\nIl file non è stato modificato.");
             return;
         }
         var window = new Stage();
@@ -115,11 +132,8 @@ public final class TesseraApp extends Application {
         var hosts = new HostsPane(store, System.getProperty("user.name"), () -> chooseKey(window),
                 vault::credentials, () -> showCredentials(owner),
                 question -> confirm(window, question, "Elimina"),
-                profile -> {
-                    var jump = Optional.ofNullable(profile.jump()).flatMap(store::find);
-                    connect(owner, prompts -> routes.resolve(profile, jump, prompts), profile.name());
-                },
-                host -> connect(owner, _ -> SshRoute.direct(host), host.label()));
+                profile -> connect(owner, sessions.saved(profile)),
+                host -> connect(owner, sessions.quick(host)));
         window.initOwner(owner);
         window.setTitle("Host SSH - Tessera");
         window.setScene(new Scene(hosts, 620, 560));
@@ -151,6 +165,80 @@ public final class TesseraApp extends Application {
         window.show();
     }
 
+    private void showSettings(Stage owner, WorkspaceView workspace) {
+        if (settingsWindow != null) {
+            settingsWindow.toFront();
+            settingsWindow.requestFocus();
+            return;
+        }
+        var window = new Stage();
+        settingsWindow = window;
+        var pane = new SettingsPane(settings, Appearance.fixedWidthFonts(), changed -> {
+            settingsStore.save(changed);
+            settings = changed;
+            applySettings(workspace);
+            saveLayout(workspace);
+        }, window::close);
+        window.initOwner(owner);
+        window.setTitle("Impostazioni - Tessera");
+        window.setScene(new Scene(pane, 620, 620));
+        window.setOnHidden(_ -> settingsWindow = null);
+        trackUse(window);
+        window.show();
+    }
+
+    /** Opens the previous tabs and panes, or a new tab, and starts saving the changes. */
+    private void openLayout(WorkspaceView workspace) {
+        if (settings.restoreLayout()) {
+            try {
+                layout.load().ifPresent(saved -> workspace.restore(saved, sessions::restore));
+            } catch (IllegalArgumentException e) {
+                LOG.warn("The saved layout is not valid: {}", e.getMessage());
+            }
+        }
+        if (workspace.workspace().tabs().isEmpty()) {
+            workspace.newTab();
+        }
+        saveLayout.setOnFinished(_ -> saveLayout(workspace));
+        workspace.setOnChange(saveLayout::playFromStart);
+    }
+
+    private void saveLayout(WorkspaceView workspace) {
+        if (settings.restoreLayout()) {
+            layout.save(workspace.save());
+        } else {
+            layout.clear();
+        }
+    }
+
+    /** Returns what went wrong, if the default settings must be used. */
+    private Optional<String> loadSettings() {
+        try {
+            settings = settingsStore.load();
+            return Optional.empty();
+        } catch (IOException e) {
+            LOG.warn("Could not read the settings", e);
+            return Optional.of(e.getMessage());
+        }
+    }
+
+    private void applySettings(WorkspaceView workspace) {
+        workspace.apply(settings);
+        autoLock.setLimit(lockAfter(settings));
+    }
+
+    private static Duration lockAfter(Settings settings) {
+        return Duration.ofMinutes(settings.lockMinutes());
+    }
+
+    private static void showError(Stage owner, String header, String text) {
+        var alert = new Alert(Alert.AlertType.ERROR, text);
+        alert.initOwner(owner);
+        alert.setTitle("Tessera");
+        alert.setHeaderText(header);
+        alert.showAndWait();
+    }
+
     private void trackUse(Stage window) {
         window.addEventFilter(InputEvent.ANY, _ -> autoLock.touch());
     }
@@ -159,17 +247,17 @@ public final class TesseraApp extends Application {
     private void startAutomaticLock() {
         var check = new Timeline(new KeyFrame(LOCK_CHECK, _ -> {
             if (autoLock.check()) {
-                LOG.info("Vault locked after {} minutes without use", LOCK_AFTER.toMinutes());
+                LOG.info("Vault locked after {} minutes without use", settings.lockMinutes());
             }
         }));
         check.setCycleCount(Animation.INDEFINITE);
         check.play();
     }
 
-    private void connect(Stage owner, SshTerminal.RouteSource route, String title) {
+    private void connect(Stage owner, TerminalSession.Factory session) {
         hostsWindow.close();
         owner.requestFocus();
-        open.accept(route, title);
+        open.accept(session);
     }
 
     private static Optional<Path> chooseKey(Stage owner) {

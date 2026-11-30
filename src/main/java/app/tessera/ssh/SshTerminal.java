@@ -42,7 +42,7 @@ public final class SshTerminal implements TerminalSession {
     }
 
     /** Creates a factory whose sessions each use their own connection. */
-    public static Factory factory(RouteSource route, SshEnvironment environment, String title) {
+    public static Factory factory(RouteSource route, SshEnvironment environment, String title, String key) {
         return new Factory() {
             @Override
             public TerminalSession open(int columns, int rows, UserPrompts prompts) throws IOException {
@@ -52,6 +52,11 @@ public final class SshTerminal implements TerminalSession {
             @Override
             public String title() {
                 return title;
+            }
+
+            @Override
+            public String key() {
+                return key;
             }
 
             @Override

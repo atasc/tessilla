@@ -10,14 +10,18 @@ import java.time.InstantSource;
  */
 public final class IdleTimer {
 
-    private final Duration limit;
     private final InstantSource clock;
+    private Duration limit;
     private Instant lastUse;
 
     public IdleTimer(Duration limit, InstantSource clock) {
         this.limit = limit;
         this.clock = clock;
         lastUse = clock.instant();
+    }
+
+    public void setLimit(Duration newLimit) {
+        limit = newLimit;
     }
 
     /** Records that the user did something. */

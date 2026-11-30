@@ -49,7 +49,7 @@ Versioni lette dai repository Maven e Gradle il 30/11/2026.
 | PTY locale | pty4j 0.14.0 | Provato con un test automatico |
 | SSH | Apache MINA SSHD 2.20.1 (la 3.0 è ancora milestone) | Provato in M3, anche con OpenSSH 9.6 e `ssh-agent` |
 | Ed25519 e Argon2id | Bouncy Castle 1.87 (`bcprov`) | Ed25519 provato in M3; Argon2id in M4, con il vettore dell'RFC 9106 |
-| Tema | CSS e `TerminalTheme` propri | Fatto per il terminale; AtlantaFX 3.0.0 da valutare in M5 per i controlli |
+| Tema | CSS e `TerminalTheme` propri | Fatto per il terminale; AtlantaFX 3.0.0 non è necessario |
 
 **Perché GhosttyFX.** Usa `InputStream`, `OutputStream` e `resize()`, quindi la stessa interfaccia
 vale per PTY e SSH. Offre ricerca, link, temi e integrazione con la shell. È però un progetto
@@ -183,7 +183,7 @@ record Child(LayoutNode node, double weight) {}
 - Salvataggio in un solo passaggio (`PrivateFile`), con permessi `0600`; le cartelle create hanno
   `0700`. Se un altro programma ha cambiato il file, Tessera non lo sovrascrive. Il controllo non usa
   un blocco del file: due salvataggi nello stesso istante potrebbero sfuggirgli.
-- Blocco manuale (`Ctrl+Shift+L`), dopo 15 minuti senza usare Tessera e alla chiusura. Si usa l'ora del
+- Blocco manuale (`Ctrl+Shift+L`), dopo 15 minuti senza usare Tessera (modificabili) e alla chiusura. Si usa l'ora del
   sistema, che avanza anche in sospensione. Le sessioni aperte restano attive.
 - La password principale ha almeno 10 caratteri e **non si può recuperare**.
 - `Secret` nasconde il valore in `toString()`, e gli errori non riportano il testo decifrato. La chiave
@@ -257,7 +257,8 @@ processi attivi.
 | `Ctrl+Shift+PagSu` / `Ctrl+Shift+PagGiù` | Sposta il tab a sinistra / a destra |
 | `Ctrl+Shift+R` | Rinomina il tab |
 
-Queste combinazioni non arrivano ai programmi nel terminale. In M5 saranno configurabili.
+Queste sono le combinazioni predefinite e non arrivano ai programmi nel terminale. Si cambiano nelle
+impostazioni (`Ctrl+Shift+P`).
 
 **Criterio raggiunto nei test:** gli spostamenti conservano sessione, testo e focus, e un rilascio
 annullato non cambia nulla.
@@ -294,15 +295,32 @@ non compaiono nei log, compresi quelli di debug (`FINE`).
 **Da provare a mano:** la finestra **Credenziali** nell'app, un server reale, il blocco dopo 15 minuti
 e dopo una sospensione.
 
-### M5 · Rifinitura e distribuzione (4-5 giorni)
-- Ripristino del layout: i terminali locali ripartono con una **nuova** shell, quelli SSH chiedono
-  prima di riconnettersi. I processi terminati con l'app non si possono recuperare.
-- Impostazioni e scorciatoie configurabili, controllo dei conflitti con quelle del terminale.
-- Pacchetto `.deb` con `jpackage` e runtime incluso.
-- Licenze: il codice di Tessera usa Apache 2.0. Prima di distribuire il pacchetto vanno rispettate
-  quelle di terze parti, con testi, avvisi e codice sorgente dove richiesto. Da controllare in
-  particolare pty4j (EPL 1.0), JavaFX (GPLv2 con Classpath Exception), Bouncy Castle (licenza non
-  indicata nel POM), il JDK incluso e i componenti dentro le librerie native.
+### M5 · Rifinitura e distribuzione (codice e test fatti, pacchetto da completare)
+- **Impostazioni** (`~/.config/tessera/settings.json`): font, dimensione, blocco del vault, ripristino
+  e scorciatoie. Valgono subito, anche per i terminali aperti. Un file non valido non viene
+  sovrascritto.
+- **Scorciatoie:** si rifiutano i doppioni e le combinazioni che servono al terminale o alla shell. Un
+  test le confronta con quelle di GhosttyFX. I conflitti con il desktop non si possono rilevare.
+- **Layout** (`~/.local/state/tessera/layout.json`): contiene disposizione, nomi dei tab e tipo di
+  sessione, con l'ID dell'host salvato o l'indirizzo della connessione rapida. Non contiene testo dei
+  terminali né segreti. Le shell locali ripartono da capo; SSH chiede conferma. Massimo 50 pannelli.
+  Solo la prima istanza di Tessera usa il file. Disattivando il ripristino, il file viene eliminato.
+- **Pacchetto:** `./gradlew packageDeb` crea `build/distributions/tessera_0.1.0_amd64.deb`, con runtime
+  Java e JavaFX nel module path. `-PruntimeJdk=/percorso` sceglie il JDK 27 da includere.
+- **Licenze:** quelle delle librerie stanno in `licenses/` dentro il pacchetto. I testi che mancano nei
+  JAR sono copie originali in `packaging/licenses`, con le fonti in `SOURCES.txt`. Se una libreria non
+  ha una licenza, il pacchetto non viene creato. Le librerie native contengono anche simdutf, Highway,
+  Wuffs e libffi; uucode è tra le dipendenze di Ghostty.
+
+**Prima di distribuire il pacchetto:**
+- Crearlo con un OpenJDK 27: quello di prova contiene il **JDK di Oracle**, la cui licenza va verificata.
+- Far controllare gli obblighi delle licenze, compreso il codice sorgente da rendere disponibile per
+  pty4j (EPL 1.0) e JavaFX (GPLv2 con Classpath Exception). I testi da soli potrebbero non bastare.
+- Alcune licenze vengono dalla revisione più recente del progetto e non da quella inclusa (GhosttyFX,
+  pty4j, simdutf, Wuffs, uucode, libffi); JavaFX viene dal ramo `jfx27`. Vanno confrontate.
+- Provare installazione, aggiornamento e rimozione in una macchina virtuale. Alcune dipendenze hanno
+  nomi recenti (per esempio `libasound2t64`): il pacchetto è per Linux Mint 22 e Ubuntu 24.04, altri
+  sistemi sono da verificare.
 
 **Totale indicativo dopo M0:** 24-31 giornate.
 
@@ -420,7 +438,21 @@ SSH il caso specifico non è stato riprodotto.
 desktop non aveva ridotto a icona una finestra. Il nuovo test usa una finestra mai mostrata. Con il
 vecchio codice entrambi i test falliscono nel punto previsto.
 
-**Non ancora verificati:** le prove manuali indicate nelle tappe, Wayland e `jpackage`. I tempi di
+### Risultati di M5
+
+191 test in tutto, nessuno saltato. La suite finale è passata in dieci esecuzioni consecutive.
+
+- **Annulla (M3, corretto):** rifiutare una richiesta saltava solo quel metodo. Potevano comparire fino
+  ad altre quattro richieste, e la password salvata poteva ancora essere inviata. Ora si ferma tutta la
+  connessione, senza registrare errori. Il messaggio dice anche che il server potrebbe non permettere a
+  root di accedere con la password.
+- **Layout:** un layout con una sessione non valida non avvia nessuna shell.
+- **Pacchetto:** estratto senza installarlo e avviato due volte con il proprio runtime, la seconda
+  ripristinando un layout con uno split e un terminale SSH. `apt` ne simula l'installazione senza errori.
+- **Trovati controllando il pacchetto:** mancavano il modulo `jdk.jfr`, richiesto da JavaFX, e le
+  dipendenze GTK 3, OpenGL, Xxf86vm e Fontconfig, che `jpackage` non vede dentro i JAR.
+
+**Non ancora verificati:** le prove manuali indicate nelle tappe, l'installazione reale e Wayland. I tempi di
 timeout e keepalive sono impostati, ma non provati con una rete che smette di rispondere.
 
 ## 9. Decisioni confermate il 30/11/2026

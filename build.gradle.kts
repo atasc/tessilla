@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     java
 }
@@ -95,4 +97,131 @@ tasks.register<JavaExec>("run") {
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass = "app.tessera.TesseraApp"
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+
+// --- Debian package ---
+
+val packageVersion = version.toString().removeSuffix("-SNAPSHOT")
+val licensesDirectory = layout.buildDirectory.dir("package/licenses")
+val packageInput = layout.buildDirectory.dir("package/input")
+
+/** Collects the license of every bundled library, and fails if one is missing. */
+abstract class CollectLicenses : DefaultTask() {
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val libraries: ConfigurableFileCollection
+
+    /** "name=file name" of each library. */
+    @get:Input
+    abstract val names: MapProperty<String, String>
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val texts: DirectoryProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val ownLicense: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @get:Inject
+    abstract val archives: ArchiveOperations
+
+    @TaskAction
+    fun collect() {
+        val folders = Properties()
+        texts.file("libraries.properties").get().asFile.inputStream().use(folders::load)
+        val jars = libraries.files.associateBy { it.name }
+        val missing = mutableListOf<String>()
+        files.delete { delete(output) }
+        names.get().forEach { (name, fileName) ->
+            val target = output.dir(name).get().asFile
+            files.copy {
+                from(archives.zipTree(jars.getValue(fileName))) {
+                    include("META-INF/LICENSE*", "META-INF/NOTICE*")
+                    eachFile { path = this.name }
+                    includeEmptyDirs = false
+                }
+                into(target)
+            }
+            folders.getProperty(name)?.split(",")?.forEach { folder ->
+                files.copy {
+                    if (folder == "apache") from(ownLicense) else from(texts.dir(folder))
+                    into(target)
+                }
+            }
+            if (target.walk().none { it.isFile && it.name.contains("LICENSE") && it.length() > 0 }) {
+                missing += name
+            }
+        }
+        // libffi is compiled into the native library of JNA.
+        files.copy { from(texts.dir("jna")); into(output.dir("jna")) }
+        files.copy { from(texts.file("SOURCES.txt")); into(output) }
+        if (missing.isNotEmpty()) {
+            throw GradleException("Libraries without a license, see packaging/licenses: $missing")
+        }
+    }
+}
+
+val collectLicenses = tasks.register<CollectLicenses>("collectLicenses") {
+    description = "Collects the licenses of the bundled libraries."
+    val artifacts = listOf(configurations.runtimeClasspath.get(), javafx)
+    libraries.from(artifacts)
+    names = providers.provider {
+        artifacts.flatMap { it.resolvedConfiguration.resolvedArtifacts }.associate { it.name to it.file.name }
+    }
+    texts = layout.projectDirectory.dir(providers.gradleProperty("licenseTexts").orElse("packaging/licenses"))
+    ownLicense = layout.projectDirectory.file("LICENSE")
+    output = licensesDirectory
+}
+
+val preparePackage = tasks.register<Sync>("preparePackage") {
+    description = "Puts together the files of the Debian package."
+    into(packageInput)
+    from(tasks.jar)
+    from(configurations.runtimeClasspath)
+    // Kept apart, because JavaFX must be on the module path.
+    from(javafx) { into("javafx") }
+    from("LICENSE", "NOTICE")
+    from(collectLicenses) { into("licenses") }
+}
+
+tasks.register<Exec>("packageDeb") {
+    group = "distribution"
+    description = "Builds the Debian package. Use -PruntimeJdk=/path to choose the JDK 27 to bundle."
+    dependsOn(preparePackage)
+    val destination = layout.buildDirectory.dir("distributions").get().asFile
+    val jdk = providers.gradleProperty("runtimeJdk")
+        .orElse(javaToolchains.launcherFor(java.toolchain).map { it.metadata.installationPath.asFile.path }).get()
+    val input = packageInput.get().asFile.path
+    val jarName = tasks.jar.flatMap { it.archiveFileName }.get()
+    doFirst { destination.mkdirs() }
+    commandLine(
+        "$jdk/bin/jpackage", "--type", "deb", "--name", "tessera", "--app-version", packageVersion,
+        "--description", "Gestore di terminali locali e SSH", "--vendor", "Tessera",
+        "--copyright", "Copyright 2026 Andrea Tasca", "--license-file", file("LICENSE").path,
+        "--about-url", "https://github.com/atasc/tessera",
+        "--linux-deb-maintainer", "atasc@users.noreply.github.com",
+        "--linux-app-category", "utils", "--linux-menu-group", "System;TerminalEmulator;", "--linux-shortcut",
+        "--icon", file("packaging/tessera.png").path,
+        "--resource-dir", file("packaging/jpackage").path,
+        // jpackage cannot see what the native libraries inside the JARs need. GTK brings the others.
+        "--linux-package-deps", "libgtk-3-0t64 | libgtk-3-0, libgl1, libxxf86vm1, libfontconfig1",
+        "--input", input, "--main-jar", jarName, "--main-class", "app.tessera.TesseraApp",
+        // Java modules used by Tessera and its libraries. JavaFX is loaded from its own folder.
+        "--add-modules", providers.gradleProperty("runtimeModules").get(),
+        // Keeps the license files of the runtime, which the defaults of jpackage also do.
+        "--jlink-options", "--strip-native-commands --strip-debug --no-man-pages --no-header-files",
+        "--java-options", "--enable-preview",
+        "--java-options", "--module-path=\$APPDIR/javafx",
+        "--java-options", "--add-modules=javafx.controls",
+        "--java-options", "--enable-native-access=ALL-UNNAMED,javafx.graphics",
+        "--dest", destination.path,
+    )
 }

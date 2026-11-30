@@ -35,13 +35,13 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(TerminalPane.class);
 
     private final TerminalSession.Factory factory;
-    private final Appearance appearance;
     private final Runnable onCloseRequest;
     private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper("");
 
     private final StackPane content = new StackPane();
     private final Label opening = new Label();
 
+    private Appearance appearance;
     private Run run;
     private PromptForm prompt;
     private boolean closed;
@@ -61,6 +61,17 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
 
     public TerminalView view() {
         return run.view;
+    }
+
+    /** Changes font and colors, also in the current session. */
+    public void setAppearance(Appearance newAppearance) {
+        appearance = newAppearance;
+        applyAppearance();
+    }
+
+    private void applyAppearance() {
+        run.view.setFont(appearance.font());
+        run.view.setTheme(appearance.theme());
     }
 
     /** Title set by the running program, or an empty string. */
@@ -102,8 +113,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private void start() {
         var current = new Run();
         run = current;
-        current.view.setFont(appearance.font());
-        current.view.setTheme(appearance.theme());
+        applyAppearance();
         current.view.terminalStateProperty().subscribe(state -> onState(current, state));
         // Until the program sets a title, GhosttyFX shows a generic one.
         var generic = current.view.getTitle();
