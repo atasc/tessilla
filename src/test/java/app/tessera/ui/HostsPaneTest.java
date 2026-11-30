@@ -291,7 +291,7 @@ class HostsPaneTest {
         assertEquals("Connetti", connectText());
         click(1, true, false, 1);
         assertEquals("Connetti (2)", connectText());
-        for (var button : List.of("edit-button", "duplicate-button", "delete-button", "files-button")) {
+        for (var button : List.of("edit-button", "duplicate-button", "files-button")) {
             assertTrue(Fx.call(() -> pane.lookup("#" + button).isDisabled()), button);
         }
         themes("hosts-multiple");
@@ -340,6 +340,144 @@ class HostsPaneTest {
         press("new-button");
         press("cancel-button");
         assertEquals("Connetti", connectText());
+    }
+
+    @Test
+    void checkboxesSelectHostsToDeleteTogether() throws Exception {
+        // Rows: group, a, b, c, group, d, e, f.
+        for (var name : List.of("a", "b", "c", "d", "e", "f")) {
+            store.save(new HostProfile(UUID.randomUUID(), name, name.compareTo("d") < 0 ? "Lan" : "Web",
+                    name + ".test", 22, "anna", AuthMethod.AUTO, "", null, null));
+        }
+        run(pane::reload);
+        assertSelection(false, false, "Elimina");
+        assertTrue(Fx.call(() -> pane.lookup("#delete-button").isDisabled()));
+
+        clickChoice(1, 1);
+        assertSelection(false, true, "Elimina");
+        clickChoice(5, 1);
+        assertSelection(false, true, "Elimina (2)");
+        themes("hosts-checkboxes");
+        // Quick clicks select and deselect, but never connect.
+        clickChoice(6, 1);
+        clickChoice(6, 2);
+        assertSelection(false, true, "Elimina (2)");
+        assertEquals(List.of(), openedNames());
+        answer = false;
+        press("delete-button");
+        assertEquals("Elimina: Eliminare 2 host? Non si può annullare.\n\na, d", questions.getLast());
+        assertEquals(6, store.hosts().size());
+        assertSelection(false, true, "Elimina (2)");
+        answer = true;
+        press("delete-button");
+        assertEquals(List.of("b", "c", "e", "f"), savedNames());
+        assertSelection(false, false, "Elimina");
+
+        // The hosts hidden by the search are neither selected nor deleted.
+        write("host-search", "web");
+        pressSelectAll();
+        assertSelection(true, false, "Elimina (2)");
+        assertEquals("Seleziona tutti (2)", Fx.call(() -> selectAll().getText()));
+        write("host-search", "");
+        assertSelection(false, true, "Elimina (2)");
+        write("host-search", "web");
+        press("delete-button");
+        assertEquals(List.of("b", "c"), savedNames());
+
+        write("host-search", "");
+        clickChoice(1, 1);
+        pressSelectAll();
+        assertSelection(true, false, "Elimina (2)");
+        pressSelectAll();
+        assertSelection(false, false, "Elimina");
+        pressSelectAll();
+        press("delete-button");
+        assertEquals(List.of(), savedNames());
+        assertTrue(Fx.call(() -> selectAll().isDisabled()));
+    }
+
+    @Test
+    void deletesAJumpHostOnlyWithTheHostsThatUseIt() throws Exception {
+        var jump = new HostProfile(UUID.randomUUID(), "bastion", "", "bastion.test", 22, "anna", AuthMethod.AUTO,
+                "", null, null);
+        store.save(jump);
+        for (var name : List.of("nas", "web")) {
+            store.save(new HostProfile(UUID.randomUUID(), name, "", name + ".test", 22, "anna", AuthMethod.AUTO,
+                    "", name.equals("web") ? jump.id() : null, null));
+        }
+        run(pane::reload);
+        clickChoice(0, 1);
+        clickChoice(1, 1);
+        press("delete-button");
+        assertEquals("bastion è il jump host di: web", error());
+        assertEquals(List.of("bastion", "nas", "web"), savedNames());
+        pressSelectAll();
+        press("delete-button");
+        assertEquals("", error());
+        assertEquals(List.of(), savedNames());
+    }
+
+    @Test
+    void theQuestionDoesNotShowTooManyNames() throws Exception {
+        for (int i = 10; i < 22; i++) {
+            store.save(new HostProfile(UUID.randomUUID(), "h" + i, "", "h.test", 22, "anna", AuthMethod.AUTO, "",
+                    null, null));
+        }
+        run(pane::reload);
+        pressSelectAll();
+        themes("hosts-all-selected");
+        answer = false;
+        press("delete-button");
+        assertTrue(questions.getLast().endsWith("h18, h19 e altri 2"), questions.getLast());
+        assertEquals(12, store.hosts().size());
+    }
+
+    private void assertSelection(boolean all, boolean some, String deleteText) throws Exception {
+        assertEquals(all, Fx.call(() -> selectAll().isSelected()), "all");
+        assertEquals(some, Fx.call(() -> selectAll().isIndeterminate()), "some");
+        assertEquals(deleteText, Fx.call(() -> ((Button) pane.lookup("#delete-button")).getText()));
+        run(() -> {
+            pane.applyCss();
+            pane.layout();
+            pane.lookupAll(".list-cell").stream().map(ListCell.class::cast)
+                    .filter(cell -> cell.isVisible() && cell.getGraphic() != null)
+                    .forEach(cell -> assertEquals(cell.isSelected(), choiceOf(cell).isSelected()));
+        });
+    }
+
+    private static CheckBox choiceOf(ListCell<?> cell) {
+        return (CheckBox) cell.getGraphic().lookup(".check-box");
+    }
+
+    private CheckBox selectAll() {
+        return (CheckBox) pane.lookup("#select-all");
+    }
+
+    private void pressSelectAll() throws Exception {
+        run(() -> selectAll().fire());
+    }
+
+    private List<String> savedNames() throws Exception {
+        return ProfileStore.open(directory.resolve("profiles.json")).hosts().stream().map(HostProfile::name).toList();
+    }
+
+    /** Clicks the checkbox of a row with the mouse. */
+    private void clickChoice(int row, int count) throws Exception {
+        run(() -> {
+            pane.applyCss();
+            pane.layout();
+            var choice = choiceOf(pane.lookupAll(".list-cell").stream().map(ListCell.class::cast)
+                    .filter(cell -> cell.getIndex() == row && cell.isVisible())
+                    .findFirst().orElseThrow());
+            var point = choice.localToScene(5, 5);
+            input.send(choice, new MouseEvent(MouseEvent.MOUSE_ENTERED, point.getX(), point.getY(), 0, 0,
+                    MouseButton.NONE, 0, false, false, false, false, false, false, false, false, false, true, null));
+            for (var type : List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED)) {
+                input.send(choice, new MouseEvent(type, point.getX(), point.getY(), 0, 0, MouseButton.PRIMARY, count,
+                        false, false, false, false, type == MouseEvent.MOUSE_PRESSED, false, false, false, false,
+                        true, null));
+            }
+        });
     }
 
     private String connectText() throws Exception {

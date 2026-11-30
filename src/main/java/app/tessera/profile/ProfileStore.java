@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -127,12 +128,24 @@ public final class ProfileStore {
 
     /** Removes a host, unless other hosts go through it. */
     public void delete(UUID id) throws IOException {
-        var users = hosts.stream().filter(host -> id.equals(host.jump())).map(HostProfile::name)
-                .collect(Collectors.joining(", "));
-        if (!users.isEmpty()) {
-            throw new IllegalArgumentException("È il jump host di: " + users);
+        deleteAll(Set.of(id));
+    }
+
+    /** Removes several hosts, or none of them if one of the hosts that stay goes through them. */
+    public void deleteAll(Set<UUID> ids) throws IOException {
+        var staying = hosts.stream().filter(host -> !ids.contains(host.id())).toList();
+        var problems = new ArrayList<String>();
+        for (var host : hosts) {
+            var users = staying.stream().filter(other -> host.id().equals(other.jump())).map(HostProfile::name)
+                    .collect(Collectors.joining(", "));
+            if (ids.contains(host.id()) && !users.isEmpty()) {
+                problems.add((ids.size() == 1 ? "È" : host.name() + " è") + " il jump host di: " + users);
+            }
         }
-        replace(hosts.stream().filter(host -> !host.id().equals(id)).toList());
+        if (!problems.isEmpty()) {
+            throw new IllegalArgumentException(String.join("\n", problems));
+        }
+        replace(staying);
     }
 
     /** Hosts that use a credential. */

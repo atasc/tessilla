@@ -5,8 +5,10 @@ import app.tessera.profile.ProfileStore;
 import app.tessera.ssh.SshHost;
 import app.tessera.vault.Vault;
 import javafx.beans.binding.Bindings;
+import javafx.collections.ListChangeListener;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -16,10 +18,12 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,6 +38,8 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /** Lists, edits and opens the saved hosts, and connects to hosts that are not saved. */
@@ -41,6 +47,8 @@ public final class HostsPane extends BorderPane {
 
     /** Opening more hosts than this needs a confirmation. */
     private static final int MAX_UNCONFIRMED = 5;
+    /** How many names a question can show. */
+    private static final int MAX_NAMES = 10;
     private static final Logger LOG = LoggerFactory.getLogger(HostsPane.class);
 
     private sealed interface Row {
@@ -66,6 +74,7 @@ public final class HostsPane extends BorderPane {
     private final TextField quick = new TextField();
     private final TextField search = new TextField();
     private final ListView<Row> list = new ListView<>();
+    private final CheckBox selectAll = new CheckBox();
     private final Label error = new Label();
     private final Label notice = new Label();
     private final VBox listPage;
@@ -110,6 +119,9 @@ public final class HostsPane extends BorderPane {
                 connect(selectedHosts());
             }
         });
+        list.getSelectionModel().getSelectedItems().addListener((ListChangeListener<Row>) _ -> showSelection());
+        selectAll.setId("select-all");
+        selectAll.setOnAction(_ -> selectAll(selectAll.isSelected()));
         VBox.setVgrow(list, Priority.ALWAYS);
         HBox.setHgrow(quick, Priority.ALWAYS);
 
@@ -117,7 +129,8 @@ public final class HostsPane extends BorderPane {
         var edit = button("Modifica", "edit-button", () -> selected().ifPresent(this::edit));
         var duplicate = button("Duplica", "duplicate-button", () -> selected().ifPresent(this::duplicate));
         duplicate.setTooltip(new Tooltip("Crea un nuovo host con le stesse impostazioni"));
-        var delete = button("Elimina", "delete-button", () -> selected().ifPresent(this::delete));
+        var delete = button("Elimina", "delete-button", () -> delete(selectedHosts()));
+        delete.setTooltip(new Tooltip("Elimina tutti gli host selezionati"));
         var connect = button("Connetti", "connect-button", () -> connect(selectedHosts()));
         connect.setTooltip(new Tooltip("Apre un tab per ogni host selezionato. "
                 + "Per sceglierne più di uno usa Ctrl o Maiusc"));
@@ -130,14 +143,16 @@ public final class HostsPane extends BorderPane {
                 () -> count.get() > 1 ? "Connetti (" + count.get() + ")" : "Connetti", count));
         edit.disableProperty().bind(notOne);
         duplicate.disableProperty().bind(notOne);
-        delete.disableProperty().bind(notOne);
+        delete.textProperty().bind(Bindings.createStringBinding(
+                () -> count.get() > 1 ? "Elimina (" + count.get() + ")" : "Elimina", count));
+        delete.disableProperty().bind(count.isEqualTo(0));
         connect.disableProperty().bind(count.isEqualTo(0));
         files.disableProperty().bind(notOne);
         var buttons = new HBox(8, button("Nuovo", "new-button", () -> showEditor("Nuovo host", null, null)), edit,
                 duplicate, delete,
                 button("Importa…", "import-button", this::importHosts), spacer(), files, connect);
         listPage = new VBox(8, new Label("Connessione rapida"), quickRow, new Label("Host salvati"),
-                search, list, notice, buttons);
+                search, selectAll, list, notice, buttons);
 
         notice.setId("host-notice");
         notice.managedProperty().bind(notice.textProperty().isNotEmpty());
@@ -182,6 +197,32 @@ public final class HostsPane extends BorderPane {
         list.getSelectionModel().clearSelection();
         list.getItems().setAll(rows);
         wanted.stream().map(HostRow::new).filter(rows::contains).forEach(list.getSelectionModel()::select);
+        showSelection();
+    }
+
+    /** Indexes of the hosts in the list. The search can hide other hosts, and groups are not hosts. */
+    private int[] hostRows() {
+        return IntStream.range(0, list.getItems().size())
+                .filter(index -> list.getItems().get(index) instanceof HostRow).toArray();
+    }
+
+    private void selectAll(boolean select) {
+        var selection = list.getSelectionModel();
+        selection.clearSelection();
+        var rows = hostRows();
+        if (select && rows.length > 0) {
+            selection.selectIndices(rows[0], rows);
+        }
+        showSelection();
+    }
+
+    private void showSelection() {
+        int total = hostRows().length;
+        int selected = selectedHosts().size();
+        selectAll.setText("Seleziona tutti (" + total + ")");
+        selectAll.setDisable(total == 0);
+        selectAll.setSelected(total > 0 && selected == total);
+        selectAll.setIndeterminate(selected > 0 && selected < total);
     }
 
     private static boolean matches(HostProfile profile, String[] words) {
@@ -261,13 +302,24 @@ public final class HostsPane extends BorderPane {
         }, () -> showList(null)));
     }
 
-    private void delete(HostProfile profile) {
-        if (confirmation.test("Eliminare l'host \"" + profile.name() + "\"? Non si può annullare.", "Elimina")) {
+    /** Deletes all the given hosts, or none of them. */
+    private void delete(List<HostProfile> hosts) {
+        if (!hosts.isEmpty() && confirmation.test(deleteQuestion(hosts), "Elimina")) {
             attempt(() -> {
-                store.delete(profile.id());
+                store.deleteAll(hosts.stream().map(HostProfile::id).collect(Collectors.toSet()));
                 showList(null);
             });
         }
+    }
+
+    private static String deleteQuestion(List<HostProfile> hosts) {
+        if (hosts.size() == 1) {
+            return "Eliminare l'host \"" + hosts.getFirst().name() + "\"? Non si può annullare.";
+        }
+        var names = hosts.stream().limit(MAX_NAMES).map(HostProfile::name).collect(Collectors.joining(", "));
+        int others = hosts.size() - MAX_NAMES;
+        return "Eliminare " + hosts.size() + " host? Non si può annullare.\n\n" + names
+                + (others > 0 ? " e altri " + others : "");
     }
 
     private interface Action {
@@ -302,8 +354,27 @@ public final class HostsPane extends BorderPane {
 
     private final class Cell extends ListCell<Row> {
 
+        /** Shows whether the row is selected, and changes it without changing the other rows. */
+        private final CheckBox choice = new CheckBox();
+        private final StackPane choiceArea = new StackPane(choice);
+
         private Cell() {
             setAlignment(Pos.CENTER_LEFT);
+            choice.setFocusTraversable(false);
+            selectedProperty().subscribe(choice::setSelected);
+            choice.setOnAction(_ -> {
+                if (choice.isSelected()) {
+                    list.getSelectionModel().select(getIndex());
+                } else {
+                    list.getSelectionModel().clearSelection(getIndex());
+                }
+                list.requestFocus();
+            });
+            // A click on the row would select only that row, and a double click would connect. The
+            // checkbox ignores consumed events, so they stop only after it has received them.
+            for (var type : List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED)) {
+                choiceArea.addEventHandler(type, MouseEvent::consume);
+            }
             setOnMouseClicked(event -> {
                 if (event.getButton() == MouseButton.PRIMARY && event.getClickCount() == 2
                         // These keys change the selection, also with quick clicks.
@@ -318,13 +389,17 @@ public final class HostsPane extends BorderPane {
         protected void updateItem(Row row, boolean empty) {
             super.updateItem(row, empty);
             getStyleClass().removeAll(List.of("group-row"));
+            setGraphic(empty || !(row instanceof HostRow) ? null : choiceArea);
             switch (empty ? null : row) {
                 case null -> setText(null);
                 case GroupRow(var name) -> {
                     setText(name);
                     getStyleClass().add("group-row");
                 }
-                case HostRow(var profile) -> setText(profile.name() + "   " + profile.label());
+                case HostRow(var profile) -> {
+                    setText(profile.name() + "   " + profile.label());
+                    choice.setAccessibleText("Seleziona " + profile.name());
+                }
             }
         }
     }
