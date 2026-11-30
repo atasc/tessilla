@@ -1,19 +1,19 @@
 package app.tessera.ssh;
 
 import app.tessera.files.FileSource;
-import app.tessera.files.RemoteFiles;
+import app.tessera.files.FileAccess;
 import app.tessera.terminal.EndAwareStream;
 import app.tessera.terminal.TerminalSession;
 import app.tessera.terminal.UserPrompts;
 import org.apache.sshd.client.channel.ChannelShell;
 import org.apache.sshd.client.channel.ClientChannelEvent;
-import org.apache.sshd.sftp.client.SftpClientFactory;
 
 import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -23,13 +23,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class SshTerminal implements TerminalSession {
 
     private final ConnectionPool.Lease lease;
+    private final FileAccess fileAccess;
     private final ChannelShell channel;
     private final OutputStream input;
     private final InputStream output;
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    private SshTerminal(ConnectionPool.Lease lease, ChannelShell channel) {
+    private SshTerminal(ConnectionPool.Lease lease, FileAccess fileAccess, ChannelShell channel) {
         this.lease = lease;
+        this.fileAccess = fileAccess;
         this.channel = channel;
         this.input = new FlushingStream(channel.getInvertedIn());
         // The server may send the exit code after the end of the output.
@@ -46,8 +48,21 @@ public final class SshTerminal implements TerminalSession {
         ConnectionSpec resolve(UserPrompts prompts) throws IOException;
     }
 
+    /** Like {@link ConnectionSource}, for hosts with more settings. */
+    @FunctionalInterface
+    public interface SetupSource {
+
+        /** Called on a background thread. It may ask the user, and may be interrupted. */
+        SshSetup resolve(UserPrompts prompts) throws IOException;
+    }
+
     /** Creates a factory whose sessions share their connection, if its description allows it. */
     public static Factory factory(ConnectionSource source, SshEnvironment environment, String title, String key) {
+        return configured(prompts -> SshSetup.of(source.resolve(prompts)), environment, title, key);
+    }
+
+    /** Like {@link #factory}, for hosts with more settings. */
+    public static Factory configured(SetupSource source, SshEnvironment environment, String title, String key) {
         return new Factory() {
             @Override
             public TerminalSession open(int columns, int rows, UserPrompts prompts) throws IOException {
@@ -73,10 +88,31 @@ public final class SshTerminal implements TerminalSession {
 
     static SshTerminal open(ConnectionSpec spec, SshEnvironment environment, UserPrompts prompts,
                             int columns, int rows) throws IOException {
+        return open(SshSetup.of(spec), environment, prompts, columns, rows);
+    }
+
+    private static SshTerminal open(SshSetup setup, SshEnvironment environment, UserPrompts prompts,
+                                    int columns, int rows) throws IOException {
+        var terminal = connect(setup, environment, prompts, columns, rows);
+        if (!setup.startCommand().isEmpty()) {
+            try {
+                // As if the user had typed it: the shell reads it when it is ready.
+                terminal.input.write((setup.startCommand() + "\r").getBytes(StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                terminal.close();
+                throw new SshFailure("Il comando iniziale non è stato inviato: " + e.getMessage(), e);
+            }
+        }
+        return terminal;
+    }
+
+    private static SshTerminal connect(SshSetup setup, SshEnvironment environment, UserPrompts prompts,
+                                       int columns, int rows) throws IOException {
+        var spec = setup.connection();
         while (true) {
             var lease = environment.connections().acquire(spec, environment, prompts);
             try {
-                return new SshTerminal(lease, openShell(lease.connection(), columns, rows));
+                return new SshTerminal(lease, setup.files(), openShell(lease.connection(), columns, rows));
             } catch (InterruptedIOException _) {
                 lease.release();
                 throw new SshCancelled();
@@ -124,8 +160,7 @@ public final class SshTerminal implements TerminalSession {
     /** Uses this connection, so there is no second login. */
     @Override
     public Optional<FileSource> files() {
-        return Optional.of(() -> new RemoteFiles(
-                SftpClientFactory.instance().createSftpClient(lease.connection().session())));
+        return Optional.of(() -> fileAccess.open(lease.connection().session()));
     }
 
     @Override

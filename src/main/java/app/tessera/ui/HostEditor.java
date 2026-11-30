@@ -1,5 +1,7 @@
 package app.tessera.ui;
 
+import app.tessera.files.FileAccess;
+import app.tessera.files.FileAccess.Protocol;
 import app.tessera.profile.HostProfile;
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.PortForward;
@@ -55,6 +57,9 @@ final class HostEditor extends GridPane {
     private final TextField keyFile = new TextField();
     private final ComboBox<HostProfile> jump = new ComboBox<>();
     private final CheckBox reuse = new CheckBox("Riusa la connessione già aperta per altri terminali");
+    private final TextField startCommand = new TextField();
+    private final ComboBox<Protocol> protocol = new ComboBox<>();
+    private final TextField fileShell = new TextField();
     private final ListView<PortForward> forwards = new ListView<>();
     private final ForwardForm forwardForm = new ForwardForm();
     private final Label forwardProblem = new Label();
@@ -107,6 +112,13 @@ final class HostEditor extends GridPane {
         auth.disableProperty().bind(usesCredential);
         key.disableProperty().bind(usesCredential);
 
+        startCommand.setPromptText("Nessuno. Per esempio: sudo su -");
+        protocol.setItems(FXCollections.observableArrayList(Protocol.values()));
+        protocol.setConverter(converter(HostEditor::name));
+        protocol.setValue(Protocol.SFTP);
+        fileShell.setPromptText("Quella normale. Per esempio: sudo su -");
+        fileShell.disableProperty().bind(protocol.valueProperty().isNotEqualTo(Protocol.SCP));
+
         user.setText(defaultUser);
         auth.setValue(AuthMethod.AUTO);
         jump.setValue(null);
@@ -120,6 +132,9 @@ final class HostEditor extends GridPane {
             auth.setValue(existing.auth());
             keyFile.setText(existing.keyFile());
             reuse.setSelected(existing.reuse());
+            startCommand.setText(existing.startCommand());
+            protocol.setValue(existing.files().protocol());
+            fileShell.setText(existing.files().shell());
             forwards.getItems().setAll(existing.forwards());
             hosts.stream().filter(other -> other.id().equals(existing.jump())).findFirst().ifPresent(jump::setValue);
         }
@@ -134,7 +149,13 @@ final class HostEditor extends GridPane {
         addRow("Chiave privata", key);
         addRow("Jump host", jump);
         addRow("", reuse);
+        addRow("Comando iniziale", startCommand);
+        addRow("Protocollo file", protocol);
+        addRow("Shell per i file", fileShell);
         addRow("Porte inoltrate", forwardEditor());
+        startCommand.setId("host-start-command");
+        protocol.setId("host-protocol");
+        fileShell.setId("host-file-shell");
         credential.setId("host-credential");
         name.setId("host-name");
         group.setId("host-group");
@@ -158,7 +179,8 @@ final class HostEditor extends GridPane {
         var selectedJump = jump.getValue();
         return new HostProfile(id, name.getText(), group.getEditor().getText(), host.getText(), number,
                 user.getText(), auth.getValue(), keyFile.getText(), selectedJump == null ? null : selectedJump.id(),
-                selectedCredential(), List.copyOf(forwards.getItems()), reuse.isSelected());
+                selectedCredential(), List.copyOf(forwards.getItems()), reuse.isSelected(),
+                new FileAccess(protocol.getValue(), fileShell.getText()), startCommand.getText());
     }
 
     private Node forwardEditor() {
@@ -248,6 +270,14 @@ final class HostEditor extends GridPane {
             case KEY -> "Chiave privata";
             case KEYBOARD_INTERACTIVE -> "Interattiva (codici e MFA)";
             case PASSWORD -> "Password";
+            case null -> "";
+        };
+    }
+
+    private static String name(Protocol protocol) {
+        return switch (protocol) {
+            case SFTP -> "SFTP";
+            case SCP -> "SCP (tramite una shell)";
             case null -> "";
         };
     }

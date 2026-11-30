@@ -1,5 +1,6 @@
 package app.tessera.profile;
 
+import app.tessera.files.FileAccess;
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.PortForward;
 import app.tessera.ssh.SshHost;
@@ -21,17 +22,27 @@ import java.util.UUID;
  * @param jump    profile of the host to go through, or null
  * @param forwards   ports opened with the connection
  * @param reuse      whether terminals can share the connection; never null
+ * @param files      how to reach the files of the host; never null
+ * @param startCommand command typed in each new terminal, or an empty string
  * @param credential credential in the vault, or null. When present, it replaces {@code user},
  *                   {@code auth} and {@code keyFile}, which are not used
  */
 public record HostProfile(UUID id, String name, String group, String host, int port, String user,
                           AuthMethod auth, String keyFile, UUID jump, UUID credential,
-                          List<PortForward> forwards, Boolean reuse) {
+                          List<PortForward> forwards, Boolean reuse, FileAccess files, String startCommand) {
 
     /** A host without forwarded ports, whose terminals share their connection. */
     public HostProfile(UUID id, String name, String group, String host, int port, String user,
                        AuthMethod auth, String keyFile, UUID jump, UUID credential) {
         this(id, name, group, host, port, user, auth, keyFile, jump, credential, List.of(), true);
+    }
+
+    /** A host that uses SFTP and has no initial command. */
+    public HostProfile(UUID id, String name, String group, String host, int port, String user,
+                       AuthMethod auth, String keyFile, UUID jump, UUID credential,
+                       List<PortForward> forwards, Boolean reuse) {
+        this(id, name, group, host, port, user, auth, keyFile, jump, credential, forwards, reuse,
+                FileAccess.SFTP, "");
     }
 
     public HostProfile {
@@ -43,9 +54,11 @@ public record HostProfile(UUID id, String name, String group, String host, int p
         host = text(host);
         user = text(user);
         keyFile = text(keyFile);
-        // Both are missing in files saved by older versions.
+        // These are missing in files saved by older versions.
         forwards = forwards == null ? List.of() : List.copyOf(forwards);
         reuse = reuse == null || reuse;
+        files = files == null ? FileAccess.SFTP : files;
+        startCommand = FileAccess.oneLine(startCommand);
         if (new HashSet<>(forwards).size() < forwards.size()) {
             throw new IllegalArgumentException("La stessa porta compare più volte");
         }

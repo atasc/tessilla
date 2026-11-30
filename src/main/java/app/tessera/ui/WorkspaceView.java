@@ -147,6 +147,12 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         }
     }
 
+    private void toggleFileManager(PaneId pane) {
+        if (fileDialogs != null) {
+            frames.get(pane).terminal().toggleFileManager(fileDialogs);
+        }
+    }
+
     private void toggleForwards(PaneId pane) {
         if (fileDialogs != null) {
             frames.get(pane).terminal().toggleForwards(fileDialogs);
@@ -211,6 +217,14 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     public void openTab(TerminalSession.Factory factory) {
         var pane = createPane(factory);
         apply(workspace.addTab(new TabId(++lastId), pane));
+    }
+
+    /** Like {@link #openTab}, and shows the local and the remote files once connected. */
+    public void openFiles(TerminalSession.Factory factory) {
+        openTab(factory);
+        if (fileDialogs != null) {
+            onFocused(pane -> frames.get(pane).terminal().showFileManagerWhenReady(fileDialogs));
+        }
     }
 
     /** Opens a new session of the same kind beside a pane. */
@@ -506,8 +520,11 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         var forwards = item("Porte inoltrate", () -> toggleForwards(pane));
         forwards.setDisable(fileDialogs == null || !frames.get(pane).terminal().hasForwards());
 
+        var manager = item("Gestore file (locale e remoto)", () -> toggleFileManager(pane));
+        manager.disableProperty().bind(files.disableProperty());
+
         return new ContextMenu(
-                files, forwards,
+                files, forwards, manager,
                 new SeparatorMenuItem(),
                 item("Dividi a destra", () -> split(pane, Side.RIGHT)),
                 item("Dividi sotto", () -> split(pane, Side.BOTTOM)),
@@ -627,6 +644,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         shortcuts.register(Command.SPLIT_RIGHT, () -> onFocused(pane -> split(pane, Side.RIGHT)));
         shortcuts.register(Command.SPLIT_BELOW, () -> onFocused(pane -> split(pane, Side.BOTTOM)));
         shortcuts.register(Command.FILES, () -> onFocused(this::toggleFiles));
+        shortcuts.register(Command.FILE_MANAGER, () -> onFocused(this::toggleFileManager));
         shortcuts.register(Command.FORWARDS, () -> onFocused(this::toggleForwards));
         shortcuts.register(Command.MAXIMIZE, () -> onFocused(pane -> apply(workspace.toggleMaximized(pane))));
         shortcuts.register(Command.MOVE_TO_NEW_WINDOW, () -> onFocused(this::movePaneToNewWindow));

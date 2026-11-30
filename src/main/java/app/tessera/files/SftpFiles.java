@@ -1,0 +1,251 @@
+package app.tessera.files;
+
+import org.apache.sshd.client.session.ClientSession;
+import org.apache.sshd.sftp.client.SftpClient;
+import org.apache.sshd.sftp.client.SftpClient.Attributes;
+import org.apache.sshd.sftp.client.SftpClient.OpenMode;
+import org.apache.sshd.sftp.client.SftpClientFactory;
+import org.apache.sshd.sftp.client.extensions.openssh.OpenSSHPosixRenameExtension;
+import org.apache.sshd.sftp.common.SftpConstants;
+import org.apache.sshd.sftp.common.SftpException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/** Files of a remote host, through one SFTP channel. */
+final class SftpFiles implements RemoteFiles {
+
+    private static final Logger LOG = LoggerFactory.getLogger(SftpFiles.class);
+
+    private interface Operation<T> {
+        T run() throws IOException;
+    }
+
+    private interface Action {
+        void run() throws IOException;
+    }
+
+    private final SftpClient client;
+
+    private SftpFiles(SftpClient client) {
+        this.client = client;
+    }
+
+    static SftpFiles open(ClientSession session) throws IOException {
+        return new SftpFiles(SftpClientFactory.instance().createSftpClient(session));
+    }
+
+    @Override
+    public String resolve(String path) throws IOException {
+        return attempt(path, () -> client.canonicalPath(path));
+    }
+
+    @Override
+    public List<RemoteFile> list(String folder) throws IOException {
+        return attempt(folder, () -> {
+            var files = new ArrayList<RemoteFile>();
+            for (var entry : client.readDir(folder)) {
+                var name = entry.getFilename();
+                if (name.equals(".") || name.equals("..")) {
+                    continue;
+                }
+                try {
+                    RemoteFile.checkName(name);
+                } catch (IllegalArgumentException _) {
+                    LOG.warn("The server sent a file name that is not safe, so it was left out");
+                    continue;
+                }
+                files.add(describe(name, RemoteFiles.join(folder, name), entry.getAttributes()));
+            }
+            return files;
+        });
+    }
+
+    @Override
+    public Optional<RemoteFile> find(String path) throws IOException {
+        return attempt(path, () -> {
+            try {
+                return Optional.of(describe(nameOf(path), path, client.lstat(path)));
+            } catch (SftpException e) {
+                if (e.getStatus() == SftpConstants.SSH_FX_NO_SUCH_FILE) {
+                    return Optional.empty();
+                }
+                throw e;
+            }
+        });
+    }
+
+    @Override
+    public void makeFolder(String path) throws IOException {
+        perform(path, () -> client.mkdir(path));
+    }
+
+    @Override
+    public void rename(RemoteFile file, String newName) throws IOException {
+        var target = RemoteFiles.join(RemoteFiles.parentOf(file.path()), RemoteFile.checkName(newName));
+        if (target.equals(file.path())) {
+            return;
+        }
+        if (find(target).isPresent()) {
+            throw new FilesException("Esiste già: " + RemoteFile.visible(newName));
+        }
+        perform(file.path(), () -> client.rename(file.path(), target));
+    }
+
+    @Override
+    public void delete(RemoteFile file) throws IOException {
+        delete(file, 0);
+    }
+
+    private void delete(RemoteFile file, int depth) throws IOException {
+        RemoteFiles.checkDepth(depth);
+        if (file.link() || !file.folder()) {
+            perform(file.path(), () -> client.remove(file.path()));
+            return;
+        }
+        for (var child : list(file.path())) {
+            delete(child, depth + 1);
+        }
+        perform(file.path(), () -> client.rmdir(file.path()));
+    }
+
+    @Override
+    public InputStream read(String path) throws IOException {
+        return attempt(path, () -> client.read(path));
+    }
+
+    @Override
+    public OutputStream create(String path, long size) throws IOException {
+        return attempt(path, () -> {
+            var output = client.write(path, Set.of(OpenMode.Write, OpenMode.Create, OpenMode.Exclusive));
+            try {
+                setPermissions(path, 0600);
+                return output;
+            } catch (IOException e) {
+                try (output) {
+                    throw e;
+                }
+            }
+        });
+    }
+
+    @Override
+    public void setPermissions(String path, int permissions) throws IOException {
+        perform(path, () -> {
+            try {
+                client.setStat(path, new Attributes().perms(permissions & PERMISSION_BITS));
+            } catch (SftpException e) {
+                if (e.getStatus() != SftpConstants.SSH_FX_OP_UNSUPPORTED) {
+                    throw e;
+                }
+            }
+        });
+    }
+
+    @Override
+    public void remove(String path) throws IOException {
+        perform(path, () -> client.remove(path));
+    }
+
+    @Override
+    public void publish(String temporary, String target) throws IOException {
+        perform(target, () -> client.rename(temporary, target));
+    }
+
+    @Override
+    public boolean canReplace() {
+        var extension = client.getExtension(OpenSSHPosixRenameExtension.class);
+        return extension != null && extension.isSupported();
+    }
+
+    @Override
+    public void publishOver(String temporary, String target) throws IOException {
+        if (!canReplace()) {
+            throw new FilesException("Il server non può sostituire i file in modo sicuro: "
+                    + RemoteFile.visible(target) + " non è stato modificato");
+        }
+        perform(target, () -> client.getExtension(OpenSSHPosixRenameExtension.class)
+                .posixRename(temporary, target));
+    }
+
+    @Override
+    public boolean isOpen() {
+        return client.isOpen();
+    }
+
+    @Override
+    public void close() throws IOException {
+        client.close();
+    }
+
+    private static String nameOf(String path) {
+        return path.substring(path.lastIndexOf('/') + 1);
+    }
+
+    private RemoteFile describe(String name, String path, Attributes attributes) throws IOException {
+        var target = attributes;
+        if (attributes.isSymbolicLink()) {
+            try {
+                target = client.stat(path);
+            } catch (SftpException _) {
+                // A broken link, or one that cannot be read, is neither a folder nor a file.
+            }
+        }
+        var modified = attributes.getModifyTime();
+        return new RemoteFile(name, path, target.isDirectory(), attributes.isSymbolicLink(),
+                target.isRegularFile(), target.getSize(),
+                modified == null ? Instant.EPOCH : modified.toInstant(),
+                target.getPermissions() & PERMISSION_BITS, owner(attributes));
+    }
+
+    private static String owner(Attributes attributes) {
+        if (attributes.getOwner() != null && !attributes.getOwner().isEmpty()) {
+            return RemoteFile.visible(attributes.getOwner());
+        }
+        return attributes.getFlags().contains(SftpClient.Attribute.UidGid)
+                ? Integer.toString(attributes.getUserId()) : "";
+    }
+
+    private static void perform(String path, Action action) throws IOException {
+        attempt(path, () -> {
+            action.run();
+            return null;
+        });
+    }
+
+    private static <T> T attempt(String path, Operation<T> operation) throws IOException {
+        try {
+            return operation.run();
+        } catch (SftpException e) {
+            throw explain(path, e);
+        } catch (UncheckedIOException e) {
+            // Listing a folder reports its errors this way.
+            throw e.getCause() instanceof SftpException known ? explain(path, known) : e.getCause();
+        }
+    }
+
+    /** Turns an error of the server into a message. Servers often give no useful details. */
+    static FilesException explain(String path, SftpException error) {
+        var name = RemoteFile.visible(path);
+        return new FilesException(switch (error.getStatus()) {
+            case SftpConstants.SSH_FX_NO_SUCH_FILE -> "Non esiste: " + name;
+            case SftpConstants.SSH_FX_PERMISSION_DENIED -> "Permesso negato: " + name;
+            case SftpConstants.SSH_FX_FILE_ALREADY_EXISTS -> "Esiste già: " + name;
+            case SftpConstants.SSH_FX_OP_UNSUPPORTED -> "Operazione non supportata dal server: " + name;
+            case SftpConstants.SSH_FX_NO_SPACE_ON_FILESYSTEM, SftpConstants.SSH_FX_QUOTA_EXCEEDED ->
+                    "Spazio esaurito sul server: " + name;
+            case SftpConstants.SSH_FX_NO_CONNECTION, SftpConstants.SSH_FX_CONNECTION_LOST ->
+                    "Connessione persa";
+            default -> "Operazione non riuscita sul server: " + name;
+        }, error);
+    }
+}

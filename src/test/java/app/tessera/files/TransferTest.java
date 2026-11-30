@@ -8,6 +8,7 @@ import app.tessera.ssh.KnownHosts;
 import app.tessera.ssh.SshEnvironment;
 import app.tessera.ssh.SshHost;
 import app.tessera.ssh.SshRoute;
+import app.tessera.ssh.SshSetup;
 import app.tessera.ssh.SshTerminal;
 import app.tessera.terminal.TerminalSession;
 import app.tessera.testing.FakePrompts;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
@@ -49,6 +51,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Timeout(90)
 class TransferTest {
 
+    /** The server, and for OpenSSH also the protocol. */
+    private enum Kind { MINA, OPENSSH, SCP }
+
     @TempDir
     Path directory;
 
@@ -73,10 +78,10 @@ class TransferTest {
     // --- Both kinds of server ---
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void transfersFoldersInBothDirections(boolean openSsh) throws Exception {
-        var session = open(openSsh);
-        var base = openSsh ? remote.toString() : "/";
+    @EnumSource
+    void transfersFoldersInBothDirections(Kind kind) throws Exception {
+        var session = open(kind);
+        var base = kind == Kind.MINA ? "/" : remote.toString();
         var tree = Files.createDirectories(local.resolve("progetto è/sub/vuota")).getParent().getParent();
         var big = new byte[3_000_000];
         new Random(1).nextBytes(big);
@@ -129,10 +134,10 @@ class TransferTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void browsesRenamesAndDeletesWithoutFollowingLinks(boolean openSsh) throws Exception {
-        var session = open(openSsh);
-        var base = openSsh ? remote.toString() : "/";
+    @EnumSource
+    void browsesRenamesAndDeletesWithoutFollowingLinks(Kind kind) throws Exception {
+        var session = open(kind);
+        var base = kind == Kind.MINA ? "/" : remote.toString();
         var outside = Files.createDirectory(remote.resolve("fuori"));
         Files.writeString(outside.resolve("prezioso"), "resta");
         var folder = Files.createDirectories(remote.resolve("cartella/interna")).getParent();
@@ -165,9 +170,10 @@ class TransferTest {
 
     // --- Replacing remote files ---
 
-    @Test
-    void openSshReplacesFilesInOneStepAndKeepsLinksAndPermissions() throws Exception {
-        var session = open(true);
+    @ParameterizedTest
+    @EnumSource(names = "MINA", mode = EnumSource.Mode.EXCLUDE)
+    void openSshReplacesFilesInOneStepAndKeepsLinksAndPermissions(Kind kind) throws Exception {
+        var session = open(kind);
         var queue = queue(session);
         var real = Files.writeString(remote.resolve("reale.conf"), "vecchio");
         Files.setPosixFilePermissions(real, PosixFilePermissions.fromString("rw-r-----"));
@@ -210,9 +216,10 @@ class TransferTest {
 
     // --- Cancelling and failures ---
 
-    @Test
-    void cancellingKeepsTheOldFileAndLeavesTheTerminalAlone() throws Exception {
-        var session = open(true);
+    @ParameterizedTest
+    @EnumSource(names = "MINA", mode = EnumSource.Mode.EXCLUDE)
+    void cancellingKeepsTheOldFileAndLeavesTheTerminalAlone(Kind kind) throws Exception {
+        var session = open(kind);
         var queue = queue(session);
         Files.writeString(remote.resolve("disco.img"), "vecchio");
         var huge = local.resolve("disco.img");
@@ -299,7 +306,7 @@ class TransferTest {
 
     @Test
     void closingCancelsEverything() throws Exception {
-        var session = open(true);
+        var session = open(Kind.OPENSSH);
         var queue = queue(session);
         var huge = local.resolve("disco.img");
         try (var file = new RandomAccessFile(huge.toFile(), "rw")) {
@@ -319,7 +326,7 @@ class TransferTest {
     @ValueSource(strings = {"", ".", "..", "../fuori", "/etc/passwd", "a/b", "a\0b"})
     void refusesNamesThatCouldLeaveTheFolder(String name) {
         assertThrows(IllegalArgumentException.class, () ->
-                new RemoteFile(name, "/x", false, false, true, 0, Instant.EPOCH, 0));
+                new RemoteFile(name, "/x", false, false, true, 0, Instant.EPOCH, 0, ""));
         assertThrows(IllegalArgumentException.class, () -> TransferQueue.child(local, name));
     }
 
@@ -334,7 +341,7 @@ class TransferTest {
 
     @Test
     void downloadsNeverWriteThroughLocalLinks() throws Exception {
-        var session = open(false);
+        var session = open(Kind.MINA);
         Files.createDirectories(remote.resolve("dati"));
         Files.writeString(remote.resolve("dati/file"), "dal server");
         Files.writeString(remote.resolve("singolo"), "dal server");
@@ -360,11 +367,12 @@ class TransferTest {
 
     // --- Helpers ---
 
-    private TerminalSession open(boolean openSsh) throws Exception {
-        if (openSsh) {
+    private TerminalSession open(Kind kind) throws Exception {
+        if (kind != Kind.MINA) {
             var server = register(new OpenSshServer(directory));
             return connect(new SshHost("127.0.0.1", server.port(), System.getProperty("user.name"),
-                    AuthMethod.KEY, Optional.of(server.key())));
+                    AuthMethod.KEY, Optional.of(server.key())), kind == Kind.SCP
+                    ? new FileAccess(FileAccess.Protocol.SCP, "") : FileAccess.SFTP);
         }
         var server = new TestServer(TestServer.ecKey(), "segreta");
         server.serveFiles(remote);
@@ -377,9 +385,14 @@ class TransferTest {
     }
 
     private TerminalSession connect(SshHost host) throws Exception {
+        return connect(host, FileAccess.SFTP);
+    }
+
+    private TerminalSession connect(SshHost host, FileAccess access) throws Exception {
         var environment = new SshEnvironment(
                 new KnownHosts(directory.resolve("known_hosts"), List.of()), Optional.empty(), List.of());
-        return register(SshTerminal.factory(_ -> ConnectionSpec.separate(SshRoute.direct(host)), environment, "", "")
+        return register(SshTerminal.configured(_ ->
+                new SshSetup(ConnectionSpec.separate(SshRoute.direct(host)), access, ""), environment, "", "")
                 .open(80, 24, FakePrompts.answering("segreta")));
     }
 

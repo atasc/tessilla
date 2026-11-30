@@ -3,9 +3,12 @@
 Gestore di terminali locali e SSH in JavaFX, con Java 27 e Gradle.
 
 Gestisce terminali locali e SSH in tab e split, che si possono riorganizzare trascinandoli. Accanto a
-un terminale SSH si possono gestire i file remoti, caricarli e scaricarli con SFTP, e inoltrare porte
+un terminale SSH si possono gestire i file remoti, caricarli e scaricarli con SFTP o SCP, e inoltrare porte
 (locali, remote e SOCKS). Più terminali sullo stesso host possono usare una sola connessione. Pannelli
 e tab si possono spostare in altre finestre senza interrompere le sessioni.
+
+Il gestore file mostra i file locali accanto a quelli remoti. Per ogni host si può scegliere un comando
+iniziale per il terminale e, con SCP, la shell che gestisce i file: per esempio `sudo su -`.
 
 Gli host SSH si possono salvare, oppure importare da `~/.ssh/config` e da Tabby. Password e passphrase stanno in un vault cifrato, protetto da una password
 principale che non si può recuperare. Scorciatoie e prossime tappe sono nel

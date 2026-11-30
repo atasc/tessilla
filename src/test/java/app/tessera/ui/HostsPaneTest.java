@@ -1,5 +1,6 @@
 package app.tessera.ui;
 
+import app.tessera.files.FileAccess;
 import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
 import app.tessera.ssh.AuthMethod;
@@ -20,6 +21,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
@@ -42,6 +44,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -61,6 +64,7 @@ class HostsPaneTest {
     private HostsPane pane;
     private final Themes themes = new Themes();
     private Stage stage;
+    private final List<HostProfile> withFiles = new ArrayList<>();
     private String browsedFrom;
     private IsolatedInput input;
 
@@ -79,7 +83,7 @@ class HostsPaneTest {
                         return Optional.of(Path.of("/tmp/chiave"));
                     },
                     () -> tabbyFile, vault, directory, () -> { }, _ -> answer,
-                    opened::add, quick::add);
+                    opened::add, withFiles::add, quick::add);
             stage = new Stage();
             input = new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
@@ -396,6 +400,40 @@ class HostsPaneTest {
                 throw new IllegalStateException(e);
             }
         }, 10_000), problem);
+    }
+
+    @Test
+    void savesTheInitialCommandAndHowToReachTheFiles() throws Exception {
+        press("new-button");
+        write("host-name", "cloud");
+        write("host-address", "cloud.test");
+        write("host-user", "ec2-user");
+        assertTrue(Fx.call(() -> field("host-file-shell").isDisabled()), "SFTP does not use a shell");
+        write("host-start-command", " sudo su - ");
+        run(() -> this.<FileAccess.Protocol>combo("host-protocol").setValue(FileAccess.Protocol.SCP));
+        assertFalse(Fx.call(() -> field("host-file-shell").isDisabled()));
+        write("host-file-shell", "sudo su -");
+        run(() -> {
+            pane.applyCss();
+            pane.layout();
+            ((ScrollPane) pane.lookup(".scroll-pane")).setVvalue(0.6);
+            pane.layout();
+        });
+        Fx.save(Fx.snapshot(pane), "hosts-files");
+        press("save-button");
+        assertEquals("", error());
+        var saved = ProfileStore.open(directory.resolve("profiles.json")).hosts().getFirst();
+        assertEquals("sudo su -", saved.startCommand());
+        assertEquals(new FileAccess(FileAccess.Protocol.SCP, "sudo su -"), saved.files());
+
+        press("edit-button");
+        assertEquals("sudo su -", Fx.call(() -> field("host-start-command").getText()));
+        assertEquals("sudo su -", Fx.call(() -> field("host-file-shell").getText()));
+        assertEquals(FileAccess.Protocol.SCP, Fx.call(() -> combo("host-protocol").getValue()));
+        press("cancel-button");
+        press("files-button");
+        assertEquals(List.of(saved), withFiles);
+        assertEquals(List.of(), opened);
     }
 
     @Test

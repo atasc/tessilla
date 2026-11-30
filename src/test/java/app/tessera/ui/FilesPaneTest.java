@@ -19,6 +19,7 @@ import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
@@ -291,6 +292,164 @@ class FilesPaneTest {
         run(() -> input.send(terminal().view(),
                 new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.S, true, true, false, false)));
         awaitNames("documenti", "leggimi");
+    }
+
+    @Test
+    void managesLocalAndRemoteFilesInPlaceOfTheTerminal() throws Exception {
+        var size = get(() -> terminal().view().getTerminalSize());
+        Files.writeString(local.resolve("piccolo.txt"), "p");
+        Files.writeString(local.resolve("grande.txt"), "molto più grande");
+        Files.createDirectories(local.resolve("album/foto"));
+        run(() -> input.send(terminal().view(),
+                new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.D, true, true, false, false)));
+        awaitNames("documenti", "leggimi");
+        // The local files start in the real home folder, so leave it before doing anything.
+        run(() -> {
+            field("local-path").setText(local.toString());
+            field("local-path").fireEvent(new javafx.event.ActionEvent());
+        });
+        awaitLocal("album", "grande.txt", "piccolo.txt");
+        assertTrue(get(() -> terminal().view().getScene() == null), "the files must take the place of the terminal");
+        assertTrue(get(() -> Focus.isInside(table())), "the files must have the keyboard");
+        assertFalse(get(() -> terminal().lookup("#files-upload").isVisible()));
+        Fx.save(Fx.snapshot(view), "manager-1");
+
+        // Sorting keeps the folders first.
+        run(() -> {
+            var column = localTable().getColumns().get(1);
+            column.setSortType(TableColumn.SortType.DESCENDING);
+            localTable().getSortOrder().setAll(List.of(column));
+        });
+        assertEquals(List.of("album", "grande.txt", "piccolo.txt"), localNames());
+        run(() -> localTable().getColumns().get(1).setSortType(TableColumn.SortType.ASCENDING));
+        assertEquals(List.of("album", "piccolo.txt", "grande.txt"), localNames());
+
+        // Tab changes list, and F5 copies to the other one, without more questions.
+        send(table(), KeyCode.TAB);
+        assertTrue(get(() -> Focus.isInside(localTable())));
+        run(() -> localTable().getSelectionModel().clearAndSelect(0));
+        send(localTable(), KeyCode.F5);
+        awaitDetails(0, "Completato");
+        awaitNames("album", "documenti", "leggimi");
+        assertTrue(Files.isDirectory(remote.resolve("album/foto")));
+        send(localTable(), KeyCode.TAB);
+        assertTrue(get(() -> Focus.isInside(table())));
+        select("leggimi");
+        press("files-copy");
+        awaitLocal("album", "piccolo.txt", "leggimi", "grande.txt");
+        assertEquals("ciao", Files.readString(local.resolve("leggimi")));
+        assertTrue(answers.questions.isEmpty());
+        Files.writeString(local.resolve("leggimi"), "modificato");
+        press("files-copy");
+        assertTrue(answers.questions.getLast().contains("leggimi"), "existing files need an answer");
+        assertEquals("modificato", Files.readString(local.resolve("leggimi")));
+
+        // A double click on a file must not copy it.
+        int before = rows();
+        run(() -> files().local().activate(localTable().getItems().getLast()));
+        send(table(), KeyCode.ENTER);
+        Thread.sleep(300);
+        assertEquals(before, rows());
+
+        changesLocalFiles();
+
+        // The terminal comes back as it was, beside the same files.
+        press("files-wide");
+        assertTrue(get(() -> terminal().view().getScene() != null));
+        assertTrue(get(() -> terminal().lookup("#local-table") == null));
+        assertEquals(List.of("album", "documenti", "leggimi"), names());
+        press("files-wide");
+        awaitLocal("piccolo.txt", "leggimi", "grande.txt");
+        press("files-close");
+        assertTrue(get(() -> Focus.isInside(terminal().view())));
+        await("the terminal has another size", () -> terminal().view().getTerminalSize().equals(size));
+        assertTrue(get(() -> terminal().busy()));
+        assertEquals(1, server.passwords.size());
+    }
+
+    private void changesLocalFiles() throws Exception {
+        answers.name = Optional.of("../fuori");
+        press("local-new-folder");
+        await("no error", () -> message().contains("Nome non valido"));
+        answers.name = Optional.of("nuova");
+        press("local-new-folder");
+        await("no folder", () -> localNamesNow().contains("nuova"));
+        selectLocal("nuova");
+        answers.name = Optional.of("album");
+        send(localTable(), KeyCode.F2);
+        await("no error", () -> message().startsWith("Esiste già"));
+        answers.name = Optional.of("vecchia");
+        send(localTable(), KeyCode.F2);
+        await("not renamed", () -> localNamesNow().contains("vecchia"));
+
+        // Deleting never follows a link.
+        Files.createSymbolicLink(local.resolve("album/fuori"), remote);
+        Files.createSymbolicLink(local.resolve("vecchia/fuori"), remote.resolve("leggimi"));
+        run(() -> {
+            localTable().getSelectionModel().clearSelection();
+            localTable().getItems().stream().filter(file -> file.folder())
+                    .forEach(localTable().getSelectionModel()::select);
+        });
+        answers.confirmed = false;
+        send(localTable(), KeyCode.DELETE);
+        assertTrue(answers.questions.getLast().contains("questo computer"));
+        assertTrue(Files.exists(local.resolve("album")));
+        answers.confirmed = true;
+        send(localTable(), KeyCode.DELETE);
+        awaitLocal("piccolo.txt", "leggimi", "grande.txt");
+        assertEquals("ciao", Files.readString(remote.resolve("leggimi")));
+    }
+
+    @Test
+    void opensTheFileManagerOnceConnected() throws Exception {
+        var host = new SshHost("127.0.0.1", server.port(), "anna", AuthMethod.PASSWORD, Optional.empty());
+        var environment = new SshEnvironment(
+                new KnownHosts(directory.resolve("known_hosts"), List.of()), Optional.empty(), List.of());
+        var ssh = SshTerminal.factory(_ -> ConnectionSpec.separate(SshRoute.direct(host)), environment, "file", "");
+        run(() -> view.openFiles((columns, rows, _) ->
+                ssh.open(columns, rows, FakePrompts.answering("segreta"))));
+        pane = get(() -> view.workspace().selectedTab().orElseThrow().focused());
+        await("no local files", () -> terminal().lookup("#local-table") != null);
+        awaitNames("documenti", "leggimi");
+        assertTrue(get(() -> Focus.isInside(table())), "the files must have the keyboard");
+    }
+
+    @Test
+    void showsPermissionsLikeLs() {
+        assertEquals("rwxr-x---", FileTable.permissions(0750));
+        assertEquals("---------", FileTable.permissions(0));
+        assertEquals("rw-r--r--", FileTable.permissions(0644));
+    }
+
+    @SuppressWarnings("unchecked")
+    private TableView<app.tessera.files.LocalFile> localTable() {
+        return (TableView<app.tessera.files.LocalFile>) terminal().lookup("#local-table");
+    }
+
+    private List<String> localNames() {
+        return get(this::localNamesNow);
+    }
+
+    private List<String> localNamesNow() {
+        return localTable() == null ? List.of()
+                : localTable().getItems().stream().map(app.tessera.files.LocalFile::name).toList();
+    }
+
+    private void awaitLocal(String... expected) throws Exception {
+        assertTrue(Fx.waitUntil(() -> localNames().equals(List.of(expected)), 10_000),
+                () -> "local files: " + localNames().size() + ", message: " + get(this::message));
+    }
+
+    private void selectLocal(String name) throws Exception {
+        run(() -> {
+            localTable().getSelectionModel().clearSelection();
+            localTable().getSelectionModel().select(localTable().getItems().stream()
+                    .filter(file -> file.name().equals(name)).findFirst().orElseThrow());
+        });
+    }
+
+    private void send(Node target, KeyCode code) throws Exception {
+        run(() -> input.send(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false)));
     }
 
     @Test

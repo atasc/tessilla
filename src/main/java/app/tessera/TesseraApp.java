@@ -237,8 +237,9 @@ public final class TesseraApp extends Application {
                 () -> chooseTabbyFile(window), vault, Path.of(System.getProperty("user.home")),
                 () -> showCredentials(owner),
                 question -> confirm(window, question, "Elimina"),
-                profile -> connect(sessions.saved(profile)),
-                host -> connect(sessions.quick(host)));
+                profile -> connect(sessions.saved(profile), false),
+                profile -> connect(sessions.saved(profile), true),
+                host -> connect(sessions.quick(host), false));
         window.initOwner(owner);
         window.setTitle("Host SSH - Tessera");
         window.setScene(themes.install(new Scene(hosts, 620, 560)));
@@ -381,12 +382,16 @@ public final class TesseraApp extends Application {
     }
 
     /** Opens a host in the main window used last, which may not be the one that opened the list. */
-    private void connect(TerminalSession.Factory session) {
+    private void connect(TerminalSession.Factory session, boolean withFiles) {
         // Closing the list can give the focus to another main window.
         var target = current().workspace();
         hostsWindow.close();
         windows.show(target);
-        target.openTab(session);
+        if (withFiles) {
+            target.openFiles(session);
+        } else {
+            target.openTab(session);
+        }
     }
 
     private static Optional<Path> chooseTabbyFile(Stage owner) {

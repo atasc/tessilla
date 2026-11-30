@@ -7,6 +7,7 @@ public enum Command {
     SPLIT_RIGHT("Dividi a destra", "Ctrl+Shift+E"),
     SPLIT_BELOW("Dividi sotto", "Ctrl+Shift+O"),
     MAXIMIZE("Ingrandisci o ripristina", "Ctrl+Shift+M"),
+    FILE_MANAGER("Gestore file locale e remoto", "Ctrl+Shift+D"),
     COPY("Copia", "Ctrl+Shift+C"),
     PASTE("Incolla", "Ctrl+Shift+V"),
     NEW_WINDOW("Nuova finestra", "Ctrl+Shift+I"),
