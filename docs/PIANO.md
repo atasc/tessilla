@@ -184,7 +184,10 @@ record Child(LayoutNode node, double weight) {}
 
 - La password principale genera con Argon2id la chiave AES-256-GCM: 256 MiB, 3 passaggi, parallelismo
   1 (circa 0,35-0,4 secondi sul computer di sviluppo). In lettura si accettano solo parametri entro
-  limiti fissi, controllati prima di usare la memoria.
+  limiti fissi (al massimo 512 MiB), controllati prima di usare la memoria.
+- **Memoria:** ogni sblocco lascia circa 256 MiB da liberare. Senza un limite Java allarga l'heap e non
+  restituisce la memoria, quindi Tessera usa `-Xmx768m` (`maxHeap` in `gradle.properties`). Il limite
+  riguarda solo l'heap, non la memoria nativa.
 - **Niente seconda chiave**, diversamente dal progetto iniziale: il vault è piccolo e cifrarlo di
   nuovo è immediato. Cambiare password crea salt e chiave nuovi e cifra di nuovo tutto.
 - Ogni salvataggio usa un nonce nuovo. Versione, parametri e salt sono autenticati come AAD.
@@ -560,6 +563,20 @@ sfalsate) la suite è stata eseguita una sola volta, con esito positivo.
   del layout e apre due finestre. Nella copia precedente all'ultima modifica, chiudendone una terminano
   solo le sue shell; con l'ultima si chiude l'app. Non sono stati provati `Ctrl+Shift+Q` e, nel
   pacchetto, l'importazione e SSH.
+
+### Controllo della memoria
+
+Dopo mezz'ora una sessione reale occupava 1,7 GB. Era già chiusa al momento del controllo, quindi la sua
+causa non è certa: le prove sono state fatte su copie separate.
+
+- **Sblocco del vault:** dopo otto sblocchi di seguito la memoria arrivava a 1,4-2,6 GB, anche se quella
+  davvero in uso era di circa 10 MB. Con 768 MB di heap si ferma a circa 810 MB e lo sblocco dura
+  uguale (circa 0,4 secondi). Le opzioni di G1 per restituire la memoria non hanno avuto effetto.
+- **Vault più grande ammesso:** con questo limite, una chiave da 512 MiB è stata calcolata tre volte.
+- **App ferma e output continuo:** memoria stabile a circa 345 MB in 40 secondi e 590 MB in due minuti.
+- **Tab:** aprendone e chiudendone 60 l'heap non cresce. Con 60.000 righe ciascuno, la memoria totale è
+  passata da 637 MB (dopo 15 tab) a 681 MB (dopo 60): una piccola perdita nativa non è esclusa.
+- **Non provati:** sessioni di molte ore, SSH e SFTP prolungati.
 
 **Non ancora verificati:** le prove manuali indicate nelle tappe, l'installazione reale e Wayland. I tempi di
 timeout e keepalive sono impostati, ma non provati con una rete che smette di rispondere.
