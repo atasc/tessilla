@@ -5,6 +5,7 @@ import app.tessera.files.FileSource;
 import app.tessera.files.LocalFile;
 import app.tessera.files.RemoteFile;
 import app.tessera.files.RemoteFiles;
+import app.tessera.files.RemoteText;
 import app.tessera.files.Transfer;
 import app.tessera.files.Transfer.Conflict;
 import app.tessera.files.TransferQueue;
@@ -35,6 +36,7 @@ import javafx.scene.input.TransferMode;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 import org.slf4j.Logger;
@@ -44,6 +46,7 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -70,7 +73,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     /** Marks remote files dragged inside the pane. Only their table knows which ones they are. */
     private static final DataFormat REMOTE_FILES = new DataFormat("application/x-tessera-remote-files");
 
-    private interface Request<T> {
+    interface Request<T> {
         T run(RemoteFiles remote) throws IOException;
     }
 
@@ -78,7 +81,9 @@ final class FilesPane extends VBox implements AutoCloseable {
     }
 
     private final FileSource source;
+    private final FileTools tools;
     private final FileDialogs dialogs;
+    private final String host;
     private final TransferQueue transfers;
     /** One thread, so the requests share a channel and run in order. */
     private final ExecutorService requests =
@@ -98,6 +103,10 @@ final class FilesPane extends VBox implements AutoCloseable {
     /** Null until it is needed. */
     private LocalFilesPane local;
     private SplitPane sides;
+    /** Holds the lists, or a page in their place. */
+    private final StackPane body = new StackPane(remoteSide);
+    /** Not null while a text is being edited. */
+    private TextEditorPane editor;
     private List<RemoteFile> files = List.of();
     private String folder = "";
     /** Number of the last folder asked for. Older answers are ignored. */
@@ -109,14 +118,17 @@ final class FilesPane extends VBox implements AutoCloseable {
     private volatile boolean channelClosed;
 
     /**
+     * @param host           key of the kind of session, for its favorite folders
      * @param terminalFolder folder reported by the shell, possibly as a URL, or an empty string
      * @param onWide         asks for more space, or for less; the answer is {@link #setWide}
      */
-    FilesPane(FileSource source, FileDialogs dialogs, ObservableValue<String> terminalFolder,
+    FilesPane(FileSource source, FileTools tools, String host, ObservableValue<String> terminalFolder,
               Consumer<Boolean> onWide, Runnable onClose) {
         this.source = source;
-        this.dialogs = dialogs;
-        transfers = new TransferQueue(source);
+        this.tools = tools;
+        this.host = host;
+        dialogs = tools.dialogs();
+        transfers = new TransferQueue(source, tools.partials());
 
         path.setId("files-path");
         path.setAccessibleText("Cartella remota");
@@ -129,7 +141,18 @@ final class FilesPane extends VBox implements AutoCloseable {
         var here = button("Cartella del terminale", "files-here",
                 () -> terminalPath(terminalFolder.getValue()).ifPresent(this::open));
         here.disableProperty().bind(terminalFolder.map(text -> terminalPath(text).isEmpty()).orElse(true));
-        var navigation = new HBox(6, button("Su", "files-up", this::goUp), path,
+        var favorites = new PlacesButton("files-places", new PlacesButton.Store() {
+            @Override
+            public List<String> load() throws IOException {
+                return tools.places().remote(host);
+            }
+
+            @Override
+            public void set(String chosen, boolean favorite) throws IOException {
+                tools.places().setRemote(host, chosen, favorite);
+            }
+        }, () -> folder, this::open, this::showProblem);
+        var navigation = new HBox(6, button("Su", "files-up", this::goUp), path, favorites,
                 button("Aggiorna", "files-refresh", this::refresh), button("×", "files-close", onClose));
         var nothingSelected = Bindings.isEmpty(table.getSelectionModel().getSelectedItems());
         var download = button("Scarica…", "files-download", this::download);
@@ -139,13 +162,16 @@ final class FilesPane extends VBox implements AutoCloseable {
         var upload = button("Carica file…", "files-upload", () -> upload(dialogs.chooseFiles()));
         var uploadFolder = button("Carica cartella…", "files-upload-folder", () ->
                 upload(dialogs.chooseFolder("Cartella da caricare").stream().toList()));
+        var sync = button("Confronta…", "files-sync", this::showSync);
+        sync.disableProperty().bind(remoteReady.not());
+        showWhen(sync, wide);
         // With the local files, there is no need to choose them in another window.
         showWhen(copy, wide);
         List.of(download, upload, uploadFolder).forEach(button -> showWhen(button, wide.not()));
         var layout = button("", "files-wide", () -> onWide.accept(!wide.get()));
         layout.textProperty().bind(wide.map(now -> now ? "Mostra il terminale" : "Due pannelli"));
         var actions = new FlowPane(6, 6, copy, here, download,
-                button("Nuova cartella", "files-new-folder", this::makeFolder), upload, uploadFolder, layout);
+                button("Nuova cartella", "files-new-folder", this::makeFolder), upload, uploadFolder, sync, layout);
 
         createTable();
         VBox.setVgrow(table, Priority.ALWAYS);
@@ -168,8 +194,9 @@ final class FilesPane extends VBox implements AutoCloseable {
         remoteSide.getChildren().addAll(title, navigation, actions, filter, table);
         remoteSide.getStyleClass().add("files-side");
         remoteSide.setMinWidth(0);
-        VBox.setVgrow(remoteSide, Priority.ALWAYS);
-        getChildren().addAll(remoteSide, message, transferList);
+        body.setMinSize(0, 0);
+        VBox.setVgrow(body, Priority.ALWAYS);
+        getChildren().addAll(body, message, transferList);
         getStyleClass().add("files-pane");
         setMinWidth(0);
         installDrop();
@@ -192,28 +219,58 @@ final class FilesPane extends VBox implements AutoCloseable {
             if (local == null) {
                 createLocal();
             }
-            getChildren().remove(remoteSide);
+            boolean listsShown = body.getChildren().remove(remoteSide);
             sides.getItems().setAll(local, remoteSide);
             sides.setDividerPositions(0.5);
-            getChildren().addFirst(sides);
+            if (listsShown) {
+                body.getChildren().add(sides);
+            }
         } else {
+            boolean listsShown = body.getChildren().remove(sides);
             sides.getItems().clear();
-            getChildren().remove(sides);
-            getChildren().addFirst(remoteSide);
+            if (listsShown) {
+                body.getChildren().add(remoteSide);
+            }
         }
     }
 
+    private void showPage(Node page) {
+        message.setText("");
+        body.getChildren().setAll(page);
+        page.requestFocus();
+    }
+
+    private void showLists() {
+        editor = null;
+        message.setText("");
+        body.getChildren().setAll(wide.get() ? sides : remoteSide);
+        focusFiles();
+    }
+
+    void showProblem(String problem) {
+        message.setText(problem);
+    }
+
     private void createLocal() {
-        local = new LocalFilesPane(Path.of(System.getProperty("user.home")), dialogs, this::uploadSelected,
-                message::setText);
+        local = new LocalFilesPane(startFolder(), tools, this::uploadSelected, this::showProblem);
         local.remoteReadyProperty().bind(remoteReady);
         local.acceptDrops(DROP_TARGET, event -> event.getGestureSource() == table
                 && event.getDragboard().hasContent(REMOTE_FILES), this::downloadHere);
         installKeys(local.table(), table, new Keys(
                 () -> local.table().selectedOne().ifPresent(local::activate), local::goUp, local::delete,
-                local::rename, local::refresh, this::uploadSelected));
+                local::rename, local::refresh, this::uploadSelected, () -> { }, () -> { }, local::makeFolder));
         sides = new SplitPane();
-        VBox.setVgrow(sides, Priority.ALWAYS);
+    }
+
+    /** The local folder used last time with this host, or the home folder. */
+    private Path startFolder() {
+        var home = Path.of(System.getProperty("user.home"));
+        try {
+            return tools.places().lastLocal(host).map(Path::of).filter(Path::isAbsolute).orElse(home);
+        } catch (IOException | InvalidPathException e) {
+            LOG.debug("The last local folder is not available", e);
+            return home;
+        }
     }
 
     /** The local files, or null if they were never shown. */
@@ -224,7 +281,8 @@ final class FilesPane extends VBox implements AutoCloseable {
     void focusFiles() {
         // The split pane puts its contents in the scene only when its style is applied.
         applyCss();
-        table.requestFocus();
+        var shown = body.getChildren().getFirst();
+        (shown == sides || shown == remoteSide ? table : shown).requestFocus();
     }
 
     private static void showWhen(Node node, ObservableBooleanValue condition) {
@@ -232,22 +290,49 @@ final class FilesPane extends VBox implements AutoCloseable {
         node.managedProperty().bind(condition);
     }
 
-    /** Whether some transfer would be interrupted by closing the pane. */
+    /** Whether closing the pane would interrupt a transfer or lose some text. */
     boolean isBusy() {
-        return transfers.isBusy();
+        return transfers.isBusy() || hasUnsavedText();
+    }
+
+    private boolean hasUnsavedText() {
+        return editor != null && editor.hasUnsavedText();
+    }
+
+    /** Returns whether the pane can be closed, asking what is needed. */
+    boolean confirmClose() {
+        return confirmLosingText() && (!transfers.isBusy() || dialogs.confirm(
+                "Ci sono trasferimenti in corso. Chiudendo i file verranno annullati.", "Chiudi e annulla"));
+    }
+
+    /** Returns whether the text being edited, if any, can be thrown away. */
+    boolean confirmLosingText() {
+        return editor == null || editor.confirmLosingText();
     }
 
     /** Cancels the transfers and closes the channels, without waiting for the server. */
     @Override
     public void close() {
+        close(false);
+    }
+
+    /** @param resumable whether the same transfers can continue later, for example after reconnecting */
+    void close(boolean resumable) {
         if (closed) {
             return;
         }
         closed = true;
         updates.stop();
-        transfers.close();
+        if (resumable) {
+            transfers.closeKeepingFiles();
+        } else {
+            transfers.close();
+        }
         if (local != null) {
             local.close();
+            if (local.folder() != null) {
+                rememberLocal(local.folder().toString());
+            }
         }
         channelClosed = true;
         var open = channel;
@@ -255,6 +340,17 @@ final class FilesPane extends VBox implements AutoCloseable {
         if (open != null) {
             Thread.ofVirtual().start(() -> closeQuietly(open));
         }
+    }
+
+    private void rememberLocal(String last) {
+        // Writes to the disk, which the interface must not wait for.
+        Thread.ofVirtual().name("places").start(() -> {
+            try {
+                tools.places().setLastLocal(host, last);
+            } catch (IOException e) {
+                LOG.debug("Could not remember the local folder", e);
+            }
+        });
     }
 
     // --- Browsing ---
@@ -311,7 +407,8 @@ final class FilesPane extends VBox implements AutoCloseable {
         table.setPlaceholder(placeholder);
         table.setContextMenu(createMenu());
         installKeys(table, null, new Keys(() -> table.selectedOne().ifPresent(this::activate), this::goUp,
-                this::delete, this::rename, this::refresh, this::downloadHere));
+                this::delete, this::rename, this::refresh, this::downloadHere, this::edit,
+                this::changeAttributes, this::makeFolder));
         table.setOnDragDetected(event -> {
             if (wide.get() && !table.selected().isEmpty()) {
                 var content = new ClipboardContent();
@@ -324,7 +421,7 @@ final class FilesPane extends VBox implements AutoCloseable {
 
     /** What the keys do in a list. */
     private record Keys(Runnable open, Runnable up, Runnable delete, Runnable rename, Runnable refresh,
-                        Runnable copy) {
+                        Runnable copy, Runnable edit, Runnable attributes, Runnable newFolder) {
     }
 
     /** @param other list that Tab goes to, or null for the local one */
@@ -346,6 +443,9 @@ final class FilesPane extends VBox implements AutoCloseable {
                 case BACK_SPACE -> keys.up().run();
                 case DELETE -> keys.delete().run();
                 case F2 -> keys.rename().run();
+                case F4 -> keys.edit().run();
+                case F7 -> keys.newFolder().run();
+                case F9 -> keys.attributes().run();
                 case F5 -> (wide.get() ? keys.copy() : keys.refresh()).run();
                 case TAB -> {
                     if (!wide.get()) {
@@ -372,10 +472,15 @@ final class FilesPane extends VBox implements AutoCloseable {
         });
         var rename = item("Rinomina…", "files-menu-rename", this::rename);
         var delete = item("Elimina…", "files-menu-delete", this::delete);
-        var menu = new ContextMenu(open, download, rename, delete);
+        var edit = item("Modifica", "files-menu-edit", this::edit);
+        var attributes = item("Permessi e proprietario…", "files-menu-attributes", this::changeAttributes);
+        var menu = new ContextMenu(open, edit, download, rename, attributes, delete);
         menu.setOnShowing(_ -> {
             var one = table.selectedOne();
             open.setDisable(one.filter(RemoteFile::folder).isEmpty());
+            edit.setDisable(one.filter(RemoteFile::regular).isEmpty());
+            attributes.setDisable(table.selected().isEmpty()
+                    || table.selected().stream().anyMatch(RemoteFile::link));
             rename.setDisable(one.isEmpty());
             download.setDisable(table.selected().isEmpty());
             delete.setDisable(table.selected().isEmpty());
@@ -421,6 +526,61 @@ final class FilesPane extends VBox implements AutoCloseable {
                 }
             });
         }
+    }
+
+    private void changeAttributes() {
+        var chosen = table.selected();
+        if (chosen.isEmpty()) {
+            return;
+        }
+        if (chosen.stream().anyMatch(RemoteFile::link)) {
+            showProblem("Permessi e proprietario di un link non si possono cambiare: scegli il file a cui punta");
+            return;
+        }
+        dialogs.askAttributes(chosen).ifPresent(wanted -> {
+            if (wanted.contents() && !dialogs.confirm("Cambiare anche tutto il contenuto delle cartelle?\n\n"
+                    + names(chosen.stream().map(RemoteFile::path).toList())
+                    + "\n\nNon si può annullare: i valori di adesso non vengono conservati.", "Cambia tutto")) {
+                return;
+            }
+            change(remote -> {
+                for (var file : chosen) {
+                    // First the owner, because changing it can also remove some permissions.
+                    if (!wanted.owner().isEmpty() || !wanted.group().isEmpty()) {
+                        remote.changeOwner(file, wanted.owner(), wanted.group(), wanted.contents());
+                    }
+                    if (wanted.permissions().isPresent()) {
+                        remote.changePermissions(file, wanted.permissions().getAsInt(), wanted.contents());
+                    }
+                }
+            });
+        });
+    }
+
+    private void edit() {
+        table.selectedOne().filter(RemoteFile::regular).ifPresent(file ->
+                request(remote -> RemoteText.load(remote, file), text -> {
+                    if (body.getChildren().getFirst() != (wide.get() ? sides : remoteSide)) {
+                        // Another page was opened while the file was loading.
+                        return;
+                    }
+                    try {
+                        editor = new TextEditorPane(this, dialogs, text, this::refresh, this::showLists);
+                        showPage(editor);
+                    } catch (IllegalArgumentException e) {
+                        showProblem(e.getMessage());
+                    }
+                }, this::showProblem));
+    }
+
+    private void showSync() {
+        if (local == null || local.folder() == null || folder.isEmpty()) {
+            return;
+        }
+        showPage(new SyncPane(this, dialogs, local.folder(), folder, (comparison, chosen) -> {
+            showLists();
+            follow(comparison.apply(transfers, chosen));
+        }, this::showLists));
     }
 
     static String deleteQuestion(String question, List<? extends FileEntry> chosen) {
@@ -503,9 +663,34 @@ final class FilesPane extends VBox implements AutoCloseable {
 
     private void follow(Transfer transfer) {
         message.setText("");
-        rows.getChildren().addFirst(new TransferRow(transfer, transfers::cancel,
-                row -> rows.getChildren().remove(row)));
+        rows.getChildren().addFirst(createRow(transfer));
         updates.play();
+    }
+
+    private TransferRow createRow(Transfer transfer) {
+        return new TransferRow(transfer, new TransferRow.Actions() {
+            @Override
+            public void pause(Transfer running) {
+                transfers.pause(running);
+            }
+
+            @Override
+            public void resume(TransferRow row) {
+                rows.getChildren().set(rows.getChildren().indexOf(row), createRow(transfers.resume(row.transfer())));
+                updates.play();
+            }
+
+            @Override
+            public void cancel(Transfer running) {
+                transfers.cancel(running);
+            }
+
+            @Override
+            public void remove(TransferRow row) {
+                transfers.discard(row.transfer());
+                rows.getChildren().remove(row);
+            }
+        });
     }
 
     private void updateTransfers() {
@@ -559,7 +744,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     // --- Helpers ---
 
     /** Runs a request in order, and gives its result back on the JavaFX thread. */
-    private <T> void request(Request<T> request, Consumer<T> onResult, Consumer<String> onProblem) {
+    <T> void request(Request<T> request, Consumer<T> onResult, Consumer<String> onProblem) {
         message.setText("");
         try {
             requests.execute(() -> {

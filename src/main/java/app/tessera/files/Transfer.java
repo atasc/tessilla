@@ -1,89 +1,120 @@
 package app.tessera.files;
 
-import java.util.concurrent.atomic.AtomicBoolean;
-
-/** An upload or a download, possibly of several files. Can be read from any thread. */
+/** One attempt at an upload or a download, possibly of several files. Can be used from any thread. */
 public final class Transfer {
 
     public enum Direction { UPLOAD, DOWNLOAD }
 
-    public enum State { WAITING, RUNNING, DONE, FAILED, CANCELLED }
+    /** After PAUSED and FAILED, the transfer can be resumed. */
+    public enum State { WAITING, RUNNING, PAUSED, DONE, FAILED, CANCELLED }
 
     /** What to do with files that already exist. Folders are always merged. */
     public enum Conflict { SKIP, REPLACE }
 
+    /** What the user asked for. A pause keeps incomplete files, and a cancellation removes them. */
+    enum Stop { NONE, PAUSE, CANCEL }
+
     /**
-     * @param file    file being transferred, or an empty string
+     * @param file    one of the files being transferred, or an empty string
      * @param total   bytes known when the transfer started; files can change in the meantime
-     * @param skipped files left out because they exist, or because they are links or special files
+     * @param reused  part of {@code bytes} that an earlier attempt had already transferred
+     * @param skipped files left out because they exist, have changed, or are links or special files
      * @param message problem to show, or an empty string
      */
-    public record Progress(State state, String file, long bytes, long total, int files, int skipped,
+    public record Progress(State state, String file, long bytes, long total, long reused, int files, int skipped,
                            String message) {
 
         public boolean finished() {
             return state != State.WAITING && state != State.RUNNING;
         }
+
+        public boolean canResume() {
+            return state == State.PAUSED || state == State.FAILED;
+        }
     }
 
-    private final Direction direction;
-    private final String name;
-    private final AtomicBoolean cancelled = new AtomicBoolean();
-    private volatile Progress progress = new Progress(State.WAITING, "", 0, 0, 0, 0, "");
+    private final TransferJob job;
+    private Stop stop = Stop.NONE;
+    /** Set when one of the files fails, so that those copied at the same time stop too. */
+    private boolean broken;
+    private Progress progress = new Progress(State.WAITING, "", 0, 0, 0, 0, 0, "");
 
-    Transfer(Direction direction, String name) {
-        this.direction = direction;
-        this.name = name;
+    Transfer(TransferJob job) {
+        this.job = job;
+    }
+
+    TransferJob job() {
+        return job;
     }
 
     public Direction direction() {
-        return direction;
+        return job.direction();
     }
 
     /** Short description, for example the name of the only file. */
     public String name() {
-        return name;
+        return job.name();
     }
 
-    public Progress progress() {
+    public synchronized Progress progress() {
         return progress;
     }
 
-    boolean isCancelled() {
-        return cancelled.get();
+    synchronized Stop stop() {
+        return stop;
     }
 
-    /** Returns whether this call was the one that cancelled it. */
-    boolean markCancelled() {
-        return cancelled.compareAndSet(false, true);
+    /** Returns whether this changed anything. A cancellation wins over a pause. */
+    synchronized boolean requestStop(Stop requested) {
+        if (progress.finished() || requested.compareTo(stop) <= 0) {
+            return false;
+        }
+        stop = requested;
+        return true;
     }
 
-    void started(long total) {
-        progress = new Progress(State.RUNNING, "", 0, total, 0, 0, "");
+    synchronized void breakOff() {
+        broken = true;
     }
 
-    void fileStarted(String file) {
+    synchronized void checkRunning() throws FilesException {
+        if (stop != Stop.NONE || broken) {
+            throw new FilesException("Trasferimento interrotto");
+        }
+    }
+
+    synchronized void started(long total) {
+        progress = new Progress(State.RUNNING, "", 0, total, 0, 0, 0, "");
+    }
+
+    synchronized void fileStarted(String file) {
+        update(file, 0, 0, 0, 0);
+    }
+
+    synchronized void advanced(long bytes) {
+        update(progress.file, bytes, 0, 0, 0);
+    }
+
+    synchronized void reused(long bytes) {
+        update(progress.file, bytes, bytes, 0, 0);
+    }
+
+    synchronized void fileDone() {
+        update(progress.file, 0, 0, 1, 0);
+    }
+
+    synchronized void skipped() {
+        update(progress.file, 0, 0, 0, 1);
+    }
+
+    private void update(String file, long bytes, long reused, int files, int skipped) {
         var now = progress;
-        progress = new Progress(now.state, file, now.bytes, now.total, now.files, now.skipped, "");
+        progress = new Progress(now.state, file, now.bytes + bytes, now.total, now.reused + reused,
+                now.files + files, now.skipped + skipped, "");
     }
 
-    void advanced(long bytes) {
+    synchronized void finished(State state, String message) {
         var now = progress;
-        progress = new Progress(now.state, now.file, now.bytes + bytes, now.total, now.files, now.skipped, "");
-    }
-
-    void fileDone() {
-        var now = progress;
-        progress = new Progress(now.state, now.file, now.bytes, now.total, now.files + 1, now.skipped, "");
-    }
-
-    void skipped() {
-        var now = progress;
-        progress = new Progress(now.state, now.file, now.bytes, now.total, now.files, now.skipped + 1, "");
-    }
-
-    void finished(State state, String message) {
-        var now = progress;
-        progress = new Progress(state, "", now.bytes, now.total, now.files, now.skipped, message);
+        progress = new Progress(state, "", now.bytes, now.total, now.reused, now.files, now.skipped, message);
     }
 }

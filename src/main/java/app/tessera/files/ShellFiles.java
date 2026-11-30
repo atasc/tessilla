@@ -35,6 +35,9 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  * runs anything, and data for {@code scp} is sent only after {@code scp} has the input for itself:
  * some shells read ahead, and would otherwise take that data. Each answer ends with a random
  * token, so neither a welcome text nor a file name can be taken for the end of an answer.
+ *
+ * <p>A command that receives data always ends with {@code || exit}. If it stopped before the end,
+ * the shell would otherwise run the rest of the data as commands, possibly as root.
  */
 final class ShellFiles implements RemoteFiles {
 
@@ -46,6 +49,8 @@ final class ShellFiles implements RemoteFiles {
     private static final int MAX_LINE_BYTES = 64 * 1024;
     private static final int MAX_DETAIL = 300;
     private static final int COMMAND_NOT_FOUND = 127;
+    private static final int READ_CHUNK_BYTES = 4 * 1024 * 1024;
+    private static final String STOP_IF_FAILED = " || exit 1";
 
     /** Type, permissions, size, time, owner and name. The name is last, since it can contain tabs. */
     private static final String FORMAT = "'%y\\t%m\\t%s\\t%T@\\t%u\\t%f\\0'";
@@ -254,6 +259,49 @@ final class ShellFiles implements RemoteFiles {
     }
 
     @Override
+    public void setModified(String path, Instant modified) throws IOException {
+        if (!run("touch -c -m -d @" + modified.getEpochSecond() + " -- " + quote(absolute(path))).succeeded()) {
+            LOG.debug("The server did not set the time of a file");
+        }
+    }
+
+    @Override
+    public void changePermissions(RemoteFile file, int permissions, boolean contents) throws IOException {
+        RemoteFiles.checkNotLink(file);
+        var path = quote(absolute(file.path()));
+        var wanted = Integer.toOctalString(permissions & PERMISSION_BITS);
+        if (!contents || !file.folder()) {
+            // Five digits set exactly these bits, so the special ones must be read first.
+            perform(file.path(), "m=$(stat -c %a -- " + path + ") && chmod $(printf '%05o' $(( (0$m & 07000) | 0"
+                    + wanted + " ))) -- " + path);
+            return;
+        }
+        // Contents first, so the change can also close a folder. find does not follow links.
+        perform(file.path(), "find " + path + " -depth -type f -exec chmod " + wanted + " {} + && find " + path
+                + " -depth -type d -exec chmod "
+                + Integer.toOctalString(RemoteFiles.forFolder(permissions & PERMISSION_BITS)) + " {} +");
+    }
+
+    @Override
+    public void changeOwner(RemoteFile file, String owner, String group, boolean contents) throws IOException {
+        RemoteFiles.checkNotLink(file);
+        // With an empty group, "owner:" would mean the main group of that owner.
+        var wanted = group.isEmpty() ? owner : owner + ":" + group;
+        var answer = run("chown -h " + (contents && file.folder() ? "-R -P " : "") + "-- " + quote(wanted) + " "
+                + quote(absolute(file.path())));
+        if (!answer.succeeded()) {
+            throw answer.text().contains("invalid user") || answer.text().contains("invalid group")
+                    ? new FilesException("Sul server non esiste questo utente o gruppo: " + RemoteFile.visible(wanted))
+                    : explain(file.path(), answer);
+        }
+    }
+
+    @Override
+    public void removeFolder(String path) throws IOException {
+        perform(path, "rmdir -- " + quote(absolute(path)));
+    }
+
+    @Override
     public void remove(String path) throws IOException {
         perform(path, "rm -f -- " + quote(absolute(path)));
     }
@@ -344,7 +392,7 @@ final class ShellFiles implements RemoteFiles {
 
     @Override
     public InputStream read(String path) throws IOException {
-        var token = startScp("scp -f " + quote(absolute(path)));
+        var token = startTransfer("scp -f " + quote(absolute(path)));
         acknowledge();
         int type = peek();
         if (type != 'C') {
@@ -370,15 +418,15 @@ final class ShellFiles implements RemoteFiles {
         var target = quote(absolute(path));
         // With -C, the shell never opens a file that exists. scp then keeps these permissions.
         perform(path, "(umask 077; set -C; : > " + target + ")");
-        var token = startScp("scp -t " + target);
+        var token = startTransfer("scp -t " + target + STOP_IF_FAILED);
         expectAcknowledgement(path, token);
         send("C0600 " + size + " file\n");
         expectAcknowledgement(path, token);
-        return new Upload(path, token, size);
+        return new Upload(path, token, size, true);
     }
 
-    /** Returns when the shell has read the whole command, so that scp gets everything sent later. */
-    private String startScp(String command) throws IOException {
+    /** Returns when the shell has read the whole command, which then gets everything sent later. */
+    private String startTransfer(String command) throws IOException {
         checkIdle();
         transferring = true;
         var ready = token();
@@ -388,6 +436,62 @@ final class ShellFiles implements RemoteFiles {
             throw broken("La shell per i file ha risposto in un modo non previsto", null);
         }
         return token;
+    }
+
+    /** scp cannot start from the middle of a file, so this reads it with one command for each piece. */
+    @Override
+    public InputStream read(String path, long offset) throws IOException {
+        return new Pieces(absolute(path), offset);
+    }
+
+    private final class Pieces extends InputStream {
+
+        private final String path;
+        private long offset;
+        private byte[] piece = new byte[0];
+        private int position;
+
+        private Pieces(String path, long offset) {
+            this.path = path;
+            this.offset = offset;
+        }
+
+        @Override
+        public int read() throws IOException {
+            var one = new byte[1];
+            return read(one, 0, 1) < 0 ? -1 : one[0] & 0xff;
+        }
+
+        @Override
+        public int read(byte[] bytes, int start, int length) throws IOException {
+            if (length == 0) {
+                return 0;
+            }
+            if (position == piece.length) {
+                var answer = run("dd if=" + quote(path) + " bs=65536 iflag=skip_bytes,count_bytes,fullblock skip="
+                        + offset + " count=" + READ_CHUNK_BYTES + " status=none 2>/dev/null");
+                if (!answer.succeeded()) {
+                    throw new FilesException("Impossibile leggere " + RemoteFile.visible(path));
+                }
+                piece = answer.output();
+                position = 0;
+                offset += piece.length;
+                if (piece.length == 0) {
+                    return -1;
+                }
+            }
+            int count = Math.min(length, piece.length - position);
+            System.arraycopy(piece, position, bytes, start, count);
+            position += count;
+            return count;
+        }
+    }
+
+    @Override
+    public OutputStream append(String path, long offset, long size) throws IOException {
+        // head reads exactly this number of bytes, and never what comes next.
+        var token = startTransfer("head -c " + size + " >> " + quote(absolute(path)) + STOP_IF_FAILED);
+        return new Upload(path, token, size, false);
     }
 
     private void acknowledge() throws IOException {
@@ -483,10 +587,12 @@ final class ShellFiles implements RemoteFiles {
 
         private final String path;
         private final String token;
+        private final boolean scp;
         private long remaining;
         private boolean finished;
 
-        private Upload(String path, String token, long size) {
+        private Upload(String path, String token, long size, boolean scp) {
+            this.scp = scp;
             this.path = path;
             this.token = token;
             remaining = size;
@@ -515,11 +621,14 @@ final class ShellFiles implements RemoteFiles {
             if (remaining > 0) {
                 throw changed();
             }
-            acknowledge();
-            expectAcknowledgement(path, token);
-            // Without this, scp would wait for another file, and the shell for scp.
-            send("E\n");
-            expectAcknowledgement(path, token);
+            output.flush();
+            if (scp) {
+                acknowledge();
+                expectAcknowledgement(path, token);
+                // Without this, scp would wait for another file, and the shell for scp.
+                send("E\n");
+                expectAcknowledgement(path, token);
+            }
             finishScp(path, token);
         }
 
@@ -702,6 +811,7 @@ final class ShellFiles implements RemoteFiles {
             case "Permission denied", "Operation not permitted" -> "Permesso negato: " + name;
             case "No such file or directory" -> "Non esiste: " + name;
             case "File exists", "cannot overwrite existing file" -> "Esiste già: " + name;
+            case "Directory not empty" -> "La cartella non è vuota: " + name;
             case "Not a directory" -> "Non è una cartella: " + name;
             case "No space left on device", "Disk quota exceeded" -> "Spazio esaurito sul server: " + name;
             case "Read-only file system" -> "Sul server questo disco è in sola lettura: " + name;

@@ -12,7 +12,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-import java.util.function.Consumer;
 
 /** Shows one transfer. Its state is read regularly, so fast transfers do not slow down the interface. */
 final class TransferRow extends VBox {
@@ -23,12 +22,34 @@ final class TransferRow extends VBox {
     private final ProgressBar bar = new ProgressBar();
     private final Label details = new Label();
     private final Button action = new Button();
+    private final Button hold = new Button();
 
     private long startTime;
     private boolean finished;
 
-    TransferRow(Transfer transfer, Consumer<Transfer> onCancel, Consumer<TransferRow> onRemove) {
+    /** What the buttons do. */
+    interface Actions {
+
+        void pause(Transfer transfer);
+
+        void resume(TransferRow row);
+
+        void cancel(Transfer transfer);
+
+        void remove(TransferRow row);
+    }
+
+    TransferRow(Transfer transfer, Actions actions) {
         this.transfer = transfer;
+        hold.setMinWidth(USE_PREF_SIZE);
+        hold.managedProperty().bind(hold.visibleProperty());
+        hold.setOnAction(_ -> {
+            if (finished) {
+                actions.resume(this);
+            } else {
+                actions.pause(transfer);
+            }
+        });
         var title = new Label((transfer.direction() == Direction.UPLOAD ? "Carica: " : "Scarica: ") + transfer.name());
         title.setMaxWidth(Double.MAX_VALUE);
         title.setMinWidth(0);
@@ -36,12 +57,12 @@ final class TransferRow extends VBox {
         action.setMinWidth(USE_PREF_SIZE);
         action.setOnAction(_ -> {
             if (finished) {
-                onRemove.accept(this);
+                actions.remove(this);
             } else {
-                onCancel.accept(transfer);
+                actions.cancel(transfer);
             }
         });
-        var top = new HBox(8, title, action);
+        var top = new HBox(8, title, hold, action);
         top.setAlignment(Pos.CENTER_LEFT);
         bar.setMaxWidth(Double.MAX_VALUE);
         details.setWrapText(true);
@@ -63,6 +84,8 @@ final class TransferRow extends VBox {
         var progress = transfer.progress();
         finished = progress.finished();
         action.setText(finished ? "Togli" : "Annulla");
+        hold.setText(finished ? "Riprendi" : "Pausa");
+        hold.setVisible(!finished || progress.canResume());
         bar.setProgress(progress.state() == Transfer.State.DONE ? 1
                 : progress.total() > 0 ? Math.min(1, (double) progress.bytes() / progress.total())
                 : finished || progress.state() == Transfer.State.WAITING ? 0 : ProgressBar.INDETERMINATE_PROGRESS);
@@ -81,6 +104,7 @@ final class TransferRow extends VBox {
                     : RemoteFile.visible(progress.file()) + " · " + size(progress.bytes()) + " di "
                     + size(progress.total()) + speed(progress);
             case DONE -> "Completato: " + size(progress.bytes()) + ", file: " + progress.files() + skipped(progress);
+            case PAUSED -> "In pausa" + completed(progress) + problem(progress);
             case CANCELLED -> "Annullato" + completed(progress) + problem(progress);
             case FAILED -> "Non riuscito" + completed(progress) + problem(progress);
         };
@@ -92,7 +116,7 @@ final class TransferRow extends VBox {
             startTime = System.nanoTime();
         }
         double seconds = (System.nanoTime() - startTime) / 1e9;
-        return seconds < 1 ? "" : " · " + size((long) (progress.bytes() / seconds)) + "/s";
+        return seconds < 1 ? "" : " · " + size((long) ((progress.bytes() - progress.reused()) / seconds)) + "/s";
     }
 
     private static String skipped(Progress progress) {
