@@ -4,7 +4,6 @@ import app.tessera.files.FilesException;
 import app.tessera.files.LocalFile;
 import app.tessera.files.LocalFiles;
 import javafx.application.Platform;
-import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.css.PseudoClass;
@@ -15,7 +14,6 @@ import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.DragEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.FlowPane;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import org.slf4j.Logger;
@@ -52,7 +50,8 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
     private final ExecutorService requests =
             Executors.newSingleThreadExecutor(Thread.ofVirtual().name("local-files").factory());
     private final TextField path = new TextField();
-    private final FileTable<LocalFile> table = new FileTable<>(this::activate);
+    private final FileTable<LocalFile> table = new FileTable<>(this::activate, this::goUp);
+    private final FolderBar bar;
     private final Label placeholder = new Label();
     private final BooleanProperty remoteReady = new SimpleBooleanProperty();
 
@@ -72,7 +71,6 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
         path.setId("local-path");
         path.setAccessibleText("Cartella locale");
         path.setOnAction(_ -> openTyped());
-        HBox.setHgrow(path, Priority.ALWAYS);
         var favorites = new PlacesButton("local-places", new PlacesButton.Store() {
             @Override
             public List<String> load() throws IOException {
@@ -83,18 +81,16 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
             public void set(String folder, boolean favorite) throws IOException {
                 tools.places().setLocal(folder, favorite);
             }
-        }, () -> folder == null ? "" : folder.toString(), chosen -> open(Path.of(chosen)), onMessage);
-        var navigation = new HBox(6, button("Su", "local-up", this::goUp), path, favorites,
-                button("Home", "local-home", () -> open(home())),
-                button("Aggiorna", "local-refresh", this::refresh));
+        }, () -> folder == null ? "" : folder.toString(), chosen -> open(Path.of(chosen)),
+                () -> FilesPane.type(path), onMessage);
+        bar = new FolderBar("local", favorites, chosen -> open(Path.of(chosen)), this::goUp,
+                () -> open(home()), this::refresh);
         var upload = button("Carica →", "local-upload", onUpload);
-        upload.disableProperty().bind(Bindings.isEmpty(table.getSelectionModel().getSelectedItems())
-                .or(remoteReady.not()));
-        var one = Bindings.size(table.getSelectionModel().getSelectedItems()).isEqualTo(1);
+        upload.disableProperty().bind(table.selectedCount().isEqualTo(0).or(remoteReady.not()));
         var rename = button("Rinomina", "local-rename", this::rename);
-        rename.disableProperty().bind(one.not());
+        rename.disableProperty().bind(table.selectedCount().isNotEqualTo(1));
         var delete = button("Elimina", "local-delete", this::delete);
-        delete.disableProperty().bind(Bindings.isEmpty(table.getSelectionModel().getSelectedItems()));
+        delete.disableProperty().bind(table.selectedCount().isEqualTo(0));
         var actions = new FlowPane(6, 6, upload,
                 button("Nuova cartella", "local-new-folder", this::makeFolder), rename, delete);
 
@@ -104,7 +100,7 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
         VBox.setVgrow(table, Priority.ALWAYS);
         var title = new Label("Questo computer");
         title.getStyleClass().add("side-title");
-        getChildren().addAll(title, navigation, actions, table);
+        getChildren().addAll(title, bar, path, actions, table);
         getStyleClass().add("files-side");
         setMinWidth(0);
         table.setOnDragDetected(event -> {
@@ -224,8 +220,9 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
             if (number == lastListing) {
                 folder = listing.folder();
                 path.setText(folder.toString());
+                bar.show(folder.toString());
                 placeholder.setText("La cartella è vuota");
-                table.show(listing.files());
+                table.show(listing.files(), folder.getParent() != null);
             }
         }, problem -> {
             if (number == lastListing) {

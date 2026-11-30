@@ -2,6 +2,9 @@ Where the license files in this folder come from. They are unmodified copies.
 
 The other libraries include their license in their JAR, and the build copies it from there.
 
+fontawesome/LICENSE.txt
+    https://github.com/FortAwesome/Font-Awesome/blob/c0f460dca7f7688761120415ff3c9cf7f73119be/LICENSE.txt
+    Version 6.5.2. The license in the JAR is the one of Ikonli, not the one of the fonts.
 ghosttyfx/LICENSE
     https://github.com/vlaaad/ghosttyfx/blob/d7db1063453c4d608320c85ab747f6aa0587c50c/LICENSE
 ghostty/highway-LICENSE

@@ -1,6 +1,8 @@
 package app.tessera.ui;
 
 import app.tessera.files.FileEntry;
+import javafx.beans.binding.Bindings;
+import javafx.beans.binding.IntegerBinding;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.collections.FXCollections;
 import javafx.scene.control.SelectionMode;
@@ -9,27 +11,51 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.input.MouseButton;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-/** A list of files, local or remote. Folders always come first. */
-final class FileTable<T extends FileEntry> extends TableView<T> {
+/**
+ * A list of files, local or remote. Folders always come first, after the row that opens the folder
+ * above. That row is not a file: no operation on the selected files can ever receive it.
+ */
+final class FileTable<T extends FileEntry> extends TableView<FileTable.Row<T>> {
+
+    sealed interface Row<T> {
+    }
+
+    /** Opens the folder above. */
+    record Up<T>() implements Row<T> {
+    }
+
+    record Entry<T>(T file) implements Row<T> {
+    }
 
     private static final DateTimeFormatter DATE =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.systemDefault());
     private static final String PERMISSIONS = "rwxrwxrwx";
 
-    private final TableColumn<T, T> permissions;
-    private final TableColumn<T, T> owner;
+    private final TableColumn<Row<T>, Row<T>> permissions;
+    private final TableColumn<Row<T>, Row<T>> owner;
+    private final Consumer<T> onActivate;
+    private final Runnable onUp;
+    private final IntegerBinding selectedCount = Bindings.createIntegerBinding(
+            () -> selected().size(), getSelectionModel().getSelectedItems());
 
-    /** @param onActivate called with a double click */
-    FileTable(Consumer<T> onActivate) {
+    /**
+     * @param onActivate called with a double click on a file
+     * @param onUp       called with a double click on the row of the folder above
+     */
+    FileTable(Consumer<T> onActivate, Runnable onUp) {
+        this.onActivate = onActivate;
+        this.onUp = onUp;
         var byName = Comparator.comparing((T file) -> file.name(), String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(FileEntry::name);
         var foldersFirst = Comparator.comparing((T file) -> !file.folder());
@@ -48,16 +74,18 @@ final class FileTable<T extends FileEntry> extends TableView<T> {
         setSortPolicy(table -> {
             // Null when no column is chosen.
             var chosen = table.getComparator();
+            var upFirst = Comparator.comparing((Row<T> row) -> !(row instanceof Up));
             FXCollections.sort(table.getItems(), chosen == null
-                    ? foldersFirst.thenComparing(byName)
-                    : foldersFirst.thenComparing(chosen).thenComparing(byName));
+                    ? upFirst.thenComparing(byFile(foldersFirst.thenComparing(byName)))
+                    : upFirst.thenComparing(byFile(foldersFirst)).thenComparing(chosen)
+                            .thenComparing(byFile(byName)));
             return true;
         });
         setRowFactory(_ -> {
-            var row = new TableRow<T>();
+            var row = new TableRow<Row<T>>();
             row.setOnMouseClicked(event -> {
                 if (event.getButton() == MouseButton.PRIMARY && event.getClickCount() == 2 && !row.isEmpty()) {
-                    onActivate.accept(row.getItem());
+                    open(row.getItem());
                 }
             });
             return row;
@@ -70,17 +98,99 @@ final class FileTable<T extends FileEntry> extends TableView<T> {
         owner.setVisible(detailed);
     }
 
-    /** Shows other files, in the current order. Files that are still there stay selected. */
-    void show(List<T> files) {
+    /**
+     * Shows other files, in the current order. Files that are still there stay selected.
+     *
+     * @param up whether there is a folder above
+     */
+    void show(List<T> files, boolean up) {
         var selected = selected();
-        getItems().setAll(files);
+        var rows = new ArrayList<Row<T>>();
+        if (up) {
+            rows.add(new Up<>());
+        }
+        files.forEach(file -> rows.add(new Entry<>(file)));
+        getSelectionModel().clearSelection();
+        getItems().setAll(rows);
         sort();
         getSelectionModel().clearSelection();
-        selected.stream().filter(getItems()::contains).forEach(getSelectionModel()::select);
+        selected.stream().map(Entry::new).filter(getItems()::contains).forEach(getSelectionModel()::select);
     }
 
+    /** The files shown, in their order. */
+    List<T> files() {
+        return filesIn(getItems());
+    }
+
+    /** The selected files. Never includes the folder above, even if its row is selected. */
     List<T> selected() {
-        return List.copyOf(getSelectionModel().getSelectedItems());
+        return filesIn(getSelectionModel().getSelectedItems());
+    }
+
+    /** Number of selected files. */
+    IntegerBinding selectedCount() {
+        return selectedCount;
+    }
+
+    /** Opens the selected row, if there is only one. */
+    void openSelected() {
+        var rows = getSelectionModel().getSelectedItems();
+        if (rows.size() == 1) {
+            open(rows.getFirst());
+        }
+    }
+
+    private void open(Row<T> row) {
+        switch (row) {
+            case Up<T> _ -> onUp.run();
+            case Entry<T>(var file) -> onActivate.accept(file);
+            // The selection can be out of date while the rows change.
+            case null -> { }
+        }
+    }
+
+    private static <T> List<T> filesIn(List<Row<T>> rows) {
+        var files = new ArrayList<T>();
+        for (var row : rows) {
+            if (row instanceof Entry<T>(var file)) {
+                files.add(file);
+            }
+        }
+        return List.copyOf(files);
+    }
+
+    private static <T> Comparator<Row<T>> byFile(Comparator<? super T> order) {
+        return (a, b) -> a instanceof Entry<T>(var first) && b instanceof Entry<T>(var second)
+                ? order.compare(first, second) : 0;
+    }
+
+    /** Also shows the kind of file, beside its name. */
+    private static final class Cell<T extends FileEntry> extends TableCell<Row<T>, Row<T>> {
+
+        private final Function<T, String> text;
+        private final boolean isName;
+
+        private Cell(Function<T, String> text, boolean isName) {
+            this.text = text;
+            this.isName = isName;
+        }
+
+        @Override
+        protected void updateItem(Row<T> row, boolean empty) {
+            super.updateItem(row, empty);
+            setText(switch (empty ? null : row) {
+                case Up<T> _ -> isName ? ".." : "";
+                case Entry<T>(var file) -> text.apply(file);
+                case null -> null;
+            });
+            setGraphic(!isName ? null : switch (empty ? null : row) {
+                case Up<T> _ -> Icons.icon(FontAwesomeSolid.LEVEL_UP_ALT, "folder-icon");
+                case Entry<T>(var file) when file.folder() -> Icons.icon(FontAwesomeSolid.FOLDER, "folder-icon");
+                case Entry<T>(var file) when file.link() -> Icons.icon(FontAwesomeSolid.LINK, "file-icon");
+                case Entry<T> _ -> Icons.icon(FontAwesomeSolid.FILE, "file-icon");
+                case null -> null;
+            });
+        }
     }
 
     Optional<T> selectedOne() {
@@ -96,18 +206,13 @@ final class FileTable<T extends FileEntry> extends TableView<T> {
         return text.toString();
     }
 
-    private TableColumn<T, T> addColumn(String title, double width, Comparator<? super T> order,
-                                        Function<T, String> text) {
-        var column = new TableColumn<T, T>(title);
+    private TableColumn<Row<T>, Row<T>> addColumn(String title, double width, Comparator<? super T> order,
+                                                  Function<T, String> text) {
+        var column = new TableColumn<Row<T>, Row<T>>(title);
         column.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(cell.getValue()));
-        column.setCellFactory(_ -> new TableCell<>() {
-            @Override
-            protected void updateItem(T file, boolean empty) {
-                super.updateItem(file, empty);
-                setText(empty || file == null ? null : text.apply(file));
-            }
-        });
-        column.setComparator(order::compare);
+        boolean isName = getColumns().isEmpty();
+        column.setCellFactory(_ -> new Cell<>(text, isName));
+        column.setComparator(byFile(order));
         column.setReorderable(false);
         column.setPrefWidth(width);
         // Keeps the titles whole. The name has more space, so it can give some up.
