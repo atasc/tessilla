@@ -2,18 +2,24 @@ package app.tessera.ui;
 
 import app.tessera.profile.HostProfile;
 import app.tessera.ssh.AuthMethod;
+import app.tessera.ssh.PortForward;
 import app.tessera.ssh.SshHost;
 import app.tessera.vault.Credential;
 import javafx.collections.FXCollections;
+import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
 import java.nio.file.Path;
@@ -48,6 +54,10 @@ final class HostEditor extends GridPane {
     private final ComboBox<AuthMethod> auth = new ComboBox<>();
     private final TextField keyFile = new TextField();
     private final ComboBox<HostProfile> jump = new ComboBox<>();
+    private final CheckBox reuse = new CheckBox("Riusa la connessione già aperta per altri terminali");
+    private final ListView<PortForward> forwards = new ListView<>();
+    private final ForwardForm forwardForm = new ForwardForm();
+    private final Label forwardProblem = new Label();
 
     /**
      * @param existing   the host to change, or null to create one
@@ -99,6 +109,7 @@ final class HostEditor extends GridPane {
         user.setText(defaultUser);
         auth.setValue(AuthMethod.AUTO);
         jump.setValue(null);
+        reuse.setSelected(true);
         if (existing != null) {
             name.setText(existing.name());
             group.getEditor().setText(existing.group());
@@ -107,6 +118,8 @@ final class HostEditor extends GridPane {
             user.setText(existing.user());
             auth.setValue(existing.auth());
             keyFile.setText(existing.keyFile());
+            reuse.setSelected(existing.reuse());
+            forwards.getItems().setAll(existing.forwards());
             hosts.stream().filter(other -> other.id().equals(existing.jump())).findFirst().ifPresent(jump::setValue);
         }
 
@@ -119,6 +132,8 @@ final class HostEditor extends GridPane {
         addRow("Autenticazione", auth);
         addRow("Chiave privata", key);
         addRow("Jump host", jump);
+        addRow("", reuse);
+        addRow("Porte inoltrate", forwardEditor());
         credential.setId("host-credential");
         name.setId("host-name");
         group.setId("host-group");
@@ -126,6 +141,7 @@ final class HostEditor extends GridPane {
         port.setId("host-port");
         user.setId("host-user");
         keyFile.setId("host-key");
+        reuse.setId("host-reuse");
         jump.setId("host-jump");
         auth.setId("host-auth");
     }
@@ -141,7 +157,48 @@ final class HostEditor extends GridPane {
         var selectedJump = jump.getValue();
         return new HostProfile(id, name.getText(), group.getEditor().getText(), host.getText(), number,
                 user.getText(), auth.getValue(), keyFile.getText(), selectedJump == null ? null : selectedJump.id(),
-                selectedCredential());
+                selectedCredential(), List.copyOf(forwards.getItems()), reuse.isSelected());
+    }
+
+    private Node forwardEditor() {
+        forwards.setId("host-forwards");
+        forwards.setPrefHeight(90);
+        forwards.setPlaceholder(new Label("Nessuna porta"));
+        forwards.setCellFactory(_ -> new ListCell<>() {
+            @Override
+            protected void updateItem(PortForward forward, boolean empty) {
+                super.updateItem(forward, empty);
+                setText(empty || forward == null ? null : forward.label()
+                        + (forward.reachableByOthers() ? "  (forse raggiungibile da altri computer)" : ""));
+            }
+        });
+        var add = new Button("Aggiungi porta");
+        add.setId("forward-add");
+        add.setOnAction(_ -> addForward());
+        var remove = new Button("Togli porta");
+        remove.setId("forward-remove");
+        remove.disableProperty().bind(forwards.getSelectionModel().selectedItemProperty().isNull());
+        remove.setOnAction(_ -> forwards.getItems().remove(forwards.getSelectionModel().getSelectedItem()));
+        forwardProblem.setId("forward-problem");
+        forwardProblem.getStyleClass().add("form-error");
+        forwardProblem.setWrapText(true);
+        forwardProblem.setMinHeight(USE_PREF_SIZE);
+        forwardProblem.managedProperty().bind(forwardProblem.textProperty().isNotEmpty());
+        return new VBox(8, forwards, forwardForm, forwardProblem, new HBox(8, add, remove));
+    }
+
+    private void addForward() {
+        forwardProblem.setText("");
+        try {
+            var forward = forwardForm.toForward();
+            if (forwards.getItems().contains(forward)) {
+                throw new IllegalArgumentException("Questa porta è già nell'elenco");
+            }
+            forwards.getItems().add(forward);
+            forwardForm.clearPorts();
+        } catch (IllegalArgumentException e) {
+            forwardProblem.setText(e.getMessage());
+        }
     }
 
     private UUID selectedCredential() {
@@ -172,6 +229,8 @@ final class HostEditor extends GridPane {
         var label = new Label(text);
         label.setMinWidth(USE_PREF_SIZE);
         label.setLabelFor(field);
+        // Beside a tall field, a centered label could be out of sight.
+        setValignment(label, field instanceof VBox ? VPos.TOP : VPos.CENTER);
         addRow(getRowCount(), label, field);
     }
 

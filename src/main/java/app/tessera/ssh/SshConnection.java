@@ -15,13 +15,18 @@ final class SshConnection implements AutoCloseable {
 
     /** Last hop first, so that each one is closed before the one that carries it. */
     private final Deque<SshHop> hops = new ArrayDeque<>();
+    private PortForwards forwards;
 
     private SshConnection() {
     }
 
-    /** Opens the route. If interrupted, it removes any prompt, frees every resource and fails. */
-    static SshConnection open(SshRoute route, SshEnvironment environment, UserPrompts userPrompts)
+    /**
+     * Opens the route, then its ports. A port that cannot be opened does not close the connection. If
+     * interrupted, it removes any prompt, frees every resource and fails.
+     */
+    static SshConnection open(ConnectionSpec spec, SshEnvironment environment, UserPrompts userPrompts)
             throws IOException {
+        var route = spec.route();
         var prompts = new PromptGate(userPrompts);
         var connection = new SshConnection();
         try {
@@ -38,12 +43,22 @@ final class SshConnection implements AutoCloseable {
                 address = LOOPBACK;
             }
             connection.hops.push(SshHop.open(route.destination(), address, port, environment, prompts));
+            connection.forwards = new PortForwards(connection.session(), connection.hops.element().incoming());
+            spec.forwards().forEach(connection.forwards::start);
             return connection;
         } catch (IOException | RuntimeException e) {
             prompts.abort();
             connection.close();
             throw e;
         }
+    }
+
+    boolean isOpen() {
+        return hops.stream().allMatch(hop -> hop.session().isOpen());
+    }
+
+    PortForwards forwards() {
+        return forwards;
     }
 
     ClientSession session() {

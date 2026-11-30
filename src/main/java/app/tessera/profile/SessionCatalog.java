@@ -1,0 +1,124 @@
+package app.tessera.profile;
+
+import app.tessera.ssh.ConnectionSpec;
+import app.tessera.ssh.SshEnvironment;
+import app.tessera.ssh.SshFailure;
+import app.tessera.ssh.SshHost;
+import app.tessera.ssh.SshRoute;
+import app.tessera.ssh.SshTerminal;
+import app.tessera.terminal.ConfirmedFactory;
+import app.tessera.terminal.TerminalSession;
+import app.tessera.terminal.UserPrompts;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Creates every kind of session. Each kind has a key, without secrets, from which it can be created
+ * again after a restart.
+ */
+public final class SessionCatalog {
+
+    private static final Logger LOG = LoggerFactory.getLogger(SessionCatalog.class);
+    private static final String LOCAL = "local";
+    private static final String SAVED = "host:";
+    private static final String QUICK = "ssh:";
+
+    /** Reads the saved hosts. */
+    @FunctionalInterface
+    public interface HostSource {
+        List<HostProfile> load() throws IOException;
+    }
+
+    /** Opens a local shell. */
+    @FunctionalInterface
+    public interface Shell {
+        TerminalSession open(int columns, int rows) throws Exception;
+    }
+
+    private final Shell shell;
+    private final HostSource hosts;
+    private final RouteResolver routes;
+    private final SshEnvironment environment;
+
+    public SessionCatalog(Shell shell, HostSource hosts, RouteResolver routes, SshEnvironment environment) {
+        this.shell = shell;
+        this.hosts = hosts;
+        this.routes = routes;
+        this.environment = environment;
+    }
+
+    public TerminalSession.Factory local() {
+        return new TerminalSession.Factory() {
+            @Override
+            public TerminalSession open(int columns, int rows, UserPrompts prompts) throws Exception {
+                return shell.open(columns, rows);
+            }
+
+            @Override
+            public String key() {
+                return LOCAL;
+            }
+        };
+    }
+
+    public TerminalSession.Factory saved(HostProfile profile) {
+        return saved(profile.id(), profile.name());
+    }
+
+    public TerminalSession.Factory quick(SshHost host) {
+        var key = QUICK + host.user() + "@[" + host.host() + "]:" + host.port();
+        return SshTerminal.factory(_ -> ConnectionSpec.shared(SshRoute.direct(host)), environment, host.label(), key);
+    }
+
+    /**
+     * Creates the session of a key again. Remote sessions ask before they connect.
+     *
+     * @throws IllegalArgumentException if the key is not valid
+     */
+    public TerminalSession.Factory restore(String key) {
+        if (key.equals(LOCAL)) {
+            return local();
+        }
+        if (key.startsWith(SAVED)) {
+            var id = UUID.fromString(key.substring(SAVED.length()));
+            return confirmed(saved(id, nameOf(id)));
+        }
+        if (key.startsWith(QUICK)) {
+            return confirmed(quick(SshHost.parse(key.substring(QUICK.length()), "")));
+        }
+        throw new IllegalArgumentException("Unknown kind of session");
+    }
+
+    /** Reads the host again for each connection, so that its changes are used at once. */
+    private TerminalSession.Factory saved(UUID id, String title) {
+        return SshTerminal.factory(prompts -> {
+            var current = hosts.load();
+            var profile = find(current, id).orElseThrow(() -> new SshFailure("Questo host non è più tra quelli salvati"));
+            var jump = profile.jump() == null ? Optional.<HostProfile>empty() : find(current, profile.jump());
+            return new ConnectionSpec(routes.resolve(profile, jump, prompts), profile.forwards(), profile.reuse());
+        }, environment, title, SAVED + id);
+    }
+
+    private String nameOf(UUID id) {
+        try {
+            return find(hosts.load(), id).map(HostProfile::name).orElse("Host SSH");
+        } catch (IOException e) {
+            LOG.warn("Could not read the hosts", e);
+            return "Host SSH";
+        }
+    }
+
+    private static Optional<HostProfile> find(List<HostProfile> hosts, UUID id) {
+        return hosts.stream().filter(host -> host.id().equals(id)).findFirst();
+    }
+
+    private static TerminalSession.Factory confirmed(TerminalSession.Factory factory) {
+        return new ConfirmedFactory(factory, "Riconnettersi a " + factory.title() + "?",
+                "Questo terminale era aperto nella sessione precedente. Si aprirà una nuova shell.", "Riconnetti");
+    }
+}

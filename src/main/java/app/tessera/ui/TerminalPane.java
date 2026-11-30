@@ -1,7 +1,10 @@
 package app.tessera.ui;
 
+import app.tessera.files.FileSource;
+import app.tessera.ssh.PortForwards;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.TerminalSession;
+import app.tessera.terminal.UserCancellation;
 import app.tessera.terminal.UserPrompts.Prompt;
 import io.github.vlaaad.ghosttyfx.Terminal;
 import io.github.vlaaad.ghosttyfx.TerminalState;
@@ -35,14 +38,19 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(TerminalPane.class);
 
     private final TerminalSession.Factory factory;
-    private final Appearance appearance;
-    private final Runnable onCloseRequest;
     private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper("");
+
+    private static final double SIDE_WIDTH = 0.45;
 
     private final StackPane content = new StackPane();
     private final Label opening = new Label();
 
     private ColorScheme colorScheme = Platform.getPreferences().getColorScheme();
+    /** At most one of these two panes is open. */
+    private FilesPane files;
+    private ForwardsPane forwards;
+    private Runnable onCloseRequest;
+    private Appearance appearance;
     private Run run;
     private PromptForm prompt;
     private boolean closed;
@@ -71,14 +79,128 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         return run.view;
     }
 
+    /** Changes font and colors, also in the current session. */
+    public void setAppearance(Appearance newAppearance) {
+        appearance = newAppearance;
+        applyAppearance();
+    }
+
+    private void applyAppearance() {
+        run.view.setFont(appearance.font());
+        run.view.setTheme(appearance.theme(colorScheme));
+    }
+
+    /** Changes what the button that closes the pane does, for example in another window. */
+    void setOnCloseRequest(Runnable action) {
+        onCloseRequest = action;
+    }
+
     /** Title set by the running program, or an empty string. */
     public ReadOnlyStringProperty titleProperty() {
         return title.getReadOnlyProperty();
     }
 
-    /** Whether closing the pane now would interrupt a program. */
+    /** Whether closing the pane now would interrupt a program or a transfer. */
     public boolean busy() {
-        return run.busy();
+        return run.busy() || files != null && files.isBusy();
+    }
+
+    /** Whether the session can show the files of its host. */
+    public boolean hasFiles() {
+        return run.files().isPresent();
+    }
+
+    /** Shows or hides the files of the remote host. Asks before it interrupts a transfer. */
+    public void toggleFiles(FileDialogs dialogs) {
+        if (files == null) {
+            run.files().ifPresent(source -> {
+                hideForwards();
+                files = new FilesPane(source, dialogs, run.view.currentDirectoryProperty(),
+                        () -> toggleFiles(dialogs));
+                files.prefWidthProperty().bind(widthProperty().multiply(SIDE_WIDTH));
+                setRight(files);
+            });
+        } else if (!files.isBusy() || dialogs.confirm(
+                "Ci sono trasferimenti in corso. Chiudendo i file verranno annullati.", "Chiudi e annulla")) {
+            hideFiles();
+            requestFocus();
+        }
+    }
+
+    /** Whether the session can forward ports. */
+    public boolean hasForwards() {
+        return run.forwards().isPresent();
+    }
+
+    /** Shows or hides the forwarded ports, which stay open in both cases. */
+    public void toggleForwards(FileDialogs dialogs) {
+        if (forwards != null) {
+            hideForwards();
+            requestFocus();
+            return;
+        }
+        var available = run.forwards();
+        if (available.isEmpty()) {
+            return;
+        }
+        if (files != null) {
+            toggleFiles(dialogs);
+            if (files != null) {
+                // The user preferred to wait for the transfers.
+                return;
+            }
+        }
+        forwards = new ForwardsPane(available.get(), dialogs, () -> toggleForwards(dialogs));
+        forwards.prefWidthProperty().bind(widthProperty().multiply(SIDE_WIDTH));
+        setRight(forwards);
+    }
+
+    private void hideForwards() {
+        if (forwards != null) {
+            forwards = null;
+            setRight(null);
+        }
+    }
+
+    /** Tells which ports could not be opened, without covering the terminal. */
+    private void showForwardProblems(Run source) {
+        if (closed || source != run) {
+            return;
+        }
+        var problems = source.forwards().stream().flatMap(ports -> ports.list().stream())
+                .filter(status -> !status.active())
+                .map(status -> status.forward().label() + ": " + status.problem())
+                .toList();
+        if (problems.isEmpty()) {
+            return;
+        }
+        var text = new Label("Porte non aperte. " + String.join(". ", problems));
+        text.setWrapText(true);
+        text.setMinHeight(USE_PREF_SIZE);
+        text.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(text, Priority.ALWAYS);
+        var hide = new Button("Nascondi");
+        hide.setMinWidth(USE_PREF_SIZE);
+        hide.setFocusTraversable(false);
+        var bar = new HBox(text, hide);
+        bar.setAlignment(Pos.CENTER_LEFT);
+        bar.getStyleClass().addAll("session-ended", "session-warning", "problem");
+        hide.setOnAction(_ -> {
+            if (getBottom() == bar) {
+                setBottom(null);
+            }
+        });
+        if (getBottom() == null) {
+            setBottom(bar);
+        }
+    }
+
+    private void hideFiles() {
+        if (files != null) {
+            files.close();
+            files = null;
+            setRight(null);
+        }
     }
 
     /** Replaces the current session with a new one from the same factory. */
@@ -86,6 +208,8 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         if (closed) {
             return;
         }
+        hideFiles();
+        hideForwards();
         run.close();
         setBottom(null);
         start();
@@ -104,14 +228,15 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
+        hideFiles();
+        hideForwards();
         run.close();
     }
 
     private void start() {
         var current = new Run();
         run = current;
-        current.view.setFont(appearance.font());
-        current.view.setTheme(appearance.theme(colorScheme));
+        applyAppearance();
         current.view.terminalStateProperty().subscribe(state -> onState(current, state));
         // Until the program sets a title, GhosttyFX shows a generic one.
         var generic = current.view.getTitle();
@@ -128,6 +253,8 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
             return;
         }
         switch (state) {
+            case TerminalState.Failed(var error) when error instanceof UserCancellation ->
+                    showEnded(describe(error), false);
             case TerminalState.Failed(var error) -> {
                 LOG.warn("Terminal session failed", error);
                 showEnded("Sessione non riuscita: " + describe(error), true);
@@ -136,7 +263,11 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
                 var code = source.exitCode();
                 showEnded(code < 0 ? "Sessione terminata" : "Sessione terminata (codice " + code + ")", code > 0);
             }
-            case null, default -> setBottom(null);
+            case null, default -> {
+                if (getBottom() != null && !getBottom().getStyleClass().contains("session-warning")) {
+                    setBottom(null);
+                }
+            }
         }
         if (state instanceof TerminalState.Failed || state instanceof TerminalState.Closed) {
             content.getChildren().remove(opening);
@@ -242,6 +373,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
                     opened.close();
                 }
             }
+            Platform.runLater(() -> showForwardProblems(this));
             return opened;
         }
 
@@ -265,6 +397,14 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
 
         private synchronized boolean busy() {
             return session != null && session.busy();
+        }
+
+        private synchronized Optional<FileSource> files() {
+            return session == null || cancelled ? Optional.empty() : session.files();
+        }
+
+        private synchronized Optional<PortForwards> forwards() {
+            return session == null || cancelled ? Optional.empty() : session.forwards();
         }
 
         private synchronized int exitCode() {

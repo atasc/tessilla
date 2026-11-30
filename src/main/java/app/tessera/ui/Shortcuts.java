@@ -1,23 +1,28 @@
 package app.tessera.ui;
 
+import app.tessera.settings.Command;
+import app.tessera.settings.Shortcut;
 import javafx.scene.Node;
 import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyCodeCombination;
-import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
 
-import java.util.LinkedHashMap;
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
-/** Handles application shortcuts before the terminal sees any part of them. */
+/** Runs commands from their shortcuts before the terminal sees any part of them. */
 final class Shortcuts {
 
-    private final Map<KeyCombination, Runnable> actions = new LinkedHashMap<>();
+    private final Map<Command, Runnable> actions = new EnumMap<>(Command.class);
+    private Map<Command, Shortcut> shortcuts = Map.of();
     private KeyCode handled;
 
-    void add(KeyCode key, Runnable action, KeyCombination.Modifier... modifiers) {
-        actions.put(new KeyCodeCombination(key, modifiers), action);
+    void register(Command command, Runnable action) {
+        actions.put(command, action);
+    }
+
+    void setShortcuts(Map<Command, Shortcut> newShortcuts) {
+        shortcuts = Map.copyOf(newShortcuts);
     }
 
     void install(Node node, BooleanSupplier enabled) {
@@ -26,11 +31,12 @@ final class Shortcuts {
             if (!enabled.getAsBoolean()) {
                 return;
             }
-            for (var entry : actions.entrySet()) {
-                if (entry.getKey().match(event)) {
+            for (var entry : shortcuts.entrySet()) {
+                var action = actions.get(entry.getKey());
+                if (action != null && entry.getValue().matches(event)) {
                     handled = event.getCode();
                     event.consume();
-                    entry.getValue().run();
+                    action.run();
                     return;
                 }
             }

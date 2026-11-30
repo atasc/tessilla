@@ -2,21 +2,31 @@ package app.tessera;
 
 import app.tessera.profile.ProfileStore;
 import app.tessera.profile.RouteResolver;
+import app.tessera.profile.SessionCatalog;
+import app.tessera.settings.Command;
 import app.tessera.settings.Settings;
+import app.tessera.settings.SettingsStore;
 import app.tessera.settings.Theme;
 import app.tessera.ssh.SshEnvironment;
-import app.tessera.ssh.SshRoute;
-import app.tessera.ssh.SshTerminal;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
+import app.tessera.terminal.TerminalSession;
+import app.tessera.ui.AppIcon;
 import app.tessera.ui.CredentialsPane;
+import app.tessera.ui.FileDialogs;
 import app.tessera.ui.HostsPane;
+import app.tessera.ui.SettingsPane;
 import app.tessera.ui.Themes;
+import app.tessera.ui.WindowFileDialogs;
+import app.tessera.ui.Windows;
 import app.tessera.ui.WorkspaceView;
 import app.tessera.vault.AutoLock;
 import app.tessera.vault.Vault;
+import app.tessera.workspace.LayoutStore;
+import app.tessera.workspace.SavedWorkspace;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
+import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -26,7 +36,6 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.input.InputEvent;
-import javafx.scene.input.KeyCode;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import org.slf4j.Logger;
@@ -38,90 +47,175 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.InstantSource;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
-import java.util.function.BiConsumer;
 
-/** Application entry point: creates the services and the main window. */
+/** Application entry point: creates the services and the main windows. */
 public final class TesseraApp extends Application {
 
     private static final Logger LOG = LoggerFactory.getLogger(TesseraApp.class);
-    private static final Duration LOCK_AFTER = Duration.ofMinutes(15);
     private static final javafx.util.Duration LOCK_CHECK = javafx.util.Duration.seconds(5);
+    /** Distance between a window and the next one, which would otherwise hide it. */
+    private static final double WINDOW_OFFSET = 30;
+    private static final javafx.util.Duration LAYOUT_SAVE_DELAY = javafx.util.Duration.seconds(1);
 
     static void main(String[] args) {
         launch(TesseraApp.class, args);
     }
 
-    private final SshEnvironment sshEnvironment = SshEnvironment.ofUser();
     private final Vault vault = new Vault(Vault.defaultFile());
-    private final RouteResolver routes = new RouteResolver(vault);
+    private final SessionCatalog sessions = new SessionCatalog(LocalTerminal::openShell,
+            () -> ProfileStore.open(ProfileStore.defaultFile()).hosts(), new RouteResolver(vault),
+            SshEnvironment.ofUser());
+    private final LayoutStore layout = new LayoutStore(LayoutStore.defaultFile());
+    private final PauseTransition saveLayout = new PauseTransition(LAYOUT_SAVE_DELAY);
     private final AutoLock autoLock =
-            new AutoLock(vault, LOCK_AFTER, InstantSource.system(), Platform::runLater);
+            new AutoLock(vault, lockAfter(Settings.DEFAULT), InstantSource.system(), Platform::runLater);
+    private final SettingsStore settingsStore = new SettingsStore(SettingsStore.defaultFile());
     private final Themes themes = new Themes();
+    private Settings settings = Settings.DEFAULT;
+    private Stage settingsWindow;
     private Stage hostsWindow;
     private Stage credentialsWindow;
-    private BiConsumer<SshTerminal.RouteSource, String> open;
+    private final List<MainWindow> mainWindows = new ArrayList<>();
+    private final FileDialogs fileDialogs = new WindowFileDialogs(() -> current().stage(), themes);
+    private final Windows windows = new OpenWindows();
+    /** Window used last, where hosts are opened. */
+    private MainWindow lastUsed;
+    /** While quitting, closing the windows one by one must not change the saved layout. */
+    private boolean quitting;
 
     @Override
     public void start(Stage stage) {
-        loadTheme();
-        var workspace = new WorkspaceView((columns, rows, _) -> LocalTerminal.openShell(columns, rows),
-                Appearance.defaults(), question -> confirm(stage, question, "Chiudi"),
-                stage::close);
-        open = (route, title) -> workspace.openTab(SshTerminal.factory(route, sshEnvironment, title));
+        startAutomaticLock();
+        var settingsProblem = loadSettings();
+        themes.set(settings.theme());
+        autoLock.setLimit(lockAfter(settings));
+        openLayout(stage);
+        saveLayout.setOnFinished(_ -> saveLayout());
+        mainWindows.forEach(window -> window.workspace().setOnChange(saveLayout::playFromStart));
+        LOG.info("Tessera started");
+        settingsProblem.ifPresent(problem -> showError(stage, "Impossibile leggere le impostazioni",
+                problem + "\n\nTessera usa quelle predefinite. Il file non è stato modificato."));
+    }
 
-        workspace.addCommand("Host SSH", KeyCode.H, () -> showHosts(stage));
-        workspace.addCommand("Credenziali", KeyCode.K, () -> showCredentials(stage));
-        var lock = workspace.addCommand("Blocca vault", KeyCode.L, vault::lock);
-        lock.setDisable(true);
-        vault.onChange(() -> {
+    // --- Main windows ---
+
+    private MainWindow openWindow(Stage stage) {
+        var workspace = new WorkspaceView(sessions.local(), Appearance.defaults(),
+                question -> confirm(stage, question, "Chiudi"), stage::close);
+        workspace.setFileDialogs(fileDialogs);
+        workspace.setWindows(windows);
+        workspace.addCommand(Command.HOSTS, this::showHosts);
+        workspace.addCommand(Command.CREDENTIALS, () -> showCredentials(current().stage()));
+        var lock = workspace.addCommand(Command.LOCK_VAULT, vault::lock);
+        workspace.addCommand(Command.SETTINGS, () -> showSettings(current().stage()));
+        workspace.addMenu("Tema", () -> themes.menu(theme -> chooseTheme(stage, theme)));
+        workspace.addShortcut(Command.NEW_WINDOW, () -> windows.open().newTab());
+        workspace.addShortcut(Command.QUIT, this::quit);
+        workspace.apply(settings);
+        lock.setDisable(vault.state() != Vault.State.UNLOCKED);
+        var vaultChanges = vault.onChange(() -> {
             boolean unlocked = vault.state() == Vault.State.UNLOCKED;
             Platform.runLater(() -> lock.setDisable(!unlocked));
         });
-        workspace.addMenu("Tema", () -> themes.menu(theme -> chooseTheme(stage, theme)));
-        startAutomaticLock();
-        trackUse(stage);
 
+        if (!mainWindows.isEmpty()) {
+            var previous = mainWindows.getLast().stage();
+            stage.setX(previous.getX() + WINDOW_OFFSET);
+            stage.setY(previous.getY() + WINDOW_OFFSET);
+        }
+        var window = new MainWindow(stage, workspace, vaultChanges);
+        mainWindows.add(window);
+        lastUsed = window;
+        prepare(stage);
         stage.setTitle("Tessera");
         stage.setScene(themes.install(new Scene(workspace, 1100, 720)));
+        stage.focusedProperty().subscribe(focused -> {
+            if (focused) {
+                lastUsed = window;
+            }
+        });
         stage.setOnCloseRequest(event -> {
             if (!workspace.confirmClose()) {
                 event.consume();
             }
         });
-        stage.setOnHidden(_ -> {
-            workspace.close();
-            vault.lock();
-        });
+        stage.setOnHidden(_ -> closed(window));
         stage.show();
-        workspace.newTab();
-        LOG.info("Tessera started");
+        return window;
     }
 
-    private void loadTheme() {
-        try {
-            themes.set(Settings.load(Settings.defaultFile()).theme());
-        } catch (IOException e) {
-            LOG.warn("Could not read the settings, using the default ones", e);
+    /** The other windows stay open, so only the last one to close keeps its place in the layout. */
+    private void closed(MainWindow window) {
+        boolean last = mainWindows.size() == 1;
+        if (last && !quitting) {
+            saveLayout.stop();
+            saveLayout();
+        }
+        mainWindows.remove(window);
+        if (lastUsed == window && !last) {
+            lastUsed = mainWindows.getLast();
+        }
+        window.vaultChanges().close();
+        window.workspace().close();
+        if (last) {
+            layout.close();
+            vault.lock();
+        } else if (!quitting) {
+            saveLayout.playFromStart();
         }
     }
 
-    private void chooseTheme(Stage owner, Theme theme) {
-        themes.set(theme);
-        try {
-            Settings.load(Settings.defaultFile()).withTheme(theme).save(Settings.defaultFile());
-        } catch (IOException e) {
-            LOG.warn("Could not save the theme", e);
-            var alert = new Alert(Alert.AlertType.ERROR,
-                    e.getMessage() + "\n\nIl tema resta attivo fino alla chiusura di Tessera.");
-            alert.initOwner(owner);
-            themes.install(alert.getDialogPane().getScene());
-            alert.setHeaderText("Impossibile salvare il tema");
-            alert.showAndWait();
+    private MainWindow current() {
+        return lastUsed;
+    }
+
+    /** Closes every window, asking once. Unlike closing them one by one, all of them will open again. */
+    private void quit() {
+        long busy = mainWindows.stream().mapToLong(window -> window.workspace().countBusy()).sum();
+        if (busy > 0 && !confirm(current().stage(), "Pannelli con programmi o connessioni attive in tutte le "
+                + "finestre: " + busy + ". Chiudere Tessera?", "Chiudi")) {
+            return;
+        }
+        saveLayout.stop();
+        saveLayout();
+        quitting = true;
+        List.copyOf(mainWindows).forEach(window -> window.stage().close());
+    }
+
+    private final class OpenWindows implements Windows {
+
+        @Override
+        public List<Destination> others(WorkspaceView current) {
+            return mainWindows.stream().map(MainWindow::workspace)
+                    .filter(workspace -> workspace != current)
+                    .map(workspace -> new Destination(workspace.title(), workspace))
+                    .toList();
+        }
+
+        @Override
+        public WorkspaceView open() {
+            var window = openWindow(new Stage());
+            window.workspace().setOnChange(saveLayout::playFromStart);
+            return window.workspace();
+        }
+
+        @Override
+        public void show(WorkspaceView workspace) {
+            mainWindows.stream().filter(window -> window.workspace() == workspace).findFirst().ifPresent(window -> {
+                lastUsed = window;
+                window.stage().toFront();
+                window.stage().requestFocus();
+            });
         }
     }
 
-    private void showHosts(Stage owner) {
+    // --- Shared windows ---
+
+    private void showHosts() {
+        var owner = current().stage();
         if (hostsWindow != null) {
             hostsWindow.toFront();
             hostsWindow.requestFocus();
@@ -133,28 +227,23 @@ public final class TesseraApp extends Application {
             store = ProfileStore.open(ProfileStore.defaultFile());
         } catch (IOException e) {
             LOG.warn("Could not read the hosts", e);
-            var alert = new Alert(Alert.AlertType.ERROR, e.getMessage() + "\n\nIl file non è stato modificato.");
-            alert.initOwner(owner);
-            themes.install(alert.getDialogPane().getScene());
-            alert.setHeaderText("Impossibile leggere gli host salvati");
-            alert.showAndWait();
+            showError(owner, "Impossibile leggere gli host salvati",
+                    e.getMessage() + "\n\nIl file non è stato modificato.");
             return;
         }
         var window = new Stage();
         hostsWindow = window;
         var hosts = new HostsPane(store, System.getProperty("user.name"), () -> chooseKey(window),
-                vault::credentials, () -> showCredentials(owner),
+                () -> chooseTabbyFile(window), vault, Path.of(System.getProperty("user.home")),
+                () -> showCredentials(owner),
                 question -> confirm(window, question, "Elimina"),
-                profile -> {
-                    var jump = Optional.ofNullable(profile.jump()).flatMap(store::find);
-                    connect(owner, prompts -> routes.resolve(profile, jump, prompts), profile.name());
-                },
-                host -> connect(owner, _ -> SshRoute.direct(host), host.label()));
+                profile -> connect(sessions.saved(profile)),
+                host -> connect(sessions.quick(host)));
         window.initOwner(owner);
         window.setTitle("Host SSH - Tessera");
         window.setScene(themes.install(new Scene(hosts, 620, 560)));
         window.setOnHidden(_ -> hostsWindow = null);
-        trackUse(window);
+        prepare(window);
         window.show();
     }
 
@@ -177,11 +266,106 @@ public final class TesseraApp extends Application {
             credentials.close();
             credentialsWindow = null;
         });
-        trackUse(window);
+        prepare(window);
         window.show();
     }
 
-    private void trackUse(Stage window) {
+    private void showSettings(Stage owner) {
+        if (settingsWindow != null) {
+            settingsWindow.toFront();
+            settingsWindow.requestFocus();
+            return;
+        }
+        var window = new Stage();
+        settingsWindow = window;
+        var pane = new SettingsPane(settings, Appearance.fixedWidthFonts(), edited -> {
+            // The theme may have changed from its menu while this window was open.
+            var changed = edited.withTheme(themes.get());
+            settingsStore.save(changed);
+            settings = changed;
+            mainWindows.forEach(open -> open.workspace().apply(settings));
+            autoLock.setLimit(lockAfter(settings));
+            saveLayout();
+        }, window::close);
+        window.initOwner(owner);
+        window.setTitle("Impostazioni - Tessera");
+        window.setScene(themes.install(new Scene(pane, 620, 620)));
+        window.setOnHidden(_ -> settingsWindow = null);
+        prepare(window);
+        window.show();
+    }
+
+    private void chooseTheme(Stage owner, Theme theme) {
+        themes.set(theme);
+        var changed = settings.withTheme(theme);
+        try {
+            settingsStore.save(changed);
+            settings = changed;
+        } catch (IOException e) {
+            LOG.warn("Could not save the theme", e);
+            showError(owner, "Impossibile salvare il tema",
+                    e.getMessage() + "\n\nIl tema resta attivo fino alla chiusura di Tessera.");
+        }
+    }
+
+    /** Opens the windows of the previous session, or a window with a new tab. */
+    private void openLayout(Stage first) {
+        var saved = settings.restoreLayout() ? layout.load() : List.<SavedWorkspace>of();
+        var stage = first;
+        for (var window : saved) {
+            if (window.tabs() == null || window.tabs().isEmpty()) {
+                continue;
+            }
+            var workspace = openWindow(stage).workspace();
+            try {
+                workspace.restore(window, sessions::restore);
+            } catch (IllegalArgumentException e) {
+                LOG.warn("A saved window is not valid: {}", e.getMessage());
+                workspace.newTab();
+            }
+            stage = new Stage();
+        }
+        if (mainWindows.isEmpty()) {
+            openWindow(first).workspace().newTab();
+        }
+    }
+
+    private void saveLayout() {
+        if (settings.restoreLayout()) {
+            layout.save(mainWindows.stream().map(window -> window.workspace().save())
+                    .filter(window -> !window.tabs().isEmpty()).toList());
+        } else {
+            layout.clear();
+        }
+    }
+
+    /** Returns what went wrong, if the default settings must be used. */
+    private Optional<String> loadSettings() {
+        try {
+            settings = settingsStore.load();
+            return Optional.empty();
+        } catch (IOException e) {
+            LOG.warn("Could not read the settings", e);
+            return Optional.of(e.getMessage());
+        }
+    }
+
+    private static Duration lockAfter(Settings settings) {
+        return Duration.ofMinutes(settings.lockMinutes());
+    }
+
+    private void showError(Stage owner, String header, String text) {
+        var alert = new Alert(Alert.AlertType.ERROR, text);
+        alert.initOwner(owner);
+        themes.install(alert.getDialogPane().getScene());
+        alert.setTitle("Tessera");
+        alert.setHeaderText(header);
+        alert.showAndWait();
+    }
+
+    /** Gives a window its icon, and counts what the user does in it as use of Tessera. */
+    private void prepare(Stage window) {
+        AppIcon.apply(window);
         window.addEventFilter(InputEvent.ANY, _ -> autoLock.touch());
     }
 
@@ -189,17 +373,29 @@ public final class TesseraApp extends Application {
     private void startAutomaticLock() {
         var check = new Timeline(new KeyFrame(LOCK_CHECK, _ -> {
             if (autoLock.check()) {
-                LOG.info("Vault locked after {} minutes without use", LOCK_AFTER.toMinutes());
+                LOG.info("Vault locked after {} minutes without use", settings.lockMinutes());
             }
         }));
         check.setCycleCount(Animation.INDEFINITE);
         check.play();
     }
 
-    private void connect(Stage owner, SshTerminal.RouteSource route, String title) {
+    /** Opens a host in the main window used last, which may not be the one that opened the list. */
+    private void connect(TerminalSession.Factory session) {
+        // Closing the list can give the focus to another main window.
+        var target = current().workspace();
         hostsWindow.close();
-        owner.requestFocus();
-        open.accept(route, title);
+        windows.show(target);
+        target.openTab(session);
+    }
+
+    private static Optional<Path> chooseTabbyFile(Stage owner) {
+        var chooser = new FileChooser();
+        chooser.setTitle("Scegli la configurazione di Tabby");
+        chooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("Configurazione di Tabby", "*.yaml", "*.yml"),
+                new FileChooser.ExtensionFilter("Tutti i file", "*"));
+        return Optional.ofNullable(chooser.showOpenDialog(owner)).map(File::toPath);
     }
 
     private static Optional<Path> chooseKey(Stage owner) {

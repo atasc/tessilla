@@ -1,30 +1,35 @@
 package app.tessera.ssh;
 
+import app.tessera.files.FileSource;
+import app.tessera.files.RemoteFiles;
 import app.tessera.terminal.EndAwareStream;
 import app.tessera.terminal.TerminalSession;
 import app.tessera.terminal.UserPrompts;
 import org.apache.sshd.client.channel.ChannelShell;
 import org.apache.sshd.client.channel.ClientChannelEvent;
+import org.apache.sshd.sftp.client.SftpClientFactory;
 
 import java.io.FilterOutputStream;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.EnumSet;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** A shell on a remote host. */
 public final class SshTerminal implements TerminalSession {
 
-    private final SshConnection connection;
+    private final ConnectionPool.Lease lease;
     private final ChannelShell channel;
     private final OutputStream input;
     private final InputStream output;
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    private SshTerminal(SshConnection connection, ChannelShell channel) {
-        this.connection = connection;
+    private SshTerminal(ConnectionPool.Lease lease, ChannelShell channel) {
+        this.lease = lease;
         this.channel = channel;
         this.input = new FlushingStream(channel.getInvertedIn());
         // The server may send the exit code after the end of the output.
@@ -33,25 +38,30 @@ public final class SshTerminal implements TerminalSession {
                 EndAwareStream.MAX_WAIT_MILLIS));
     }
 
-    /** Provides the route for each new connection, so that changed credentials are used at once. */
+    /** Describes the connection for each new terminal, so that changed credentials are used at once. */
     @FunctionalInterface
-    public interface RouteSource {
+    public interface ConnectionSource {
 
         /** Called on a background thread. It may ask the user, and may be interrupted. */
-        SshRoute resolve(UserPrompts prompts) throws IOException;
+        ConnectionSpec resolve(UserPrompts prompts) throws IOException;
     }
 
-    /** Creates a factory whose sessions each use their own connection. */
-    public static Factory factory(RouteSource route, SshEnvironment environment, String title) {
+    /** Creates a factory whose sessions share their connection, if its description allows it. */
+    public static Factory factory(ConnectionSource source, SshEnvironment environment, String title, String key) {
         return new Factory() {
             @Override
             public TerminalSession open(int columns, int rows, UserPrompts prompts) throws IOException {
-                return SshTerminal.open(route.resolve(prompts), environment, prompts, columns, rows);
+                return SshTerminal.open(source.resolve(prompts), environment, prompts, columns, rows);
             }
 
             @Override
             public String title() {
                 return title;
+            }
+
+            @Override
+            public String key() {
+                return key;
             }
 
             @Override
@@ -61,21 +71,41 @@ public final class SshTerminal implements TerminalSession {
         };
     }
 
-    static SshTerminal open(SshRoute route, SshEnvironment environment, UserPrompts prompts, int columns, int rows)
-            throws IOException {
-        var connection = SshConnection.open(route, environment, prompts);
+    static SshTerminal open(ConnectionSpec spec, SshEnvironment environment, UserPrompts prompts,
+                            int columns, int rows) throws IOException {
+        while (true) {
+            var lease = environment.connections().acquire(spec, environment, prompts);
+            try {
+                return new SshTerminal(lease, openShell(lease.connection(), columns, rows));
+            } catch (InterruptedIOException _) {
+                lease.release();
+                throw new SshCancelled();
+            } catch (IOException | RuntimeException e) {
+                if (!lease.reused()) {
+                    lease.release();
+                    throw new SshFailure("Il server non ha aperto una shell: " + e.getMessage(), e);
+                }
+                // Servers limit the shells of a connection, and this one may also have just been lost.
+                // Either way, another connection can work. A new one is never reused, so this ends.
+                lease.release();
+                lease.markFull();
+            }
+        }
+    }
+
+    private static ChannelShell openShell(SshConnection connection, int columns, int rows) throws IOException {
+        var channel = connection.session().createShellChannel();
         try {
-            var channel = connection.session().createShellChannel();
             channel.setAgentForwarding(false);
             channel.setPtyType("xterm-256color");
             channel.setPtyColumns(columns);
             channel.setPtyLines(rows);
             channel.setRedirectErrorStream(true);
             channel.open().verify(SshHop.CONNECT_TIMEOUT);
-            return new SshTerminal(connection, channel);
+            return channel;
         } catch (IOException | RuntimeException e) {
-            connection.close();
-            throw new SshFailure("Il server non ha aperto una shell: " + e.getMessage(), e);
+            channel.close(false);
+            throw e;
         }
     }
 
@@ -89,6 +119,18 @@ public final class SshTerminal implements TerminalSession {
     @Override
     public boolean busy() {
         return !closed.get() && channel.isOpen();
+    }
+
+    /** Uses this connection, so there is no second login. */
+    @Override
+    public Optional<FileSource> files() {
+        return Optional.of(() -> new RemoteFiles(
+                SftpClientFactory.instance().createSftpClient(lease.connection().session())));
+    }
+
+    @Override
+    public Optional<PortForwards> forwards() {
+        return Optional.of(lease.connection().forwards());
     }
 
     @Override
@@ -109,7 +151,10 @@ public final class SshTerminal implements TerminalSession {
     @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {
-            Thread.ofPlatform().name("ssh-close").start(connection::close);
+            // Other terminals may be using the connection, so the server must be told to end this shell.
+            // An immediate close would not tell it. This one does not wait for the answer.
+            channel.close(false);
+            lease.release();
         }
     }
 

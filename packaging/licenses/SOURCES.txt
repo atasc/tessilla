@@ -1,0 +1,38 @@
+Where the license files in this folder come from. They are unmodified copies.
+
+The other libraries include their license in their JAR, and the build copies it from there.
+
+ghosttyfx/LICENSE
+    https://github.com/vlaaad/ghosttyfx/blob/d7db1063453c4d608320c85ab747f6aa0587c50c/LICENSE
+ghostty/highway-LICENSE
+    https://github.com/google/highway/blob/66486a10623fa0d72fe91260f96c892e41aceb06/LICENSE
+ghostty/LICENSE
+    https://github.com/ghostty-org/ghostty/blob/c3203ea4b169a18eb2ccfe92847e426d8afea858/LICENSE
+ghostty/simdutf-LICENSE-MIT
+    https://github.com/simdutf/simdutf/blob/9392cd2a86fbf5639facf778f0da6888b19cb90b/LICENSE-MIT
+ghostty/uucode-LICENSE.md
+    https://github.com/jacobsandlund/uucode/blob/1fb73433bba5d93366c57f23ff2e9d7939746500/LICENSE.md
+ghostty/wuffs-LICENSE-MIT
+    https://github.com/google/wuffs/blob/1580465ff7ccf53d93b80b363f02b5425df48fad/LICENSE-MIT
+javafx/ADDITIONAL_LICENSE_INFO
+    https://github.com/openjdk/jfx/blob/88ad997176fa397c30bc2a12c3ba4ddb17a0cf53/ADDITIONAL_LICENSE_INFO
+javafx/ASSEMBLY_EXCEPTION
+    https://github.com/openjdk/jfx/blob/88ad997176fa397c30bc2a12c3ba4ddb17a0cf53/ASSEMBLY_EXCEPTION
+javafx/LICENSE
+    https://github.com/openjdk/jfx/blob/88ad997176fa397c30bc2a12c3ba4ddb17a0cf53/LICENSE
+javafx/third-party/gcc.md
+    https://github.com/openjdk/jfx/blob/88ad997176fa397c30bc2a12c3ba4ddb17a0cf53/modules/javafx.graphics/src/main/legal/gcc.md
+javafx/third-party/jpeg_fx.md
+    https://github.com/openjdk/jfx/blob/88ad997176fa397c30bc2a12c3ba4ddb17a0cf53/modules/javafx.graphics/src/main/legal/jpeg_fx.md
+javafx/third-party/mesa3d.md
+    https://github.com/openjdk/jfx/blob/88ad997176fa397c30bc2a12c3ba4ddb17a0cf53/modules/javafx.graphics/src/main/legal/mesa3d.md
+javafx/third-party/pipewire.md
+    https://github.com/openjdk/jfx/blob/88ad997176fa397c30bc2a12c3ba4ddb17a0cf53/modules/javafx.graphics/src/main/legal/pipewire.md
+jna/libffi-LICENSE
+    https://github.com/libffi/libffi/blob/ddd2fe13ee32da9b41fbcc68e03bf2854b25d1c5/LICENSE
+kotlin/NOTICE.txt
+    https://github.com/JetBrains/kotlin/blob/890ac1d94fdb80eb85f0eeb5be5e4352df987b2f/license/NOTICE.txt
+pty4j/LICENSE
+    https://github.com/JetBrains/pty4j/blob/7dd1378d167cb451fe6c50f4b73e129ec2925897/LICENSE
+pty4j/NOTICE
+    https://github.com/JetBrains/pty4j/blob/7dd1378d167cb451fe6c50f4b73e129ec2925897/NOTICE

@@ -16,6 +16,10 @@ public final class UserDirectories {
         return resolve("XDG_DATA_HOME", ".local/share");
     }
 
+    public static Path state() {
+        return resolve("XDG_STATE_HOME", ".local/state");
+    }
+
     private static Path resolve(String variable, String fallback) {
         var configured = System.getenv(variable);
         // The specification says that relative paths must be ignored.

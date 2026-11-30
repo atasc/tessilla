@@ -2,8 +2,12 @@
 
 Gestore di terminali locali e SSH in JavaFX, con Java 27 e Gradle.
 
-Gestisce terminali locali e SSH in tab e split, che si possono riorganizzare trascinandoli. Gli host
-SSH si possono salvare. Password e passphrase stanno in un vault cifrato, protetto da una password
+Gestisce terminali locali e SSH in tab e split, che si possono riorganizzare trascinandoli. Accanto a
+un terminale SSH si possono gestire i file remoti, caricarli e scaricarli con SFTP, e inoltrare porte
+(locali, remote e SOCKS). Più terminali sullo stesso host possono usare una sola connessione. Pannelli
+e tab si possono spostare in altre finestre senza interrompere le sessioni.
+
+Gli host SSH si possono salvare, oppure importare da `~/.ssh/config` e da Tabby. Password e passphrase stanno in un vault cifrato, protetto da una password
 principale che non si può recuperare. Scorciatoie e prossime tappe sono nel
 [piano di sviluppo](docs/PIANO.md).
 
@@ -22,6 +26,16 @@ principale che non si può recuperare. Scorciatoie e prossime tappe sono nel
 ```bash
 ./gradlew run
 ```
+
+Per creare un pacchetto `.deb` di prova, in `build/distributions`:
+
+```bash
+./gradlew packageDeb
+```
+
+Il pacchetto include il JDK 27 usato per la build; per sceglierne un altro aggiungi
+`-PruntimeJdk=/percorso/del/jdk`. **Prima di distribuirlo**, leggi i punti ancora aperti in M5 nel
+[piano](docs/PIANO.md).
 
 La cartella `tabby/` contiene i sorgenti di Tabby, solo per consultazione: non fa parte della build
 ed è esclusa da Git.

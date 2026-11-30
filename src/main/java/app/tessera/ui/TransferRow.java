@@ -1,0 +1,119 @@
+package app.tessera.ui;
+
+import app.tessera.files.RemoteFile;
+import app.tessera.files.Transfer;
+import app.tessera.files.Transfer.Direction;
+import app.tessera.files.Transfer.Progress;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+
+import java.util.function.Consumer;
+
+/** Shows one transfer. Its state is read regularly, so fast transfers do not slow down the interface. */
+final class TransferRow extends VBox {
+
+    private static final String[] UNITS = {"B", "KB", "MB", "GB", "TB"};
+
+    private final Transfer transfer;
+    private final ProgressBar bar = new ProgressBar();
+    private final Label details = new Label();
+    private final Button action = new Button();
+
+    private long startTime;
+    private boolean finished;
+
+    TransferRow(Transfer transfer, Consumer<Transfer> onCancel, Consumer<TransferRow> onRemove) {
+        this.transfer = transfer;
+        var title = new Label((transfer.direction() == Direction.UPLOAD ? "Carica: " : "Scarica: ") + transfer.name());
+        title.setMaxWidth(Double.MAX_VALUE);
+        title.setMinWidth(0);
+        HBox.setHgrow(title, Priority.ALWAYS);
+        action.setMinWidth(USE_PREF_SIZE);
+        action.setOnAction(_ -> {
+            if (finished) {
+                onRemove.accept(this);
+            } else {
+                onCancel.accept(transfer);
+            }
+        });
+        var top = new HBox(8, title, action);
+        top.setAlignment(Pos.CENTER_LEFT);
+        bar.setMaxWidth(Double.MAX_VALUE);
+        details.setWrapText(true);
+        details.setMinHeight(USE_PREF_SIZE);
+        getChildren().addAll(top, bar, details);
+        getStyleClass().add("transfer-row");
+        update();
+    }
+
+    Transfer transfer() {
+        return transfer;
+    }
+
+    /** Shows the current state. Returns true only the first time that the transfer is finished. */
+    boolean update() {
+        if (finished) {
+            return false;
+        }
+        var progress = transfer.progress();
+        finished = progress.finished();
+        action.setText(finished ? "Togli" : "Annulla");
+        bar.setProgress(progress.state() == Transfer.State.DONE ? 1
+                : progress.total() > 0 ? Math.min(1, (double) progress.bytes() / progress.total())
+                : finished || progress.state() == Transfer.State.WAITING ? 0 : ProgressBar.INDETERMINATE_PROGRESS);
+        details.setText(describe(progress));
+        getStyleClass().remove("problem");
+        if (progress.state() == Transfer.State.FAILED || !progress.message().isEmpty()) {
+            getStyleClass().add("problem");
+        }
+        return finished;
+    }
+
+    private String describe(Progress progress) {
+        return switch (progress.state()) {
+            case WAITING -> "In attesa";
+            case RUNNING -> progress.file().isEmpty() ? "Preparazione…"
+                    : RemoteFile.visible(progress.file()) + " · " + size(progress.bytes()) + " di "
+                    + size(progress.total()) + speed(progress);
+            case DONE -> "Completato: " + size(progress.bytes()) + ", file: " + progress.files() + skipped(progress);
+            case CANCELLED -> "Annullato" + completed(progress) + problem(progress);
+            case FAILED -> "Non riuscito" + completed(progress) + problem(progress);
+        };
+    }
+
+    private String speed(Progress progress) {
+        // The time spent waiting for other transfers does not count.
+        if (startTime == 0) {
+            startTime = System.nanoTime();
+        }
+        double seconds = (System.nanoTime() - startTime) / 1e9;
+        return seconds < 1 ? "" : " · " + size((long) (progress.bytes() / seconds)) + "/s";
+    }
+
+    private static String skipped(Progress progress) {
+        return progress.skipped() == 0 ? "" : ", saltati: " + progress.skipped();
+    }
+
+    private static String completed(Progress progress) {
+        return progress.files() == 0 ? "" : " (file completati: " + progress.files() + ")";
+    }
+
+    private static String problem(Progress progress) {
+        return progress.message().isEmpty() ? "" : ": " + progress.message();
+    }
+
+    static String size(long bytes) {
+        double value = bytes;
+        int unit = 0;
+        while (value >= 1024 && unit < UNITS.length - 1) {
+            value /= 1024;
+            unit++;
+        }
+        return unit == 0 ? bytes + " B" : "%.1f %s".formatted(value, UNITS[unit]);
+    }
+}

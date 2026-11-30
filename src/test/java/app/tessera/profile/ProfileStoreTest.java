@@ -1,6 +1,8 @@
 package app.tessera.profile;
 
 import app.tessera.ssh.AuthMethod;
+import app.tessera.ssh.PortForward;
+import app.tessera.ssh.PortForward.Kind;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -67,8 +69,25 @@ class ProfileStoreTest {
                 """);
         var store = ProfileStore.open(file);
         assertEquals("anna@web.test", store.hosts().getFirst().label());
+        assertEquals(List.of(), store.hosts().getFirst().forwards());
+        assertTrue(store.hosts().getFirst().reuse());
         store.save(store.hosts().getFirst());
         assertEquals(store.hosts(), ProfileStore.open(file).hosts());
+    }
+
+    @Test
+    void savesForwardedPorts() throws Exception {
+        var file = directory.resolve("profiles.json");
+        var forwards = List.of(
+                new PortForward(Kind.LOCAL, "", 8080, "db.test", 5432),
+                new PortForward(Kind.DYNAMIC, "127.0.0.1", 1080, null, 0));
+        var host = new HostProfile(UUID.randomUUID(), "web", "", "web.test", 22, "anna", AuthMethod.AUTO, "",
+                null, null, forwards, false);
+        ProfileStore.open(file).save(host);
+        assertEquals(List.of(host), ProfileStore.open(file).hosts());
+        assertThrows(IllegalArgumentException.class, () -> new HostProfile(UUID.randomUUID(), "web", "",
+                "web.test", 22, "anna", AuthMethod.AUTO, "", null, null,
+                List.of(forwards.getFirst(), forwards.getFirst()), true));
     }
 
     @Test

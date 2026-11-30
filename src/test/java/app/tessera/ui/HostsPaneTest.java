@@ -3,16 +3,19 @@ package app.tessera.ui;
 import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
 import app.tessera.ssh.AuthMethod;
+import app.tessera.ssh.PortForward;
 import app.tessera.ssh.SshHost;
 import app.tessera.settings.Theme;
 import app.tessera.testing.Contrast;
 import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
 import app.tessera.testing.Menus;
-import app.tessera.vault.Credential;
+import app.tessera.vault.TestVaults;
+import app.tessera.vault.Vault;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
@@ -27,11 +30,14 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -45,7 +51,8 @@ class HostsPaneTest {
 
     private final List<HostProfile> opened = new ArrayList<>();
     private final List<SshHost> quick = new ArrayList<>();
-    private Optional<List<Credential>> credentials = Optional.empty();
+    private Optional<Path> tabbyFile = Optional.empty();
+    private Vault vault;
     private boolean answer = true;
     private ProfileStore store;
     private HostsPane pane;
@@ -61,9 +68,10 @@ class HostsPaneTest {
     @BeforeEach
     void open() throws Exception {
         store = ProfileStore.open(directory.resolve("profiles.json"));
+        vault = TestVaults.at(directory.resolve("vault.json"));
         run(() -> {
             pane = new HostsPane(store, "anna", () -> Optional.of(Path.of("/tmp/chiave")),
-                    () -> credentials, () -> { }, _ -> answer,
+                    () -> tabbyFile, vault, directory, () -> { }, _ -> answer,
                     opened::add, quick::add);
             stage = new Stage();
             input = new IsolatedInput(stage);
@@ -180,6 +188,163 @@ class HostsPaneTest {
         answer = true;
         press("delete-button");
         assertEquals(List.of(bastion), ProfileStore.open(directory.resolve("profiles.json")).hosts());
+    }
+
+    @Test
+    void editsForwardedPortsAndSharing() throws Exception {
+        press("new-button");
+        write("host-name", "web");
+        write("host-address", "web.test");
+        press("forward-add");
+        assertTrue(forwardProblem().contains("porte"), forwardProblem());
+        write("forward-bind-port", "8080");
+        write("forward-target-host", "db.test");
+        write("forward-target-port", "5432");
+        press("forward-add");
+        assertEquals("", forwardProblem());
+        write("forward-bind-port", "8080");
+        write("forward-target-port", "5432");
+        press("forward-add");
+        assertTrue(forwardProblem().contains("già"));
+        run(() -> {
+            this.<PortForward.Kind>combo("forward-kind").setValue(PortForward.Kind.DYNAMIC);
+            ((CheckBox) pane.lookup("#host-reuse")).setSelected(false);
+        });
+        write("forward-bind-port", "1080");
+        press("forward-add");
+        Fx.save(Fx.snapshot(pane), "hosts-forwards");
+        press("save-button");
+        assertEquals("", error());
+        var saved = ProfileStore.open(directory.resolve("profiles.json")).hosts().getFirst();
+        assertEquals(List.of("Locale 127.0.0.1:8080 → db.test:5432", "SOCKS 127.0.0.1:1080"),
+                saved.forwards().stream().map(PortForward::label).toList());
+        assertEquals(false, saved.reuse());
+
+        press("edit-button");
+        run(() -> ((ListView<?>) pane.lookup("#host-forwards")).getSelectionModel().selectFirst());
+        press("forward-remove");
+        press("save-button");
+        assertEquals(1, store.hosts().getFirst().forwards().size());
+        assertEquals(false, store.hosts().getFirst().reuse());
+    }
+
+    private String forwardProblem() throws Exception {
+        return Fx.call(() -> ((Label) pane.lookup("#forward-problem")).getText());
+    }
+
+    @Test
+    void importsOnlyTheChosenHosts() throws Exception {
+        press("import-button");
+        press("import-ssh");
+        await("no error", () -> importError().startsWith("Non esiste"));
+        Files.createDirectories(directory.resolve(".ssh"));
+        Files.writeString(directory.resolve(".ssh/config"), """
+                Host bastion
+                    HostName bastion.test
+                Host web
+                    ProxyJump bastion
+                    LocalForward *:8080 db.test:80
+                Host escluso
+                    ProxyCommand nc %h %p
+                """);
+        press("import-ssh");
+        await("no hosts", () -> pane.lookup("#import-list") != null);
+        Fx.save(Fx.snapshot(pane), "import-1-hosts");
+        assertTrue(texts().contains("escluso non è stato importato"));
+        assertTrue(texts().contains("Jump host: bastion"));
+        assertTrue(texts().contains("altri computer"));
+        assertTrue(store.hosts().isEmpty(), "nothing may be saved before choosing");
+        run(() -> choices().forEach(choice -> choice.setSelected(false)));
+        press("import-save");
+        assertEquals("Scegli almeno un host", importError());
+        run(() -> choices().get(1).setSelected(true));
+        press("import-save");
+        assertEquals(List.of("bastion", "web"), store.hosts().stream().map(HostProfile::name).toList());
+        assertEquals(store.hosts().getFirst().id(), store.hosts().getLast().jump());
+        assertTrue(notice().contains("jump host aggiunti: 1"), notice());
+
+        press("import-button");
+        press("import-ssh");
+        await("no hosts", () -> pane.lookup("#import-list") != null);
+        assertTrue(Fx.call(() -> choices().stream().noneMatch(CheckBox::isSelected)), "saved hosts stay unselected");
+        press("import-cancel");
+        assertEquals("", notice(), "the old summary must be gone");
+        assertEquals(2, store.hosts().size());
+        assertEquals(3, rows());
+    }
+
+    @Test
+    void importsPasswordsOnlyIntoAnUnlockedVault() throws Exception {
+        String stored;
+        try (var resource = HostProfile.class.getResourceAsStream("/app/tessera/importing/tabby-vault.json")) {
+            stored = new String(resource.readAllBytes());
+        }
+        tabbyFile = Optional.of(Files.writeString(directory.resolve("config.yaml"), "vault: " + stored + """
+
+                profiles:
+                  - {type: ssh, name: web_1, options: {host: web.test, port: 2222, user: anna}}
+                """));
+        openTabby("sbagliata");
+        await("no error", () -> importError().startsWith("Passphrase errata"));
+        assertEquals("", Fx.call(() -> field("import-passphrase").getText()));
+        write("import-passphrase", "passphrase-di-prova-è");
+        press("import-unlock");
+        await("no hosts", () -> pane.lookup("#import-list") != null);
+        assertTrue(Fx.call(() -> pane.lookup("#import-passwords").isDisabled()), "the vault does not exist yet");
+        assertEquals("web_1", Fx.call(() -> choices().getFirst().getText().split(" ")[0]));
+        press("import-save");
+        assertEquals(null, store.hosts().getFirst().credential());
+        store.delete(store.hosts().getFirst().id());
+
+        vault.create("password-principale");
+        openTabby("passphrase-di-prova-è");
+        await("no hosts", () -> pane.lookup("#import-list") != null);
+        Fx.save(Fx.snapshot(pane), "import-2-passwords");
+        press("import-save");
+        assertEquals(vault.credentials().orElseThrow().getFirst().id(), store.hosts().getFirst().credential());
+        assertTrue(notice().contains("credenziali: 1"));
+    }
+
+    private void openTabby(String passphrase) throws Exception {
+        press("import-button");
+        press("import-tabby-file");
+        await("no passphrase page", () -> pane.lookup("#import-passphrase") != null);
+        write("import-passphrase", passphrase);
+        press("import-unlock");
+    }
+
+    /** The contents of a scroll pane exist only after a layout. */
+    private List<CheckBox> choices() {
+        pane.applyCss();
+        pane.layout();
+        return pane.lookupAll("#import-list .check-box").stream().map(CheckBox.class::cast).toList();
+    }
+
+    private String texts() throws Exception {
+        return Fx.call(() -> {
+            pane.applyCss();
+            pane.layout();
+            return pane.lookupAll("#import-list .label").stream().map(node -> ((Label) node).getText())
+                    .collect(Collectors.joining("\n"));
+        });
+    }
+
+    private String importError() {
+        return ((Label) pane.lookup("#import-error")).getText();
+    }
+
+    private String notice() throws Exception {
+        return Fx.call(() -> ((Label) pane.lookup("#host-notice")).getText());
+    }
+
+    private static void await(String problem, Callable<Boolean> condition) throws Exception {
+        assertTrue(Fx.waitUntil(() -> {
+            try {
+                return Fx.call(condition);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }, 10_000), problem);
     }
 
     @Test

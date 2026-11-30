@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -170,18 +171,27 @@ public final class Vault {
 
     /** Adds a credential, or replaces the one with the same ID. */
     public void save(Credential credential) throws IOException {
-        replaceCredentials(credential.id(), List.of(credential));
+        replaceCredentials(Set.of(credential.id()), List.of(credential));
+    }
+
+    /** Adds several credentials in one step: either all of them are saved, or none. */
+    public void addAll(List<Credential> credentials) throws IOException {
+        replaceCredentials(Set.of(), credentials);
     }
 
     public void delete(UUID id) throws IOException {
-        replaceCredentials(id, List.of());
+        deleteAll(Set.of(id));
     }
 
-    private void replaceCredentials(UUID removed, List<Credential> added) throws IOException {
+    public void deleteAll(Set<UUID> ids) throws IOException {
+        replaceCredentials(ids, List.of());
+    }
+
+    private void replaceCredentials(Set<UUID> removed, List<Credential> added) throws IOException {
         synchronized (this) {
             var current = requireUnlocked();
             var changed = new ArrayList<>(current.credentials);
-            changed.removeIf(credential -> credential.id().equals(removed));
+            changed.removeIf(credential -> removed.contains(credential.id()));
             changed.addAll(added);
             session = write(current.key, current.kdf, current.salt, changed);
         }
