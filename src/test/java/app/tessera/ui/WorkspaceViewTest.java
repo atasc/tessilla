@@ -290,6 +290,27 @@ class WorkspaceViewTest {
         assertEquals(1, hosts[0]);
     }
 
+    @Test
+    void commandsStayOnTheRight() throws Exception {
+        var hosts = Fx.call(() -> view.addCommand(Command.HOSTS, () -> { }));
+        var last = Fx.call(() -> view.addCommand(Command.SETTINGS, () -> { }));
+        layout();
+        double start = Fx.call(() -> hosts.localToScene(0, 0).getX());
+        double end = Fx.call(() -> last.localToScene(last.getWidth(), 0).getX());
+        assertTrue(start > 800, "start: " + start);
+        assertEquals(Fx.call(() -> view.getWidth()) - 6, end, 1);
+        save("commands-right");
+
+        // With many tabs, the tabs become narrower and the buttons do not move.
+        for (int i = 2; i <= 8; i++) {
+            run(view::newTab);
+            awaitSessions(i);
+        }
+        assertEquals(start, Fx.call(() -> hosts.localToScene(0, 0).getX()), 1);
+        assertEquals(end, Fx.call(() -> last.localToScene(last.getWidth(), 0).getX()), 1);
+        save("commands-many-tabs");
+    }
+
     private PaneId focusedNow() {
         return view.workspace().selectedTab().orElseThrow().focused();
     }
