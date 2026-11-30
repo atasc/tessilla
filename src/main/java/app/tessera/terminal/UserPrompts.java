@@ -15,9 +15,14 @@ public interface UserPrompts {
     CompletableFuture<Optional<List<String>>> ask(Prompt prompt);
 
     /**
-     * @param accept label of the button that accepts; without fields the prompt is a confirmation
+     * @param accept  label of the button that accepts; without fields the prompt is a confirmation
+     * @param command command that the user can copy to run elsewhere, or an empty string
      */
-    record Prompt(String title, String message, List<Field> fields, String accept) {
+    record Prompt(String title, String message, List<Field> fields, String accept, String command) {
+
+        public Prompt(String title, String message, List<Field> fields, String accept) {
+            this(title, message, fields, accept, "");
+        }
 
         public Prompt {
             fields = List.copyOf(fields);

@@ -5,6 +5,7 @@ import app.tessera.layout.Side;
 import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
 import app.tessera.profile.RouteResolver;
+import app.tessera.settings.Theme;
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.ConnectionSpec;
 import app.tessera.ssh.KnownHosts;
@@ -26,10 +27,13 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
+import org.apache.sshd.common.config.keys.KeyUtils;
+import org.apache.sshd.common.digest.BuiltinDigests;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +60,7 @@ import java.util.logging.SimpleFormatter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Drives the real interface against a temporary SSH server. */
@@ -67,6 +72,7 @@ class SshPaneTest {
     Path directory;
 
     private WorkspaceView view;
+    private final Themes themes = new Themes();
     private Stage stage;
     private IsolatedInput input;
     private TestServer server;
@@ -85,7 +91,7 @@ class SshPaneTest {
             stage = new Stage();
             input = new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
-            stage.setScene(new Themes().install(new Scene(view, 1000, 640)));
+            stage.setScene(themes.install(new Scene(view, 1000, 640)));
             stage.show();
         });
     }
@@ -244,6 +250,72 @@ class SshPaneTest {
                 }
             }
         }
+    }
+
+    @Test
+    void changedKeyIsReplacedOnlyWithTheFingerprintCheckedByTheUser() throws Exception {
+        var key = TestServer.ecKey();
+        server = new TestServer(key, "giusta").start();
+        var host = new SshHost("127.0.0.1", server.port(), "anna", AuthMethod.PASSWORD, Optional.empty());
+        var knownHosts = new KnownHosts(directory.resolve("known_hosts"), List.of());
+        knownHosts.add(host, TestServer.ecKey().getPublic());
+        var environment = new SshEnvironment(knownHosts, Optional.empty(), List.of());
+        run(() -> view.openTab(SshTerminal.factory(
+                _ -> ConnectionSpec.separate(SshRoute.direct(host)), environment, "prova", "")));
+        var pane = focused();
+        var fingerprint = KeyUtils.getFingerPrint(BuiltinDigests.sha256, key.getPublic());
+
+        awaitPrompt(pane, "Chiave cambiata");
+        awaitPrompt(pane, fingerprint);
+        for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
+            run(() -> themes.set(theme));
+            Thread.sleep(300);
+            Fx.save(Fx.snapshot(view), "ssh-5-changed-" + theme);
+        }
+        var fields = get(() -> view.frame(pane).lookupAll(".prompt-form .text-field").stream()
+                .map(TextField.class::cast).toList());
+        assertEquals(2, fields.size());
+        assertTrue(get(() -> !fields.getFirst().isEditable()
+                && fields.getFirst().getText().endsWith("/etc/ssh/ssh_host_ecdsa_key.pub")));
+        assertTrue(get(() -> fields.stream().noneMatch(field -> field.getText().contains(fingerprint))),
+                "the fingerprint must not be in a field, where it could be copied");
+        assertSame(fields.getLast(), get(() -> stage.getScene().getFocusOwner()));
+
+        // Enter in the empty field must not be enough.
+        type("");
+        awaitPrompt(pane, "Incolla l'impronta");
+        // Not the button under the prompt, which cancels the whole connection.
+        run(() -> view.frame(pane).lookupAll(".prompt-buttons .button").stream().map(Button.class::cast)
+                .filter(button -> button.getText().equals("Annulla")).findFirst().orElseThrow().fire());
+        assertTrue(Fx.waitUntil(() -> endedText(pane).contains("CHIAVE DELL'HOST CAMBIATA"), 5_000), endedText(pane));
+        assertTrue(has(pane, ".session-ended.problem"));
+
+        // Even in a small pane the buttons can be reached.
+        run(() -> {
+            stage.setWidth(420);
+            stage.setHeight(320);
+        });
+        press(pane, "Riconnetti");
+        awaitPrompt(pane, "Chiave cambiata");
+        type("SHA256:" + "A".repeat(43));
+        awaitPrompt(pane, "NON COINCIDE");
+        Thread.sleep(300);
+        assertTrue(get(() -> {
+            var scroll = (ScrollPane) view.frame(pane).lookup(".prompt-form .scroll-pane");
+            scroll.setVvalue(scroll.getVmax());
+            scroll.layout();
+            var accept = view.frame(pane).lookupAll(".prompt-buttons .button").stream().map(Button.class::cast)
+                    .filter(button -> button.getText().startsWith("Sostituisci")).findFirst().orElseThrow();
+            return scroll.localToScene(scroll.getBoundsInLocal())
+                    .contains(accept.localToScene(accept.getLayoutBounds()));
+        }), "the button is not visible");
+        Fx.save(Fx.snapshot(view), "ssh-6-changed-small");
+        type("256 " + fingerprint + " root@server (ECDSA)");
+        awaitPrompt(pane, "Password per anna@");
+        assertTrue(server.passwords.isEmpty());
+        type("giusta");
+        awaitText(pane, "xterm-256color");
+        assertEquals(List.of(key.getPublic()), knownHosts.keys(host));
     }
 
     @Test

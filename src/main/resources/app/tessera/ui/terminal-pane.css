@@ -33,6 +33,16 @@
     -fx-padding: 12;
 }
 
+.prompt-form > .scroll-pane,
+.prompt-form > .scroll-pane > .viewport {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.prompt-card .prompt-command {
+    -fx-font-family: monospace;
+}
+
 .prompt-card {
     -fx-background-color: -tessera-raised;
     -fx-background-radius: 6;

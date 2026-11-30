@@ -6,6 +6,8 @@ import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -13,12 +15,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.PublicKey;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -100,6 +105,135 @@ class KnownHostsTest {
         assertEquals(Verdict.TRUSTED, hosts.check(host("example.org", 2222), second));
         assertEquals(Verdict.CHANGED, hosts.check(host("example.org", 2222), first));
         assertEquals(Verdict.UNKNOWN, hosts.check(host("other.org", 22), first));
+    }
+
+    /** A difference could trust the wrong host, or ignore that a key was revoked. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "*", "example.org", "EXAMPLE.Org", "example.*", "ex?mple.org", "example?org", "example", "e*g",
+            "example.org*",
+            "[example.org]:2222", "[example.*]:2222", "[example.org]:*", "[*]:2222", "*:2222", "?example.org]:2222",
+            "[example.org]:22", "example.org:2222", "[e-x]ample.org", "example.org,other.org", "other.org,example.org",
+            "*,!example.org", "!example.org,*", "*,![example.org]:2222", "!other.org", "!*", "*,!other.*",
+            ",example.org",
+            "example\\.org", "(example|other).org", "**", ".*"})
+    void comparesNamesAsOpenSshDoes(String names) throws Exception {
+        var file = directory.resolve("known_hosts");
+        for (int port : List.of(22, 2222)) {
+            var host = host("example.org", port);
+            Files.writeString(file, names + " " + text(first) + "\n");
+            var hosts = new KnownHosts(file, List.of());
+            boolean known = keygen("-F", host.address(), "-f", file.toString()) == 0;
+            assertEquals(known ? Verdict.TRUSTED : Verdict.UNKNOWN, hosts.check(host, first), "port " + port);
+            for (var space : List.of(" ", "\t", "  \t")) {
+                Files.writeString(file, "@revoked" + space + names + space + text(first) + "\n");
+                assertEquals(known ? Verdict.REVOKED : Verdict.UNKNOWN, hosts.check(host, first), "port " + port);
+            }
+        }
+    }
+
+    @Test
+    void replacesOnlyTheKeysOfOneHostAndKeepsEveryOtherByte() throws Exception {
+        // OpenSSH would still trust this key, which SSHD cannot read.
+        var unsupported = "sk-ssh-ed25519@openssh.com " + Base64.getEncoder().encodeToString(
+                ("\0\0\0\032sk-ssh-ed25519@openssh.com\0\0\0\040" + "k".repeat(32) + "\0\0\0\004ssh:")
+                        .getBytes(StandardCharsets.ISO_8859_1));
+        var start = "# comment è\r\n\n  other.test " + text(first) + "  note è\r\nbroken line\n";
+        var end = "web.test.other " + text(first) + "\n[web.test]:2222 " + text(first) + "\n"
+                + "@revoked web.test " + text(TestServer.ecKey().getPublic()) + "\n"
+                + "@cert-authority *.test " + text(rsa) + "\nlast.test " + text(rsa);
+        var file = Files.write(directory.resolve("real"), (start
+                + "WEB.test " + text(first) + "\n"
+                + "web.test " + text(rsa) + " comment\n"
+                + "web.test " + unsupported + "\n"
+                + "\talias.test,web.test,192.0.2.1 " + text(first) + " shared\r\n"
+                + end).getBytes(StandardCharsets.ISO_8859_1));
+        var link = Files.createSymbolicLink(directory.resolve("known_hosts"), file);
+        var before = Files.readAllBytes(file);
+        var hosts = new KnownHosts(link, List.of(directory.resolve("missing")));
+        var web = host("web.test", 22);
+        assertEquals(Optional.empty(), hosts.replaceProblem(web));
+
+        hosts.replace(web, hosts.keys(web), second);
+        assertEquals(start + "\talias.test,192.0.2.1 " + text(first) + " shared\r\n" + end
+                        + "\nweb.test " + text(second) + "\n",
+                new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1));
+        assertTrue(Files.isSymbolicLink(link));
+        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
+        assertArrayEquals(before, Files.readAllBytes(hosts.backupFile()));
+        assertEquals(Verdict.TRUSTED, hosts.check(web, second));
+        assertEquals(Verdict.CHANGED, hosts.check(web, first));
+        assertEquals(Verdict.CHANGED, hosts.check(web, rsa));
+        assertEquals(Verdict.TRUSTED, hosts.check(host("alias.test", 22), first));
+        assertEquals(Verdict.TRUSTED, hosts.check(host("192.0.2.1", 22), first));
+        assertEquals(Verdict.TRUSTED, hosts.check(host("web.test", 2222), first));
+
+        // The same choice in another pane changes nothing, and keeps the useful backup.
+        var after = Files.readAllBytes(file);
+        hosts.replace(web, List.of(first, rsa), second);
+        assertArrayEquals(after, Files.readAllBytes(file));
+        assertArrayEquals(before, Files.readAllBytes(hosts.backupFile()));
+
+        var port = host("web.test", 2222);
+        hosts.replace(port, hosts.keys(port), rsa);
+        assertEquals(Verdict.TRUSTED, hosts.check(port, rsa));
+        assertEquals(Verdict.TRUSTED, hosts.check(web, second));
+    }
+
+    @Test
+    void replacesNamesHashedByOpenSsh() throws Exception {
+        var file = directory.resolve("known_hosts");
+        var hosts = new KnownHosts(file, List.of());
+        for (var host : List.of(host("example.org", 22), host("example.org", 2222), host("::1", 2222))) {
+            hosts.add(host, first);
+        }
+        assertEquals(0, keygen("-H", "-f", file.toString()));
+        for (var host : List.of(host("example.org", 2222), host("::1", 2222))) {
+            hosts.replace(host, hosts.keys(host), second);
+            assertEquals(List.of(second), hosts.keys(host));
+            assertEquals(0, keygen("-F", host.address(), "-f", file.toString()));
+        }
+        assertEquals(List.of(first), hosts.keys(host("example.org", 22)));
+        assertEquals(3, Files.readAllLines(file).size());
+        assertEquals(0, keygen("-l", "-f", file.toString()), "OpenSSH must be able to read the file");
+    }
+
+    @Test
+    void neverReplacesWhenTheResultIsNotCertain() throws Exception {
+        var file = directory.resolve("known_hosts");
+        var global = directory.resolve("global");
+        Files.writeString(global, "\nglobal.test " + text(first) + "\n");
+        var contents = "*.lan.test " + text(first) + "\nexact.lan.test " + text(first) + "\n"
+                + "a?.test,web.test " + text(first) + "\n!bad.test,ok.test " + text(first) + "\n"
+                + "plain.test " + text(first) + "\nglobal.test " + text(first) + "\n@revoked * " + text(rsa) + "\n";
+        Files.writeString(file, contents);
+        var hosts = new KnownHosts(file, List.of(global));
+
+        for (var name : List.of("a.lan.test", "exact.lan.test", "a1.test", "web.test", "ok.test")) {
+            var host = host(name, 22);
+            assertTrue(hosts.replaceProblem(host).orElseThrow().contains("altri host"), name);
+            assertThrows(IOException.class, () -> hosts.replace(host, hosts.keys(host), second), name);
+        }
+        var inGlobal = host("global.test", 22);
+        assertTrue(hosts.replaceProblem(inGlobal).orElseThrow().contains("riga 2 di " + global));
+        assertThrows(IOException.class, () -> hosts.replace(inGlobal, hosts.keys(inGlobal), second));
+
+        var plain = host("plain.test", 22);
+        assertEquals(Optional.empty(), hosts.replaceProblem(plain));
+        assertTrue(assertThrows(IOException.class, () -> hosts.replace(plain, List.of(first), rsa))
+                .getMessage().contains("revocata"));
+        for (var seen : List.of(List.of(second), List.of(first, second), List.<PublicKey>of())) {
+            assertTrue(assertThrows(IOException.class, () -> hosts.replace(plain, seen, second))
+                    .getMessage().contains("nel frattempo"));
+        }
+        assertThrows(IOException.class, () -> hosts.replace(host("new.test", 22), List.of(first), second));
+        assertEquals(contents, Files.readString(file));
+        assertFalse(Files.exists(hosts.backupFile()));
+
+        // Without a backup nothing may change.
+        Files.createDirectories(hosts.backupFile().resolve("not empty"));
+        assertThrows(IOException.class, () -> hosts.replace(plain, List.of(first), second));
+        assertEquals(contents, Files.readString(file));
     }
 
     @Test

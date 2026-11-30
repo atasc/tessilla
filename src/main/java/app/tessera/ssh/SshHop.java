@@ -14,7 +14,6 @@ import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.NamedResource;
 import org.apache.sshd.common.config.keys.FilePasswordProvider;
 import org.apache.sshd.common.config.keys.KeyUtils;
-import org.apache.sshd.common.digest.BuiltinDigests;
 import org.apache.sshd.common.session.SessionContext;
 import org.apache.sshd.common.signature.Signature;
 import org.apache.sshd.common.NamedFactory;
@@ -86,20 +85,35 @@ final class SshHop implements AutoCloseable {
     private volatile SshFailure failure;
     private volatile boolean hostVerified;
 
-    private SshHop(SshHost host, SshEnvironment environment, PromptGate prompts) {
+    /** The only key to accept, if the user has just checked it, or null. */
+    private final PublicKey checkedKey;
+
+    private SshHop(SshHost host, SshEnvironment environment, PromptGate prompts, PublicKey checkedKey) {
+        this.checkedKey = checkedKey;
         this.host = host;
         this.environment = environment;
         this.prompts = prompts;
     }
 
     /**
-     * Connects and authenticates.
+     * Connects and authenticates. If the key of the host has changed, closes the connection and lets
+     * the user check the new key, then connects again and accepts only that key.
      *
      * @param address where to connect, which is a local tunnel when there is a jump host
      */
     static SshHop open(SshHost host, String address, int port, SshEnvironment environment, PromptGate prompts)
             throws IOException {
-        var hop = new SshHop(host, environment, prompts);
+        try {
+            return open(host, address, port, environment, prompts, null);
+        } catch (HostKeyChanged change) {
+            HostKeyReview.confirm(host, change, environment.knownHosts(), prompts);
+            return open(host, address, port, environment, prompts, change.key());
+        }
+    }
+
+    private static SshHop open(SshHost host, String address, int port, SshEnvironment environment,
+                               PromptGate prompts, PublicKey checkedKey) throws IOException {
+        var hop = new SshHop(host, environment, prompts, checkedKey);
         try {
             hop.connect(address, port);
             return hop;
@@ -199,7 +213,11 @@ final class SshHop implements AutoCloseable {
 
     private boolean verify(PublicKey key) {
         try {
-            var fingerprint = KeyUtils.getFingerPrint(BuiltinDigests.sha256, key);
+            var fingerprint = HostKeyChanged.fingerprint(key);
+            if (checkedKey != null && !KeyUtils.compareKeys(checkedKey, key)) {
+                // Whatever the file says now, the user has checked another key.
+                throw new HostKeyChanged(host, key, List.of(checkedKey));
+            }
             var type = KeyUtils.getKeyType(key);
             switch (environment.knownHosts().check(host, key)) {
                 case TRUSTED -> { }
@@ -210,10 +228,7 @@ final class SshHop implements AutoCloseable {
                             List.of(), "Considera affidabile"));
                     environment.knownHosts().add(host, key);
                 }
-                case CHANGED -> throw new SshFailure("CHIAVE DELL'HOST CAMBIATA: connessione a " + host.address()
-                        + " bloccata. Qualcuno potrebbe intercettarla, oppure il server è stato reinstallato. "
-                        + "Nuova impronta (" + type + "): " + fingerprint + ". Verificala con chi gestisce l'host; "
-                        + "solo dopo, aggiorna " + environment.knownHosts().userFile());
+                case CHANGED -> throw new HostKeyChanged(host, key, environment.knownHosts().keys(host));
                 case REVOKED -> throw new SshFailure("CHIAVE DELL'HOST REVOCATA: connessione a " + host.address()
                         + " bloccata. Impronta: " + fingerprint);
             }

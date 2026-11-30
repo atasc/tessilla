@@ -6,7 +6,11 @@ import app.tessera.testing.TestServer;
 import app.tessera.vault.Secret;
 import org.apache.sshd.common.config.keys.AuthorizedKeyEntry;
 import org.apache.sshd.common.config.keys.KeyUtils;
+import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.apache.sshd.common.config.keys.PublicKeyEntryResolver;
+import org.apache.sshd.common.keyprovider.KeyPairProvider;
+import org.apache.sshd.common.session.Session;
+import org.apache.sshd.common.session.SessionListener;
 import org.apache.sshd.server.auth.keyboard.InteractiveChallenge;
 import org.apache.sshd.server.auth.keyboard.KeyboardInteractiveAuthenticator;
 import org.apache.sshd.server.auth.pubkey.PublickeyAuthenticator;
@@ -20,10 +24,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.security.PublicKey;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +37,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -109,9 +116,118 @@ class SshTerminalTest {
         var before = Files.readString(knownHosts.userFile());
         var prompts = FakePrompts.answering("segreta");
         assertTrue(failure(host(server, AuthMethod.PASSWORD), prompts).startsWith("CHIAVE DELL'HOST CAMBIATA"));
-        assertTrue(prompts.asked.isEmpty());
+        assertEquals(3, prompts.asked.size(), "a wrong fingerprint can be corrected");
+        assertTrue(prompts.titles().stream().allMatch(title -> title.startsWith("Chiave cambiata")));
+        assertFalse(prompts.asked.getFirst().message().contains("NON COINCIDE"));
+        assertTrue(prompts.asked.getLast().message().startsWith("L'IMPRONTA NON COINCIDE"));
+
+        // Refusing is not the end of the story: the pane must say that the key has changed.
+        var refuseChange = new FakePrompts(_ -> Optional.empty());
+        assertTrue(failure(host(server, AuthMethod.PASSWORD), refuseChange).startsWith("CHIAVE DELL'HOST CAMBIATA"));
+        assertEquals(1, refuseChange.asked.size());
         assertEquals(before, Files.readString(knownHosts.userFile()));
+        assertFalse(Files.exists(knownHosts.backupFile()));
         assertTrue(server.passwords.isEmpty());
+    }
+
+    @Test
+    void replacesAChangedKeyOnlyAfterTheUserChecksIt() throws Exception {
+        var ec = TestServer.ecKey();
+        var server = register(new TestServer(ec, "segreta"));
+        // The server also has another key, which the user has not checked.
+        server.server.setKeyPairProvider(KeyPairProvider.wrap(ec, TestServer.rsaKey()));
+        server.start();
+        var host = host(server, AuthMethod.PASSWORD);
+        var old = TestServer.ecKey().getPublic();
+        knownHosts.add(host, old);
+        var fingerprint = HostKeyChanged.fingerprint(ec.getPublic());
+        var connected = new ArrayList<Boolean>();
+        var prompts = new FakePrompts(prompt -> {
+            if (!prompt.title().startsWith("Chiave cambiata")) {
+                return Optional.of(List.of("segreta"));
+            }
+            // The check can take minutes, and servers close the connections that do not log in.
+            connected.add(!waitUntilClosed(server));
+            return Optional.of(List.of("256 " + fingerprint + " root@server (ECDSA)"));
+        });
+        new Output(open(host, prompts)).await("90x30]");
+
+        assertEquals(List.of(false), connected, "the connection must be closed while the user checks the key");
+        assertEquals(2, prompts.asked.size(), prompts.titles().toString());
+        var review = prompts.asked.getFirst();
+        assertTrue(review.message().contains(HostKeyChanged.fingerprint(old)));
+        assertTrue(review.message().contains(fingerprint));
+        assertTrue(review.command().endsWith("ssh_host_ecdsa_key.pub"), review.command());
+        assertEquals(List.of(ec.getPublic()), knownHosts.keys(host));
+        assertTrue(Files.readString(knownHosts.backupFile()).contains(PublicKeyEntry.toString(old)));
+        assertEquals(List.of("segreta"), server.passwords);
+
+        var again = FakePrompts.answering("segreta");
+        open(host, again);
+        assertEquals(1, again.asked.size(), "the new key must be trusted now");
+    }
+
+    /** Without its own check, a missing entry would make the host look new, and one click would be enough. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void acceptsOnlyTheCheckedKeyWhenItConnectsAgain(boolean deleteFile) throws Exception {
+        var checked = TestServer.ecKey();
+        var server = register(new TestServer(checked, "segreta")).start();
+        var host = host(server, AuthMethod.PASSWORD);
+        knownHosts.add(host, TestServer.ecKey().getPublic());
+        var attacker = KeyPairProvider.wrap(TestServer.ecKey());
+        var sessions = new AtomicInteger();
+        server.server.addSessionListener(new SessionListener() {
+            @Override
+            public void sessionCreated(Session session) {
+                if (sessions.incrementAndGet() == 2) {
+                    server.server.setKeyPairProvider(attacker);
+                    ((ServerSession) session).setKeyPairProvider(attacker);
+                    if (deleteFile) {
+                        try {
+                            Files.delete(knownHosts.userFile());
+                        } catch (IOException e) {
+                            throw new UncheckedIOException(e);
+                        }
+                    }
+                }
+            }
+        });
+        var prompts = new FakePrompts(prompt -> Optional.of(prompt.fields().isEmpty() ? List.of()
+                : List.of(HostKeyChanged.fingerprint(checked.getPublic()))));
+
+        assertTrue(failure(host, prompts).startsWith("CHIAVE DELL'HOST CAMBIATA"));
+        assertEquals(2, sessions.get());
+        assertEquals(1, prompts.asked.size(), prompts.titles().toString());
+        assertTrue(server.passwords.isEmpty());
+    }
+
+    @Test
+    void revokedAndSharedKeysCannotBeReplaced() throws Exception {
+        var key = TestServer.ecKey();
+        var server = register(new TestServer(key, "segreta")).start();
+        var host = host(server, AuthMethod.PASSWORD);
+        var old = PublicKeyEntry.toString(TestServer.ecKey().getPublic());
+        var prompts = FakePrompts.answering(HostKeyChanged.fingerprint(key.getPublic()));
+        for (var contents : List.of(
+                host.address() + " " + old + "\n@revoked * " + PublicKeyEntry.toString(key.getPublic()) + "\n",
+                "[127.0.0.*]:" + host.port() + " " + old + "\n")) {
+            Files.writeString(knownHosts.userFile(), contents);
+            var problem = failure(host, prompts);
+            assertTrue(contents.contains("revoked") ? problem.startsWith("CHIAVE DELL'HOST REVOCATA")
+                    : problem.startsWith("CHIAVE DELL'HOST CAMBIATA") && problem.contains("altri host"), problem);
+            assertEquals(contents, Files.readString(knownHosts.userFile()));
+        }
+        assertEquals(List.of(), prompts.asked);
+        assertTrue(server.passwords.isEmpty());
+    }
+
+    private static boolean waitUntilClosed(TestServer server) {
+        try {
+            return Fx.waitUntil(() -> server.server.getActiveSessions().isEmpty(), 5_000);
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test
@@ -229,6 +345,29 @@ class SshTerminalTest {
         var problem = assertThrows(SshFailure.class, () -> open(route, environment(), prompts));
         assertTrue(problem.getMessage().startsWith("CHIAVE DELL'HOST CAMBIATA"), problem.getMessage());
         assertEquals(List.of("password-finale"), destination.passwords);
+
+        // Both keys can be replaced, each one for its own host.
+        knownHosts.replace(jumpHost, knownHosts.keys(jumpHost), TestServer.ecKey().getPublic());
+        var review = new FakePrompts(prompt -> {
+            boolean forJump = prompt.title().contains(jumpHost.address());
+            return Optional.of(List.of(!prompt.title().startsWith("Chiave cambiata")
+                    ? forJump ? "password-jump" : "password-finale"
+                    : HostKeyChanged.fingerprint(hostKey(forJump ? jump : destination))));
+        });
+        new Output(open(route, environment(), review)).await("90x30]");
+        assertEquals(List.of("Chiave cambiata: " + jumpHost.address(), "Password per " + jumpHost.label(),
+                "Chiave cambiata: " + finalHost.address(), "Password per " + finalHost.label()), review.titles());
+        assertEquals(List.of(hostKey(jump)), knownHosts.keys(jumpHost));
+        assertEquals(List.of(hostKey(destination)), knownHosts.keys(finalHost));
+        assertFalse(jump.passwords.contains("password-finale") || destination.passwords.contains("password-jump"));
+    }
+
+    private static PublicKey hostKey(TestServer server) {
+        try {
+            return server.server.getKeyPairProvider().loadKeys(null).iterator().next().getPublic();
+        } catch (IOException | GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test

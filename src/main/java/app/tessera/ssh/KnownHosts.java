@@ -1,6 +1,7 @@
 package app.tessera.ssh;
 
-import org.apache.sshd.client.config.hosts.KnownHostEntry;
+import app.tessera.storage.PrivateFile;
+import org.apache.sshd.client.config.hosts.KnownHostHashValue;
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.apache.sshd.common.config.keys.PublicKeyEntryResolver;
@@ -10,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,10 +23,12 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
- * Host keys in OpenSSH format. New keys are added to the user's file; the others are only read.
+ * Host keys in OpenSSH format. Only the user's file is changed; the others are only read.
  * Host certificates are not supported, so {@code @cert-authority} lines are ignored.
  */
 public final class KnownHosts {
@@ -39,14 +43,62 @@ public final class KnownHosts {
         REVOKED
     }
 
-    private record Entry(KnownHostEntry host, PublicKey key) {
+    private record Entry(PublicKey key, boolean revoked) {
+    }
 
-        private boolean revoked() {
-            return "revoked".equals(host.getMarker());
+    /**
+     * A line about some hosts. Names are compared as OpenSSH does. SSHD does it in another way, and
+     * for example it does not apply {@code @revoked *} to ports other than the default one.
+     */
+    private record Line(String names, String key, boolean revoked) {
+
+        /** Empty for comments, for lines that are not valid and for the ones that are not supported. */
+        private static Optional<Line> parse(String text) {
+            var fields = text.strip().split("\\s+", 2);
+            boolean marked = fields[0].startsWith("@");
+            if (fields[0].startsWith("#") || marked && !fields[0].equals("@revoked")) {
+                return Optional.empty();
+            }
+            var parts = (marked ? fields.length < 2 ? "" : fields[1] : text.strip()).split("\\s+", 2);
+            return parts.length < 2 || !parts[1].matches("\\S+\\s+\\S.*")
+                    ? Optional.empty()
+                    : Optional.of(new Line(parts[0], parts[1], marked));
+        }
+
+        private boolean isFor(SshHost host) {
+            if (names.startsWith("|")) {
+                return KnownHostHashValue.parse(names).isHostMatch(host.host(), host.port());
+            }
+            boolean found = false;
+            for (var name : names.split(",")) {
+                boolean excluded = name.startsWith("!");
+                if (matches(excluded ? name.substring(1) : name, host.address())) {
+                    if (excluded) {
+                        return false;
+                    }
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        private static boolean matches(String pattern, String address) {
+            var expression = new StringBuilder();
+            for (var character : pattern.split("")) {
+                expression.append(switch (character) {
+                    case "*" -> ".*";
+                    case "?" -> ".";
+                    default -> Pattern.quote(character);
+                });
+            }
+            return Pattern.compile(expression.toString(), Pattern.CASE_INSENSITIVE).matcher(address).matches();
         }
     }
 
     private static final Logger LOG = LoggerFactory.getLogger(KnownHosts.class);
+
+    /** Comments may use any encoding. This one keeps every byte, and no decoding error can hide a line. */
+    private static final Charset ENCODING = StandardCharsets.ISO_8859_1;
 
     private final Path userFile;
     private final List<Path> readOnlyFiles;
@@ -62,14 +114,14 @@ public final class KnownHosts {
 
     public synchronized Verdict check(SshHost host, PublicKey key) throws IOException {
         var entries = entriesFor(host);
-        if (entries.stream().anyMatch(entry -> entry.revoked() && KeyUtils.compareKeys(entry.key(), key))) {
+        if (isRevoked(entries, key)) {
             return Verdict.REVOKED;
         }
-        var valid = entries.stream().filter(entry -> !entry.revoked()).toList();
+        var valid = validKeys(entries);
         if (valid.isEmpty()) {
             return Verdict.UNKNOWN;
         }
-        return valid.stream().anyMatch(entry -> KeyUtils.compareKeys(entry.key(), key))
+        return valid.stream().anyMatch(known -> KeyUtils.compareKeys(known, key))
                 ? Verdict.TRUSTED
                 : Verdict.CHANGED;
     }
@@ -90,7 +142,7 @@ public final class KnownHosts {
         switch (check(host, key)) {
             case TRUSTED -> { }
             case CHANGED, REVOKED -> throw new IOException("The host key changed while waiting for an answer");
-            case UNKNOWN -> append(host.address() + " " + PublicKeyEntry.toString(key) + "\n");
+            case UNKNOWN -> append(line(host, key));
         }
     }
 
@@ -116,37 +168,192 @@ public final class KnownHosts {
         }
     }
 
-    private List<Entry> entriesFor(SshHost host) throws IOException {
-        var entries = new ArrayList<Entry>();
-        readInto(entries, userFile, host);
+    /** Valid keys known for a host. */
+    public synchronized List<PublicKey> keys(SshHost host) throws IOException {
+        return validKeys(entriesFor(host));
+    }
+
+    /** Where {@link #replace} saves the previous contents. Not the name used by {@code ssh-keygen}. */
+    public Path backupFile() {
+        return userFile.resolveSibling(userFile.getFileName() + ".tessera-backup");
+    }
+
+    /** Explains to the user why {@link #replace} cannot change the keys of a host, if so. */
+    public synchronized Optional<String> replaceProblem(SshHost host) throws IOException {
         for (var file : readOnlyFiles) {
-            readInto(entries, file, host);
+            int number = 0;
+            for (var line : lines(read(file))) {
+                number++;
+                if (isValidFor(line, host)) {
+                    return Optional.of("La chiave salvata è alla riga " + number + " di " + file
+                            + ", un file di sistema che Tessera non modifica");
+                }
+            }
+        }
+        try {
+            without(read(userFile), host);
+            return Optional.empty();
+        } catch (SharedLineException e) {
+            return Optional.of(e.getMessage());
+        }
+    }
+
+    /**
+     * Replaces every key of a host, at its port only, with one that the user checked. The other
+     * lines do not change. Fails, without changing the file, if the result would not be certain.
+     *
+     * @param expected the keys that the user saw as the known ones
+     */
+    public synchronized void replace(SshHost host, List<PublicKey> expected, PublicKey key) throws IOException {
+        var problem = replaceProblem(host);
+        if (problem.isPresent()) {
+            throw new IOException(problem.get());
+        }
+        try (var file = FileChannel.open(userFile, StandardOpenOption.READ, StandardOpenOption.WRITE);
+             var _ = file.lock()) {
+            // Opening and closing the file again would release the lock, so it is read from here.
+            var before = readAll(file);
+            var entries = parse(before, userFile, host);
+            for (var other : readOnlyFiles) {
+                entries.addAll(parse(read(other), other, host));
+            }
+            if (isRevoked(entries, key)) {
+                throw new IOException("La nuova chiave è stata revocata");
+            }
+            var current = validKeys(entries);
+            if (!current.isEmpty() && current.stream().allMatch(known -> KeyUtils.compareKeys(known, key))) {
+                // Already replaced, for example from another pane.
+                return;
+            }
+            if (!sameKeys(current, expected)) {
+                throw new IOException("Le chiavi salvate sono cambiate nel frattempo");
+            }
+            var kept = without(before, host);
+            var after = kept + (kept.isEmpty() || kept.endsWith("\n") ? "" : "\n") + line(host, key);
+            var result = validKeys(parse(after, userFile, host));
+            if (result.size() != 1 || !KeyUtils.compareKeys(result.getFirst(), key)) {
+                throw new IOException("Il risultato non sarebbe corretto");
+            }
+            PrivateFile.replace(backupFile(), before.getBytes(ENCODING));
+            // OpenSSH does not use locks.
+            if (!read(userFile).equals(before)) {
+                throw new IOException("Il file è cambiato nel frattempo");
+            }
+            PrivateFile.replace(userFile, after.getBytes(ENCODING));
+        }
+    }
+
+    /** A line that also applies to hosts that cannot be listed. */
+    private static final class SharedLineException extends IOException {
+
+        private SharedLineException(String message) {
+            super(message);
+        }
+    }
+
+    /** Removes a host, at its port only, from the lines of valid keys. Also when the type of key is not supported. */
+    private String without(String contents, SshHost host) throws SharedLineException {
+        var result = new StringBuilder();
+        int number = 0;
+        for (var line : lines(contents)) {
+            number++;
+            if (!isValidFor(line, host)) {
+                result.append(line);
+                continue;
+            }
+            var start = line.length() - line.stripLeading().length();
+            var names = line.stripLeading().split("\\s", 2)[0];
+            if (names.startsWith("|")) {
+                // A hashed line has only one name.
+                continue;
+            }
+            var all = List.of(names.split(","));
+            var others = all.stream().filter(name -> !name.equalsIgnoreCase(host.address())).toList();
+            if (others.size() == all.size() || all.stream().anyMatch(name -> name.matches(".*[*?!].*"))) {
+                throw new SharedLineException("La riga " + number + " di " + userFile
+                        + " può valere anche per altri host, quindi Tessera non la modifica");
+            }
+            if (!others.isEmpty()) {
+                result.append(line, 0, start).append(String.join(",", others))
+                        .append(line.substring(start + names.length()));
+            }
+        }
+        return result.toString();
+    }
+
+    private static String line(SshHost host, PublicKey key) {
+        return host.address() + " " + PublicKeyEntry.toString(key) + "\n";
+    }
+
+    private static boolean isRevoked(List<Entry> entries, PublicKey key) {
+        return entries.stream().anyMatch(entry -> entry.revoked() && KeyUtils.compareKeys(entry.key(), key));
+    }
+
+    private static List<PublicKey> validKeys(List<Entry> entries) {
+        return entries.stream().filter(entry -> !entry.revoked()).map(Entry::key).toList();
+    }
+
+    private static boolean sameKeys(List<PublicKey> first, List<PublicKey> second) {
+        return containsAll(first, second) && containsAll(second, first);
+    }
+
+    private static boolean containsAll(List<PublicKey> keys, List<PublicKey> others) {
+        return others.stream().allMatch(other -> keys.stream().anyMatch(key -> KeyUtils.compareKeys(key, other)));
+    }
+
+    private List<Entry> entriesFor(SshHost host) throws IOException {
+        var entries = parse(read(userFile), userFile, host);
+        for (var file : readOnlyFiles) {
+            entries.addAll(parse(read(file), file, host));
         }
         return entries;
     }
 
-    private static void readInto(List<Entry> entries, Path file, SshHost host) throws IOException {
-        if (!Files.exists(file)) {
-            return;
-        }
-        int number = 0;
-        // Comments may use any encoding, and a decoding error must not hide the other lines.
-        for (var line : Files.readAllLines(file, StandardCharsets.ISO_8859_1)) {
-            number++;
-            if (line.isBlank() || line.stripLeading().startsWith("#")) {
-                continue;
+    private static String read(Path file) throws IOException {
+        return Files.exists(file) ? new String(Files.readAllBytes(file), ENCODING) : "";
+    }
+
+    private static String readAll(FileChannel file) throws IOException {
+        var bytes = ByteBuffer.allocate(Math.toIntExact(file.size()));
+        while (bytes.hasRemaining()) {
+            if (file.read(bytes, bytes.position()) < 0) {
+                throw new IOException("Il file è cambiato nel frattempo");
             }
+        }
+        return new String(bytes.array(), ENCODING);
+    }
+
+    /** The lines, each with its own ending. */
+    private static List<String> lines(String contents) {
+        return contents.isEmpty() ? List.of() : List.of(contents.split("(?<=\n)"));
+    }
+
+    private static List<Entry> parse(String contents, Path file, SshHost host) {
+        var entries = new ArrayList<Entry>();
+        int number = 0;
+        for (var text : lines(contents)) {
+            number++;
             try {
-                var entry = KnownHostEntry.parseKnownHostEntry(line.strip());
-                if (entry == null || "cert-authority".equals(entry.getMarker())
-                        || !entry.isHostMatch(host.host(), host.port())) {
-                    continue;
+                var line = Line.parse(text).filter(found -> found.isFor(host));
+                if (line.isPresent()) {
+                    var key = PublicKeyEntry.parsePublicKeyEntry(line.get().key())
+                            .resolvePublicKey(null, Map.of(), PublicKeyEntryResolver.FAILING);
+                    entries.add(new Entry(key, line.get().revoked()));
                 }
-                var key = entry.getKeyEntry().resolvePublicKey(null, Map.of(), PublicKeyEntryResolver.FAILING);
-                entries.add(new Entry(entry, key));
             } catch (IOException | GeneralSecurityException | RuntimeException e) {
                 LOG.warn("Ignoring line {} of {}: {}", number, file, e.getClass().getSimpleName());
             }
+        }
+        return entries;
+    }
+
+    /** Whether a line trusts a key for this host, even if the type of the key is not supported. */
+    private static boolean isValidFor(String text, SshHost host) {
+        try {
+            return Line.parse(text).filter(line -> !line.revoked() && line.isFor(host)).isPresent();
+        } catch (RuntimeException _) {
+            // The hash is not valid.
+            return false;
         }
     }
 }

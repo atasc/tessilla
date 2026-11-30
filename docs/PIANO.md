@@ -207,8 +207,14 @@ record Child(LayoutNode node, double weight) {}
 
 - Ordine in modalità automatica: agent, chiave, keyboard-interactive, password, secondo i metodi
   ammessi dal server. Se l'utente sceglie un metodo, si usa solo quello.
-- Host sconosciuto: si mostra l'impronta SHA-256 e si chiede conferma. Chiave cambiata o revocata:
-  connessione bloccata, senza un pulsante per ignorare il problema.
+- Host sconosciuto: si mostra l'impronta SHA-256 e si chiede conferma. Chiave revocata:
+  connessione sempre bloccata.
+- Chiave cambiata: la connessione viene chiusa e **non c'è un pulsante per ignorare il problema**.
+  Tessera mostra le impronte e il comando per leggere quella sul server. Continua solo se si incolla
+  l'impronta verificata altrove; quella mostrata non si può copiare. Vale anche per i jump host.
+  - In `known_hosts` sostituisce solo le chiavi di quell'host e di quella porta, dopo aver salvato
+    `known_hosts.tessera-backup`. Non modifica le righe con `*`, `?` o `!` né i file di sistema.
+  - Si riconnette accettando solo la chiave verificata. Se ne arriva un'altra, si blocca.
 - Password e chiavi non vengono mai inviate prima di aver verificato l'host. Con un jump host si
   verificano entrambe le chiavi e le credenziali di un host non vengono mai provate sull'altro.
 - Canale shell con PTY `xterm-256color`, ridimensionamento, keepalive e timeout. Alla disconnessione
