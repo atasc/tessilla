@@ -93,6 +93,40 @@ class ConnectionSharingTest {
         assertEquals(2, server.passwords.size(), "a closed connection must not be reused");
     }
 
+    /** Something that never finishes, for example because the server is stuck, must not keep it open. */
+    @Test
+    void closedTerminalsKeepTheirConnectionOnlyForAShortTime() throws Exception {
+        var server = server();
+        var prompts = FakePrompts.answering("segreta");
+        var spec = ConnectionSpec.shared(route(server));
+
+        var quick = open(spec, prompts);
+        var files = quick.files().orElseThrow();
+        var first = files.hold();
+        var second = files.hold();
+        quick.close();
+        first.close();
+        first.close();
+        Thread.sleep(500);
+        assertEquals(1, sessions(server), "something still needs the connection");
+        assertEquals(0, shells(server));
+        // Java waits only for threads like this one before it ends.
+        assertTrue(Thread.getAllStackTraces().keySet().stream()
+                .anyMatch(thread -> thread.getName().equals("ssh-finish") && !thread.isDaemon()));
+        second.close();
+        assertTrue(Fx.waitUntil(() -> sessions(server) == 0, 2_000), "the connection was not closed");
+        assertThrows(IOException.class, files::hold);
+
+        var stuck = open(spec, prompts);
+        var never = stuck.files().orElseThrow();
+        never.hold();
+        long start = System.nanoTime();
+        stuck.close();
+        assertTrue(Fx.waitUntil(() -> sessions(server) == 0, 8_000), "the connection is still open");
+        assertTrue(System.nanoTime() - start > 4_000_000_000L, "closed too early");
+        assertThrows(IOException.class, never::hold);
+    }
+
     @Test
     void onlyEqualConnectionsAreShared() throws Exception {
         var server = server();

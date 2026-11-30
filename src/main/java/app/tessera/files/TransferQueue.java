@@ -187,6 +187,7 @@ public final class TransferQueue implements AutoCloseable {
 
     private void run(Transfer transfer) {
         boolean allowed = false;
+        FileSource.Hold hold = null;
         try {
             while (!allowed) {
                 if (transfer.stop() != Stop.NONE) {
@@ -194,6 +195,8 @@ public final class TransferQueue implements AutoCloseable {
                 }
                 allowed = channels.tryAcquire(CHANNEL_WAIT_MILLIS, TimeUnit.MILLISECONDS);
             }
+            // Until the end, because incomplete files are removed after the transfer stops.
+            hold = source.hold();
             synchronized (this) {
                 if (transfer.stop() != Stop.NONE) {
                     return;
@@ -225,6 +228,9 @@ public final class TransferQueue implements AutoCloseable {
             synchronized (this) {
                 open.remove(transfer);
                 pending.remove(transfer);
+            }
+            if (hold != null) {
+                hold.close();
             }
         }
     }

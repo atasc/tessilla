@@ -86,6 +86,8 @@ tasks.withType<JavaCompile>().configureEach {
 tasks.test {
     useJUnitPlatform()
     jvmArgumentProviders.add(RuntimeArguments(javafx))
+    // The shells started by the tests must never change the history of the user, see TestShell.
+    environment("HISTFILE", "")
     // Lets the tests replace the clipboard of the desktop with their own, see Fx.
     jvmArgs("--add-opens=javafx.graphics/javafx.scene.input=ALL-UNNAMED")
     // UI tests save snapshots here for visual inspection.
