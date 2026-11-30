@@ -74,6 +74,11 @@
     -fx-padding: 10 0 0 0;
 }
 
+.settings-buttons .app-version {
+    -fx-alignment: center;
+    -fx-text-fill: -tessera-text-muted;
+}
+
 .hosts-pane #host-notice, .hosts-pane #backup-notice {
     -fx-text-fill: -tessera-success-text;
 }

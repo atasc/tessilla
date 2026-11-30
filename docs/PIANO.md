@@ -373,6 +373,8 @@ e dopo una sospensione.
   terminali né segreti. Le shell locali ripartono da capo; SSH chiede conferma. Massimo 10 finestre, con
   50 pannelli ciascuna (da M7).
   Solo la prima istanza di Tessera usa il file. Disattivando il ripristino, il file viene eliminato.
+- **Versione:** è in basso nelle preferenze. Gradle la prende da `build.gradle.kts`, senza `-SNAPSHOT`, e
+  la scrive nelle risorse (`version.properties`).
 - **Pacchetto:** `./gradlew packageDeb` crea `build/distributions/tessera_0.8.0_amd64.deb`, con runtime
   Java e JavaFX nel module path. `-PruntimeJdk=/percorso` sceglie il JDK 27 da includere.
 - **Icona:** disegno originale in `packaging/icons`, usato da finestre, barra delle applicazioni e
