@@ -165,6 +165,35 @@ class ResumeTest {
         assertClean();
     }
 
+    /** Closing the terminal used to close the connection before the incomplete file was removed. */
+    @ParameterizedTest
+    @EnumSource(FileAccess.Protocol.class)
+    void closingTheTerminalStillRemovesIncompleteFiles(FileAccess.Protocol protocol) throws Exception {
+        var file = big(local.resolve("grande.bin"), 7);
+        for (int i = 0; i < 4; i++) {
+            var session = connect(protocol, "");
+            var queue = queue(session);
+            var transfer = queue.upload(List.of(file), remote.toString(), Conflict.SKIP);
+            awaitBytes(transfer);
+            queue.close();
+            session.close();
+            assertEquals(State.CANCELLED, finished(transfer).state());
+            assertEquals("", transfer.progress().message());
+            assertClean();
+            assertThrows(IOException.class, () -> {
+                // The connection may end a moment after the last file is removed.
+                assertTrue(Fx.waitUntil(() -> {
+                    try (var _ = session.files().orElseThrow().hold()) {
+                        return false;
+                    } catch (IOException _) {
+                        return true;
+                    }
+                }, 5_000), "the connection is still kept open");
+                session.files().orElseThrow().hold();
+            });
+        }
+    }
+
     /** The remaining data must not reach the shell, which would run it: with "sudo su -", as root. */
     @ParameterizedTest
     @ValueSource(strings = {"scp", "head"})

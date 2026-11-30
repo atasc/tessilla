@@ -46,6 +46,8 @@ public final class OpenSshServer implements AutoCloseable {
                 PasswordAuthentication no
                 KbdInteractiveAuthentication no
                 Subsystem sftp internal-sftp
+                # The shells are those of the real user, whose history must stay as it is.
+                SetEnv HISTFILE=
                 %s
                 """.formatted(port, hostKey, key, options));
         process = new ProcessBuilder(SSHD.toString(), "-D", "-f", config.toString())

@@ -165,7 +165,8 @@ public final class ConnectionPool {
                 removeIfUnused(spec, slot);
             }
         }
-        Thread.ofPlatform().name("ssh-close").start(shared.connection::close);
+        // Never a daemon, which it could inherit, so Tessera waits for it before it ends.
+        Thread.ofPlatform().daemon(false).name("ssh-close").start(shared.connection::close);
     }
 
     /** Forgets the specification too, because it can contain a password. */

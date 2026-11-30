@@ -75,7 +75,8 @@ final class FileCopier {
 
     /** Deletes a reserved incomplete file. If that is not possible, it can still be found later. */
     void discard(Partial partial) {
-        try (var remote = partial.key().direction() == Direction.UPLOAD ? source.open() : null) {
+        try (var _ = source.hold();
+             var remote = partial.key().direction() == Direction.UPLOAD ? source.open() : null) {
             delete(remote, partial);
         } catch (IOException | RuntimeException e) {
             LOG.warn("Could not remove an incomplete file: {}", e.getClass().getSimpleName());
