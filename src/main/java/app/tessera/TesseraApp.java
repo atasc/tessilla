@@ -10,6 +10,7 @@ import app.tessera.ssh.SshEnvironment;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
 import app.tessera.terminal.TerminalSession;
+import app.tessera.ui.AppIcon;
 import app.tessera.ui.CredentialsPane;
 import app.tessera.ui.HostsPane;
 import app.tessera.ui.SettingsPane;
@@ -86,7 +87,7 @@ public final class TesseraApp extends Application {
             Platform.runLater(() -> lock.setDisable(!unlocked));
         });
         startAutomaticLock();
-        trackUse(stage);
+        prepare(stage);
         var settingsProblem = loadSettings();
         applySettings(workspace);
 
@@ -138,7 +139,7 @@ public final class TesseraApp extends Application {
         window.setTitle("Host SSH - Tessera");
         window.setScene(new Scene(hosts, 620, 560));
         window.setOnHidden(_ -> hostsWindow = null);
-        trackUse(window);
+        prepare(window);
         window.show();
     }
 
@@ -161,7 +162,7 @@ public final class TesseraApp extends Application {
             credentials.close();
             credentialsWindow = null;
         });
-        trackUse(window);
+        prepare(window);
         window.show();
     }
 
@@ -183,7 +184,7 @@ public final class TesseraApp extends Application {
         window.setTitle("Impostazioni - Tessera");
         window.setScene(new Scene(pane, 620, 620));
         window.setOnHidden(_ -> settingsWindow = null);
-        trackUse(window);
+        prepare(window);
         window.show();
     }
 
@@ -239,7 +240,9 @@ public final class TesseraApp extends Application {
         alert.showAndWait();
     }
 
-    private void trackUse(Stage window) {
+    /** Gives a window its icon, and counts what the user does in it as use of Tessera. */
+    private void prepare(Stage window) {
+        AppIcon.apply(window);
         window.addEventFilter(InputEvent.ANY, _ -> autoLock.touch());
     }
 

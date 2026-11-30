@@ -307,6 +307,9 @@ e dopo una sospensione.
   Solo la prima istanza di Tessera usa il file. Disattivando il ripristino, il file viene eliminato.
 - **Pacchetto:** `./gradlew packageDeb` crea `build/distributions/tessera_0.1.0_amd64.deb`, con runtime
   Java e JavaFX nel module path. `-PruntimeJdk=/percorso` sceglie il JDK 27 da includere.
+- **Icona:** disegno originale in `packaging/icons`, usato da finestre, barra delle applicazioni e
+  pacchetto. `render.sh` ricrea i PNG. Con X11 JavaFX passa al desktop solo quella da 128 pixel, che il
+  desktop adatta: la versione semplificata (16-32 pixel) per ora non viene usata dalle finestre.
 - **Licenze:** quelle delle librerie stanno in `licenses/` dentro il pacchetto. I testi che mancano nei
   JAR sono copie originali in `packaging/licenses`, con le fonti in `SOURCES.txt`. Se una libreria non
   ha una licenza, il pacchetto non viene creato. Le librerie native contengono anche simdutf, Highway,
