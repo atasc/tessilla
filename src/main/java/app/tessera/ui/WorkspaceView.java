@@ -18,6 +18,7 @@ import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -29,6 +30,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -334,6 +336,8 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
                 apply(workspace.focus(pane));
             }
         });
+        terminal.setOnMenuRequest(event ->
+                showMenu(terminalMenu(pane), terminal, event.getScreenX(), event.getScreenY()));
         frame.menuButton().setOnAction(_ ->
                 showMenu(paneMenu(pane), frame.menuButton()));
         frame.header().setOnContextMenuRequested(event -> {
@@ -516,6 +520,28 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
                 item("Chiudi pannello", () -> closePane(pane)));
     }
 
+    /** Menu for a right click inside a terminal: only what is used most often. */
+    ContextMenu terminalMenu(PaneId pane) {
+        var terminal = frames.get(pane).terminal();
+        var copy = item(Command.COPY.label(), terminal::copy);
+        copy.setDisable(!terminal.canCopy());
+        var paste = item(Command.PASTE.label(), terminal::paste);
+        paste.setDisable(!terminal.canPaste());
+
+        var split = new Menu("Dividi");
+        for (var side : List.of(Side.RIGHT, Side.BOTTOM, Side.LEFT, Side.TOP)) {
+            split.getItems().add(item(name(side), () -> split(pane, side)));
+        }
+
+        return new ContextMenu(
+                copy, paste,
+                new SeparatorMenuItem(),
+                item("Nuovo terminale", this::newTab),
+                new SeparatorMenuItem(),
+                item("Chiudi", () -> closePane(pane)),
+                split);
+    }
+
     ContextMenu tabMenu(TabId tab) {
         int index = workspace.tabs().indexOf(workspace.tab(tab));
         var left = item("Sposta a sinistra", () -> moveTab(tab, -1));
@@ -595,6 +621,8 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
     private void installShortcuts() {
         shortcuts.register(Command.NEW_TAB, this::newTab);
+        shortcuts.register(Command.COPY, () -> onInput(TextInputControl::copy, TerminalPane::copy));
+        shortcuts.register(Command.PASTE, () -> onInput(TextInputControl::paste, TerminalPane::paste));
         shortcuts.register(Command.CLOSE_PANE, () -> onFocused(this::closePane));
         shortcuts.register(Command.SPLIT_RIGHT, () -> onFocused(pane -> split(pane, Side.RIGHT)));
         shortcuts.register(Command.SPLIT_BELOW, () -> onFocused(pane -> split(pane, Side.BOTTOM)));
@@ -618,6 +646,23 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         shortcuts.register(Command.SWAP_DOWN, () -> apply(workspace.swapWithNeighbor(Side.BOTTOM)));
         shortcuts.setShortcuts(Settings.defaultShortcuts());
         shortcuts.install(this, () -> !tabBar.isEditing());
+    }
+
+    /**
+     * Acts on what has the keyboard: a password copied for a prompt must never end up in a terminal,
+     * so nothing happens if it is neither a field nor the terminal itself.
+     */
+    private void onInput(Consumer<TextInputControl> onField, Consumer<TerminalPane> onTerminal) {
+        if (getScene().getFocusOwner() instanceof TextInputControl field) {
+            onField.accept(field);
+        } else {
+            onFocused(pane -> {
+                var terminal = frames.get(pane).terminal();
+                if (Focus.isInside(terminal.view())) {
+                    onTerminal.accept(terminal);
+                }
+            });
+        }
     }
 
     private void onFocused(Consumer<PaneId> action) {

@@ -3,6 +3,7 @@ package app.tessera.testing;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.Clipboard;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -32,7 +33,23 @@ public final class Fx {
             throw new IllegalStateException("JavaFX did not start");
         }
         Platform.setImplicitExit(false);
+        isolateClipboard();
         started = true;
+    }
+
+    /** Makes every test use a clipboard of its own: the one of the desktop belongs to the user. */
+    private static void isolateClipboard() throws Exception {
+        call(() -> {
+            var local = Clipboard.class.getDeclaredMethod("getLocalClipboardImpl");
+            local.setAccessible(true);
+            var system = Clipboard.class.getDeclaredField("systemClipboard");
+            system.setAccessible(true);
+            system.set(null, local.invoke(null));
+            if (Clipboard.getSystemClipboard() != local.invoke(null)) {
+                throw new IllegalStateException("The tests would use the real clipboard");
+            }
+            return null;
+        });
     }
 
     public static <T> T call(Callable<T> action) throws Exception {
