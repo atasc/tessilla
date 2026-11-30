@@ -64,3 +64,9 @@
 .text-input {
     -fx-prompt-text-fill: -tessera-text-muted;
 }
+
+/* By default it uses the color of the borders, which is too light in the dark theme. */
+.tab-pane > .tab-header-area > .tab-header-background {
+    -fx-background-color: -tessera-border, -tessera-window;
+    -fx-background-insets: 0, 0 0 1 0;
+}

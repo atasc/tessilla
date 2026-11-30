@@ -38,6 +38,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -117,10 +118,11 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         return button;
     }
 
-    /** Adds a button beside the tabs that opens a menu, created each time. */
-    public Button addMenu(String text, Supplier<ContextMenu> menu) {
-        var button = tabBar.addButton(text, () -> { });
-        button.setOnAction(_ -> showMenu(menu.get(), button));
+    /** Like {@link #addCommand}, but the button shows a symbol and its tooltip says what it does. */
+    public Button addIconCommand(Command command, String symbol, Runnable action) {
+        var button = addCommand(command, action);
+        button.setText(symbol);
+        button.setAccessibleText(command.label());
         return button;
     }
 
@@ -136,7 +138,10 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         shortcuts.setShortcuts(settings.shortcuts());
         buttons.forEach((command, button) -> {
             var shortcut = settings.shortcuts().get(command);
-            button.setTooltip(shortcut == null ? null : new Tooltip(shortcut.label()));
+            boolean symbol = !button.getText().equals(command.label());
+            var tooltip = Stream.of(symbol ? command.label() : "", shortcut == null ? "" : shortcut.label())
+                    .filter(text -> !text.isEmpty()).collect(Collectors.joining(" - "));
+            button.setTooltip(tooltip.isEmpty() ? null : new Tooltip(tooltip));
         });
     }
 

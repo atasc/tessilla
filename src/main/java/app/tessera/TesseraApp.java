@@ -9,7 +9,6 @@ import app.tessera.profile.SessionCatalog;
 import app.tessera.settings.Command;
 import app.tessera.settings.Settings;
 import app.tessera.settings.SettingsStore;
-import app.tessera.settings.Theme;
 import app.tessera.ssh.SshEnvironment;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
@@ -18,6 +17,7 @@ import app.tessera.ui.CredentialsPane;
 import app.tessera.ui.FileTools;
 import app.tessera.ui.HostsPane;
 import app.tessera.ui.SettingsPane;
+import app.tessera.ui.SettingsTabs;
 import app.tessera.ui.Themes;
 import app.tessera.ui.WindowFileDialogs;
 import app.tessera.ui.Windows;
@@ -79,7 +79,8 @@ public final class TesseraApp extends Application {
     private Settings settings = Settings.DEFAULT;
     private Stage settingsWindow;
     private Stage hostsWindow;
-    private Stage credentialsWindow;
+    /** Content of the settings window, while it is open. */
+    private SettingsTabs settingsTabs;
     private final List<MainWindow> mainWindows = new ArrayList<>();
     private final FileTools fileTools = new FileTools(new WindowFileDialogs(() -> current().stage(), themes),
             new PartialFiles(PartialFiles.defaultFile()), new Places(Places.defaultFile()));
@@ -111,10 +112,9 @@ public final class TesseraApp extends Application {
         workspace.setFileTools(fileTools);
         workspace.setWindows(windows);
         workspace.addCommand(Command.HOSTS, this::showHosts);
-        workspace.addCommand(Command.CREDENTIALS, () -> showCredentials(current().stage()));
         var lock = workspace.addCommand(Command.LOCK_VAULT, vault::lock);
-        workspace.addCommand(Command.SETTINGS, () -> showSettings(current().stage()));
-        workspace.addMenu("Tema", () -> themes.menu(theme -> chooseTheme(stage, theme)));
+        workspace.addIconCommand(Command.SETTINGS, "⋮", () -> showPreferences(current().stage()));
+        workspace.addShortcut(Command.CREDENTIALS, () -> showCredentials(current().stage()));
         workspace.addShortcut(Command.NEW_WINDOW, () -> windows.open().newTab());
         workspace.addShortcut(Command.QUIT, this::quit);
         workspace.apply(settings);
@@ -251,30 +251,17 @@ public final class TesseraApp extends Application {
         window.show();
     }
 
-    private void showCredentials(Stage owner) {
-        if (credentialsWindow != null) {
-            credentialsWindow.toFront();
-            credentialsWindow.requestFocus();
-            return;
-        }
-        var window = new Stage();
-        credentialsWindow = window;
-        var credentials = new CredentialsPane(vault,
-                id -> ProfileStore.open(ProfileStore.defaultFile()).usersOf(id),
-                System.getProperty("user.name"), current -> chooseKey(window, current),
-                question -> confirm(window, question, "Elimina"));
-        window.initOwner(owner);
-        window.setTitle("Credenziali - Tessera");
-        window.setScene(themes.install(new Scene(credentials, 620, 520)));
-        window.setOnHidden(_ -> {
-            credentials.close();
-            credentialsWindow = null;
-        });
-        prepare(window);
-        window.show();
+    private void showPreferences(Stage owner) {
+        openSettings(owner);
+        settingsTabs.showPreferences();
     }
 
-    private void showSettings(Stage owner) {
+    private void showCredentials(Stage owner) {
+        openSettings(owner);
+        settingsTabs.showCredentials();
+    }
+
+    private void openSettings(Stage owner) {
         if (settingsWindow != null) {
             settingsWindow.toFront();
             settingsWindow.requestFocus();
@@ -282,34 +269,29 @@ public final class TesseraApp extends Application {
         }
         var window = new Stage();
         settingsWindow = window;
-        var pane = new SettingsPane(settings, Appearance.fixedWidthFonts(), edited -> {
-            // The theme may have changed from its menu while this window was open.
-            var changed = edited.withTheme(themes.get());
+        var preferences = new SettingsPane(settings, Appearance.fixedWidthFonts(), changed -> {
             settingsStore.save(changed);
             settings = changed;
+            themes.set(settings.theme());
             mainWindows.forEach(open -> open.workspace().apply(settings));
             autoLock.setLimit(lockAfter(settings));
             saveLayout();
         }, window::close);
+        var credentials = new CredentialsPane(vault,
+                id -> ProfileStore.open(ProfileStore.defaultFile()).usersOf(id),
+                System.getProperty("user.name"), current -> chooseKey(window, current),
+                question -> confirm(window, question, "Elimina"));
+        settingsTabs = new SettingsTabs(preferences, credentials);
         window.initOwner(owner);
         window.setTitle("Impostazioni - Tessera");
-        window.setScene(themes.install(new Scene(pane, 620, 620)));
-        window.setOnHidden(_ -> settingsWindow = null);
+        window.setScene(themes.install(new Scene(settingsTabs, 620, 660)));
+        window.setOnHidden(_ -> {
+            credentials.close();
+            settingsWindow = null;
+            settingsTabs = null;
+        });
         prepare(window);
         window.show();
-    }
-
-    private void chooseTheme(Stage owner, Theme theme) {
-        themes.set(theme);
-        var changed = settings.withTheme(theme);
-        try {
-            settingsStore.save(changed);
-            settings = changed;
-        } catch (IOException e) {
-            LOG.warn("Could not save the theme", e);
-            showError(owner, "Impossibile salvare il tema",
-                    e.getMessage() + "\n\nIl tema resta attivo fino alla chiusura di Tessera.");
-        }
     }
 
     /** Opens the windows of the previous session, or a window with a new tab. */

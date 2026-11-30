@@ -49,10 +49,6 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
         });
     }
 
-    public Settings withTheme(Theme chosen) {
-        return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, chosen, shortcuts);
-    }
-
     public static Map<Command, Shortcut> defaultShortcuts() {
         var shortcuts = new EnumMap<Command, Shortcut>(Command.class);
         for (var command : Command.values()) {

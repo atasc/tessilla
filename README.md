@@ -20,12 +20,22 @@ principale che non si può recuperare. Scorciatoie e prossime tappe sono nel
 - Linux x86_64
 - JDK 27, con `JAVA_HOME` impostata
 - Il wrapper `./gradlew` (non serve un Gradle di sistema)
+- Xvfb per i test (`sudo apt install xvfb`)
 
 ## Comandi
 
 ```bash
 ./gradlew build
 ```
+
+I test aprono le loro finestre su uno schermo invisibile (Xvfb), quindi non prendono il focus. Per
+vederle sul desktop aggiungi `-PtestDisplay=desktop`. Per eseguire solo alcuni test:
+
+```bash
+./gradlew test --tests '*SettingsTabsTest'
+```
+
+Per avviare Tessera:
 
 ```bash
 ./gradlew run

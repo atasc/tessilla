@@ -25,7 +25,6 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
-import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
@@ -46,6 +45,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -305,7 +305,7 @@ class WorkspaceViewTest {
     @Test
     void commandsStayOnTheRight() throws Exception {
         var hosts = Fx.call(() -> view.addCommand(Command.HOSTS, () -> { }));
-        var last = Fx.call(() -> view.addCommand(Command.SETTINGS, () -> { }));
+        var last = Fx.call(() -> view.addIconCommand(Command.SETTINGS, "⋮", () -> { }));
         layout();
         double start = Fx.call(() -> hosts.localToScene(0, 0).getX());
         double end = Fx.call(() -> last.localToScene(last.getWidth(), 0).getX());
@@ -321,6 +321,22 @@ class WorkspaceViewTest {
         assertEquals(start, Fx.call(() -> hosts.localToScene(0, 0).getX()), 1);
         assertEquals(end, Fx.call(() -> last.localToScene(last.getWidth(), 0).getX()), 1);
         save("commands-many-tabs");
+    }
+
+    @Test
+    void symbolsSayWhatTheyDoInTheirTooltip() throws Exception {
+        var opened = new int[1];
+        var button = Fx.call(() -> view.addIconCommand(Command.SETTINGS, "⋮", () -> opened[0]++));
+        run(() -> view.apply(Settings.DEFAULT));
+        assertEquals("⋮", Fx.call(button::getText));
+        assertEquals("Impostazioni", Fx.call(button::getAccessibleText));
+        assertEquals("Impostazioni - Ctrl+Shift+P", Fx.call(() -> button.getTooltip().getText()));
+        run(button::fire);
+        key(KeyCode.P, true, true, false);
+        assertEquals(2, opened[0]);
+
+        run(() -> view.apply(new Settings("", 14, 15, true, Theme.SYSTEM, Map.of())));
+        assertEquals("Impostazioni", Fx.call(() -> button.getTooltip().getText()));
     }
 
     private PaneId focusedNow() {
@@ -741,7 +757,6 @@ class WorkspaceViewTest {
         split(Side.RIGHT);
         var pane = focused();
         var tab = tabHeader(tabOf(pane));
-        var button = Fx.call(() -> view.addMenu("Tema", () -> themes.menu(themes::set)));
         for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
             run(() -> themes.set(theme));
             layout();
@@ -749,7 +764,6 @@ class WorkspaceViewTest {
             Menus.assertReadable(() -> Menus.request(input, view.frame(pane).header()), theme, "menu-pane");
             Menus.assertReadable(() -> Menus.request(input, tab), theme, "menu-tab");
             Menus.assertReadable(() -> Menus.request(input, terminalOf(pane)), theme, "menu-terminal");
-            Menus.assertReadable(button::fire, theme, "menu-theme");
         }
     }
 
@@ -766,16 +780,6 @@ class WorkspaceViewTest {
                 assertEquals(expected.background(),
                         Fx.call(() -> view.frame(pane).terminal().view().getTheme().background()));
             }
-        }
-    }
-
-    @Test
-    void themeMenuSelectsTheCurrentThemeAndChangesIt() throws Exception {
-        for (var theme : Theme.values()) {
-            choose(() -> themes.menu(themes::set).getItems(), theme.label());
-            assertEquals(theme, Fx.call(themes::get));
-            assertEquals(List.of(theme.label()), Fx.call(() -> themes.menu(themes::set).getItems().stream()
-                    .filter(item -> ((RadioMenuItem) item).isSelected()).map(MenuItem::getText).toList()));
         }
     }
 
