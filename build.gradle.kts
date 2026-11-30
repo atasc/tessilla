@@ -84,11 +84,15 @@ tasks.test {
     systemProperty("tessera.snapshots", layout.buildDirectory.dir("snapshots").get().asFile.path)
 }
 
+// Covers "run" and the task that IntelliJ creates to run or debug a main method.
+tasks.withType<JavaExec>().configureEach {
+    jvmArgumentProviders.add(RuntimeArguments(javafx))
+}
+
 tasks.register<JavaExec>("run") {
     group = "application"
     description = "Runs Tessera."
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass = "app.tessera.TesseraApp"
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
-    jvmArgumentProviders.add(RuntimeArguments(javafx))
 }
