@@ -26,6 +26,8 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.net.ConnectException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.NoRouteToHostException;
 import java.net.UnknownHostException;
 import java.nio.channels.UnresolvedAddressException;
@@ -40,6 +42,9 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
@@ -50,7 +55,12 @@ import java.util.stream.IntStream;
  */
 final class SshHop implements AutoCloseable {
 
-    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(15);
+    /** Longest wait for the address of a name. The system can take much longer, for example without a VPN. */
+    private static final Duration LOOKUP_TIMEOUT = Duration.ofSeconds(10);
+    /** Enough for the system to try four times. A host that is off never answers. */
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
+    /** Longest wait for a single answer on an open connection. */
+    static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(15);
     /** Longest wait for the server. Time spent waiting for the user does not count. */
     static final Duration SERVER_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration AUTH_LIMIT = Duration.ofMinutes(15);
@@ -140,7 +150,8 @@ final class SshHop implements AutoCloseable {
         CoreModuleProperties.HEARTBEAT_NO_REPLY_MAX.set(client, MISSED_HEARTBEATS);
         client.start();
 
-        session = client.connect(host.user(), address, port).verify(CONNECT_TIMEOUT).getSession();
+        session = client.connect(host.user(), new InetSocketAddress(lookUp(address), port))
+                .verify(CONNECT_TIMEOUT).getSession();
         var authentication = session.auth();
         long deadline = System.nanoTime() + SERVER_TIMEOUT.toNanos();
         while (!authentication.await(Duration.ofMillis(100))) {
@@ -150,10 +161,38 @@ final class SshHop implements AutoCloseable {
             if (prompts.isWaiting()) {
                 deadline = System.nanoTime() + SERVER_TIMEOUT.toNanos();
             } else if (System.nanoTime() - deadline > 0) {
-                throw new SshFailure("Il server " + host.address() + " non risponde");
+                throw silent(null);
             }
         }
-        authentication.verify(CONNECT_TIMEOUT);
+        authentication.verify(ANSWER_TIMEOUT);
+    }
+
+    /** Looks up a name on another thread, because the system cannot be interrupted while it does. */
+    private InetAddress lookUp(String address) throws IOException {
+        var result = new CompletableFuture<InetAddress>();
+        Thread.ofPlatform().daemon().name("ssh-lookup").start(() -> {
+            try {
+                result.complete(InetAddress.getByName(address));
+            } catch (IOException | RuntimeException e) {
+                result.completeExceptionally(e);
+            }
+        });
+        try {
+            return result.get(LOOKUP_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            throw new SshCancelled();
+        } catch (TimeoutException e) {
+            throw new SshUnreachable("L'indirizzo di " + host.host() + " non è stato trovato in tempo. "
+                    + "Controlla la rete, il DNS e l'eventuale VPN", e);
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof IOException known ? known : new IOException(e.getCause());
+        }
+    }
+
+    private SshUnreachable silent(Throwable cause) {
+        return new SshUnreachable("Il server " + host.address() + " non risponde. Controlla che sia acceso, "
+                + "che indirizzo e porta siano giusti e che rete ed eventuale VPN funzionino", cause);
     }
 
     // --- Host key ---
@@ -442,19 +481,20 @@ final class SshHop implements AutoCloseable {
                     return new SshCancelled();
                 }
                 case UnknownHostException _ -> {
-                    return new SshFailure("Host " + host.host() + " non trovato", error);
+                    return new SshUnreachable("Host " + host.host() + " non trovato", error);
                 }
                 case UnresolvedAddressException _ -> {
-                    return new SshFailure("Host " + host.host() + " non trovato", error);
+                    return new SshUnreachable("Host " + host.host() + " non trovato", error);
                 }
                 case ConnectException _ -> {
-                    return new SshFailure("Connessione a " + host.address() + " rifiutata", error);
+                    return new SshUnreachable("Connessione a " + host.address() + " rifiutata", error);
                 }
                 case NoRouteToHostException _ -> {
-                    return new SshFailure("Host " + host.address() + " non raggiungibile", error);
+                    return new SshUnreachable("Host " + host.address() + " non raggiungibile. Controlla che sia "
+                            + "acceso e che rete ed eventuale VPN funzionino", error);
                 }
                 case TimeoutException _ -> {
-                    return new SshFailure("Il server " + host.address() + " non risponde", error);
+                    return silent(error);
                 }
                 default -> { }
             }

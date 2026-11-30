@@ -137,7 +137,7 @@ public final class SshTerminal implements TerminalSession {
             channel.setPtyColumns(columns);
             channel.setPtyLines(rows);
             channel.setRedirectErrorStream(true);
-            channel.open().verify(SshHop.CONNECT_TIMEOUT);
+            channel.open().verify(SshHop.ANSWER_TIMEOUT);
             return channel;
         } catch (IOException | RuntimeException e) {
             channel.close(false);

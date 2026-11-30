@@ -222,7 +222,17 @@ record Child(LayoutNode node, double weight) {}
   sono supportati.
 - L'agent si usa con i socket Unix di Java, senza librerie native. Il file di chiave si legge solo se
   l'agent non basta. In automatico si provano anche le chiavi predefinite non cifrate.
-- Il server ha 30 secondi per rispondere, esclusi i tempi di risposta dell'utente.
+- **Host che non rispondono:** al massimo 10 secondi per trovare l'indirizzo (DNS) e 10 per collegarsi. Se
+  l'host si collega ma poi tace, ha 30 secondi per rispondere, esclusi i tempi dell'utente. Con un jump
+  host i limiti valgono per ogni passaggio.
+- Durante l'attesa il pannello mostra i secondi trascorsi e **Annulla**, che ha effetto subito anche se
+  un'operazione del sistema, come la ricerca DNS, non si può interrompere.
+- I tab in attesa della stessa connessione condivisa falliscono insieme se l'host non è raggiungibile. Se
+  fallisce l'accesso, o viene annullato, ognuno può riprovare. Prima i tab aspettavano in fila: con tre
+  tab gli errori arrivavano dopo 16, 31 e 46 secondi, ora tutti dopo circa 11.
+- Nei test, l'host spento è una porta locale con la coda piena, che non risponde (`SilentHost`). Non sono
+  provati un DNS bloccato reale, un vero host spento e un host che si spegne con una connessione condivisa
+  ancora aperta: in quel caso un nuovo terminale può aspettare fino a circa 25 secondi.
 - Nei testi inviati dal server per l'accesso interattivo si tolgono i caratteri di controllo.
 - **Connessioni condivise** (`ConnectionPool`): si riusa una connessione solo se percorso, accesso e porte
   sono uguali. Terminali aperti insieme aspettano lo stesso accesso. Se il server rifiuta un'altra
