@@ -6,6 +6,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -39,6 +40,14 @@ final class PromptForm extends StackPane {
         if (!prompt.message().isBlank()) {
             card.getChildren().add(label(prompt.message(), "prompt-message"));
         }
+        if (!prompt.command().isEmpty()) {
+            // Not among the fields to fill in: it can only be selected and copied.
+            var command = new TextField(prompt.command());
+            command.setEditable(false);
+            command.setAccessibleText("Comando da eseguire sul server");
+            command.getStyleClass().add("prompt-command");
+            card.getChildren().addAll(label("Comando da eseguire sul server", "prompt-label"), command);
+        }
         for (var field : prompt.fields()) {
             var input = field.secret() ? new PasswordField() : new TextField();
             input.setAccessibleText(field.label());
@@ -51,9 +60,15 @@ final class PromptForm extends StackPane {
         buttons.getStyleClass().add("prompt-buttons");
         card.getChildren().add(buttons);
         card.getStyleClass().add("prompt-card");
+        card.setMinHeight(Region.USE_PREF_SIZE);
         card.setMaxSize(480, Region.USE_PREF_SIZE);
 
-        getChildren().add(card);
+        // In a small pane the buttons must still be reachable.
+        var scroll = new ScrollPane(new StackPane(card));
+        scroll.setFitToWidth(true);
+        scroll.setFitToHeight(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        getChildren().add(scroll);
         getStyleClass().add("prompt-form");
         addEventHandler(KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() == KeyCode.ESCAPE) {
@@ -65,6 +80,8 @@ final class PromptForm extends StackPane {
 
     /** Focuses the first field. A confirmation starts on the button that refuses, the safe choice. */
     void focusFirst() {
+        // The content of a scroll pane joins the scene, and can get the focus, only once its skin exists.
+        applyCss();
         Node first = fields.isEmpty() ? refuse : fields.getFirst();
         first.requestFocus();
     }
