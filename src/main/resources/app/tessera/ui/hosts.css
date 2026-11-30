@@ -34,11 +34,17 @@
     -fx-text-fill: -tessera-text;
 }
 
+/* Must come before the selected row. */
+.hosts-pane .list-view .list-cell:filled:odd {
+    -fx-background-color: -tessera-surface;
+}
+
 .hosts-pane .list-view .list-cell:filled:selected {
     -fx-background-color: -tessera-selection;
 }
 
 .hosts-pane .list-view .group-row,
+.hosts-pane .list-view .group-row:filled:odd,
 .hosts-pane .list-view .group-row:filled:selected {
     -fx-background-color: -tessera-raised;
     -fx-font-weight: bold;

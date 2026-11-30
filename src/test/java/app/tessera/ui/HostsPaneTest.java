@@ -18,6 +18,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
 import javafx.scene.paint.Color;
@@ -38,8 +39,10 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Timeout(30)
@@ -105,6 +108,48 @@ class HostsPaneTest {
             Fx.save(Fx.snapshot(pane), "hosts-editor-" + theme);
             press("cancel-button");
         }
+    }
+
+    @Test
+    void rowsAlternateInBothThemes() throws Exception {
+        for (var name : List.of("alfa", "beta", "gamma", "delta")) {
+            store.save(new HostProfile(UUID.randomUUID(), name, "Server", name + ".test", 22,
+                    "anna", AuthMethod.AUTO, "", null, null));
+        }
+        store.save(new HostProfile(UUID.randomUUID(), "omega", "Test", "omega.test", 22,
+                "anna", AuthMethod.AUTO, "", null, null));
+        // Reloads the list.
+        write("host-search", "x");
+        write("host-search", "");
+        for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
+            run(() -> {
+                themes.set(theme);
+                list().getSelectionModel().select(3);
+                pane.applyCss();
+                pane.layout();
+            });
+            // Rows: group, four hosts (the third one is selected), group, host, then empty rows.
+            var colors = Fx.call(() -> pane.lookupAll(".list-cell").stream().map(ListCell.class::cast)
+                    .filter(cell -> cell.getIndex() >= 0 && cell.isVisible())
+                    .collect(Collectors.toMap(ListCell::getIndex, HostsPaneTest::background, (a, _) -> a)));
+            assertNotEquals(colors.get(1), colors.get(2), theme + ": rows do not alternate");
+            assertEquals(colors.get(2), colors.get(4), theme.toString());
+            assertNotEquals(colors.get(1), colors.get(3), theme + ": selected row");
+            assertNotEquals(colors.get(2), colors.get(3), theme + ": selected row");
+            assertEquals(colors.get(0), colors.get(5), theme + ": groups have the same color on every row");
+            assertEquals(colors.get(8), colors.get(9), theme + ": empty rows do not alternate");
+            for (int row = 1; row <= 4; row++) {
+                int index = row;
+                var text = (Color) Fx.call(() -> pane.lookupAll(".list-cell").stream().map(ListCell.class::cast)
+                        .filter(cell -> cell.getIndex() == index).findFirst().orElseThrow().getTextFill());
+                assertTrue(Contrast.between(text, colors.get(row)) >= Contrast.READABLE, theme + ": row " + row);
+            }
+            Fx.save(Fx.snapshot(pane), "rows-" + theme);
+        }
+    }
+
+    private static Color background(ListCell<?> cell) {
+        return (Color) cell.getBackground().getFills().getLast().getFill();
     }
 
     @Test
