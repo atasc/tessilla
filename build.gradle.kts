@@ -86,6 +86,8 @@ tasks.withType<JavaCompile>().configureEach {
 tasks.test {
     useJUnitPlatform()
     jvmArgumentProviders.add(RuntimeArguments(javafx))
+    // Lets the tests replace the clipboard of the desktop with their own, see Fx.
+    jvmArgs("--add-opens=javafx.graphics/javafx.scene.input=ALL-UNNAMED")
     // UI tests save snapshots here for visual inspection.
     systemProperty("tessera.snapshots", layout.buildDirectory.dir("snapshots").get().asFile.path)
 }
