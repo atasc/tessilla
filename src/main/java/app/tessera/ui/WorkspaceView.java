@@ -70,6 +70,8 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     private Windows windows;
     private TabId previewed;
     private ContextMenu openMenu;
+    /** Whether the current click closed a menu, so nothing else may receive any part of it. */
+    private boolean closingMenu;
     private boolean rendering;
 
     /**
@@ -98,6 +100,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         getStylesheets().add(WorkspaceView.class.getResource("workspace.css").toExternalForm());
         setTop(tabBar);
         setCenter(area);
+        installMenuClosing();
         installDragFilters();
         installShortcuts();
     }
@@ -629,7 +632,32 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         if (openMenu != null) {
             openMenu.hide();
         }
+        // By default, the key or the press that closes a menu also reaches what is behind it.
+        menu.setConsumeAutoHidingEvents(true);
+        // The rest of that click must not reach it either. The next press resets this.
+        menu.setOnAutoHide(_ -> closingMenu = true);
         openMenu = menu;
+    }
+
+    /**
+     * A click outside a menu only closes it. JavaFX does not close it when the click is on the node
+     * that opened it. That is right for a button, but here the node can be a whole terminal.
+     */
+    private void installMenuClosing() {
+        addEventFilter(MouseEvent.ANY, event -> {
+            var type = event.getEventType();
+            if (type == MouseEvent.MOUSE_PRESSED) {
+                closingMenu = openMenu != null && openMenu.isShowing();
+                if (closingMenu) {
+                    openMenu.hide();
+                }
+            }
+            if (closingMenu && (type == MouseEvent.MOUSE_PRESSED || type == MouseEvent.DRAG_DETECTED
+                    || type == MouseEvent.MOUSE_DRAGGED || type == MouseEvent.MOUSE_RELEASED
+                    || type == MouseEvent.MOUSE_CLICKED)) {
+                event.consume();
+            }
+        });
     }
 
     private void moveToNewTab(PaneId pane) {
