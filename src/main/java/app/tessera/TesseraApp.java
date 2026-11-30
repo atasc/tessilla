@@ -11,7 +11,6 @@ import app.tessera.settings.Theme;
 import app.tessera.ssh.SshEnvironment;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
-import app.tessera.terminal.TerminalSession;
 import app.tessera.ui.AppIcon;
 import app.tessera.ui.CredentialsPane;
 import app.tessera.ui.FileDialogs;
@@ -50,6 +49,7 @@ import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /** Application entry point: creates the services and the main windows. */
 public final class TesseraApp extends Application {
@@ -236,10 +236,10 @@ public final class TesseraApp extends Application {
         var hosts = new HostsPane(store, System.getProperty("user.name"), current -> chooseKey(window, current),
                 () -> chooseTabbyFile(window), vault, Path.of(System.getProperty("user.home")),
                 () -> showCredentials(owner),
-                question -> confirm(window, question, "Elimina"),
-                profile -> connect(sessions.saved(profile), false),
-                profile -> connect(sessions.saved(profile), true),
-                host -> connect(sessions.quick(host), false));
+                (question, action) -> confirm(window, question, action),
+                profiles -> connect(target -> target.openTabs(profiles.stream().map(sessions::saved).toList())),
+                profile -> connect(target -> target.openFiles(sessions.saved(profile))),
+                host -> connect(target -> target.openTab(sessions.quick(host))));
         window.initOwner(owner);
         window.setTitle("Host SSH - Tessera");
         window.setScene(themes.install(new Scene(hosts, 620, 560)));
@@ -381,17 +381,13 @@ public final class TesseraApp extends Application {
         check.play();
     }
 
-    /** Opens a host in the main window used last, which may not be the one that opened the list. */
-    private void connect(TerminalSession.Factory session, boolean withFiles) {
+    /** Opens hosts in the main window used last, which may not be the one that opened the list. */
+    private void connect(Consumer<WorkspaceView> open) {
         // Closing the list can give the focus to another main window.
         var target = current().workspace();
         hostsWindow.close();
         windows.show(target);
-        if (withFiles) {
-            target.openFiles(session);
-        } else {
-            target.openTab(session);
-        }
+        open.accept(target);
     }
 
     private static Optional<Path> chooseTabbyFile(Stage owner) {

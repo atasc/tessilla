@@ -327,6 +327,19 @@ class WorkspaceViewTest {
     }
 
     @Test
+    void opensSeveralTabsAndStartsTheHiddenOnes() throws Exception {
+        TerminalSession.Factory factory = (columns, rows, _) -> openShell(columns, rows);
+        run(() -> view.openTabs(List.of()));
+        assertEquals(1, tabs().size());
+        run(() -> view.openTabs(List.of(factory, factory, factory)));
+        // No other tab is shown before this: hidden sessions must start too.
+        awaitSessions(4);
+        assertEquals(4, tabs().size());
+        assertEquals(tabs().get(1), Fx.call(() -> view.workspace().selectedTab().orElseThrow().id()));
+        assertFocused(panesOf(tabs().get(1)).getFirst());
+    }
+
+    @Test
     void restoresTheLayoutWithNewSessions() throws Exception {
         split(Side.RIGHT);
         split(Side.BOTTOM);

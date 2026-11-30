@@ -23,6 +23,10 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterEach;
@@ -56,6 +60,7 @@ class HostsPaneTest {
     Path directory;
 
     private final List<HostProfile> opened = new ArrayList<>();
+    private final List<String> questions = new ArrayList<>();
     private final List<SshHost> quick = new ArrayList<>();
     private Optional<Path> tabbyFile = Optional.empty();
     private Vault vault;
@@ -82,8 +87,11 @@ class HostsPaneTest {
                         browsedFrom = current;
                         return Optional.of(Path.of("/tmp/chiave"));
                     },
-                    () -> tabbyFile, vault, directory, () -> { }, _ -> answer,
-                    opened::add, withFiles::add, quick::add);
+                    () -> tabbyFile, vault, directory, () -> { }, (question, action) -> {
+                        questions.add(action + ": " + question);
+                        return answer;
+                    },
+                    opened::addAll, withFiles::add, quick::add);
             stage = new Stage();
             input = new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
@@ -128,7 +136,7 @@ class HostsPaneTest {
         for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
             run(() -> {
                 themes.set(theme);
-                list().getSelectionModel().select(3);
+                list().getSelectionModel().clearAndSelect(3);
                 pane.applyCss();
                 pane.layout();
             });
@@ -233,16 +241,110 @@ class HostsPaneTest {
         assertEquals("web-2", store.hosts().getLast().name());
         assertEquals(2, store.hosts().size());
 
-        run(() -> list().getSelectionModel().selectFirst());
+        run(() -> list().getSelectionModel().clearAndSelect(0));
         press("delete-button");
         assertEquals("È il jump host di: web-2", error());
-        run(() -> list().getSelectionModel().selectLast());
+        run(() -> list().getSelectionModel().clearAndSelect(list().getItems().size() - 1));
         answer = false;
         press("delete-button");
         assertEquals(2, store.hosts().size());
         answer = true;
         press("delete-button");
         assertEquals(List.of(bastion), ProfileStore.open(directory.resolve("profiles.json")).hosts());
+    }
+
+    @Test
+    void opensEverySelectedHost() throws Exception {
+        // Rows: group, a, b, c, group, d, e, f.
+        for (var name : List.of("a", "b", "c", "d", "e", "f")) {
+            store.save(new HostProfile(UUID.randomUUID(), name, name.compareTo("d") < 0 ? "Lan" : "Web",
+                    name + ".test", 22, "anna", AuthMethod.AUTO, "", null, null));
+        }
+        write("host-search", "x");
+        write("host-search", "");
+        click(5, false, false, 1);
+        assertEquals("Connetti", connectText());
+        click(1, true, false, 1);
+        assertEquals("Connetti (2)", connectText());
+        for (var button : List.of("edit-button", "duplicate-button", "delete-button", "files-button")) {
+            assertTrue(Fx.call(() -> pane.lookup("#" + button).isDisabled()), button);
+        }
+        themes("hosts-multiple");
+        press("connect-button");
+        assertEquals(List.of("a", "d"), openedNames(), "the order of the list, not of the clicks");
+
+        // The name of the group in the middle is not a host.
+        click(2, false, false, 1);
+        click(5, false, true, 1);
+        assertEquals("Connetti (3)", connectText());
+        key(KeyCode.ENTER, false);
+        assertEquals(List.of("b", "c", "d"), openedNames());
+        assertEquals(List.of(), questions);
+
+        // Quick clicks that change the selection must not connect.
+        click(6, true, false, 1);
+        click(6, true, false, 2);
+        assertEquals(List.of(), openedNames());
+
+        // A search keeps the selected hosts that it still shows.
+        click(1, false, false, 1);
+        click(2, true, false, 1);
+        write("host-search", "a.test");
+        assertEquals("Connetti", connectText());
+        assertFalse(Fx.call(() -> pane.lookup("#edit-button").isDisabled()));
+        write("host-search", "");
+
+        click(1, false, false, 1);
+        key(KeyCode.A, true);
+        assertEquals("Connetti (6)", connectText());
+        answer = false;
+        key(KeyCode.ENTER, false);
+        assertEquals(List.of(), openedNames());
+        assertEquals(1, questions.size());
+        assertTrue(questions.getFirst().startsWith("Connetti: Connettersi a 6 host?"), questions.getFirst());
+        answer = true;
+        press("connect-button");
+        assertEquals(List.of("a", "b", "c", "d", "e", "f"), openedNames());
+
+        // A plain double click opens only that host.
+        click(3, false, false, 1);
+        click(3, false, false, 2);
+        assertEquals(List.of("c"), openedNames());
+        click(0, false, false, 1);
+        assertTrue(Fx.call(() -> pane.lookup("#connect-button").isDisabled()), "only a group is selected");
+        press("new-button");
+        press("cancel-button");
+        assertEquals("Connetti", connectText());
+    }
+
+    private String connectText() throws Exception {
+        return Fx.call(() -> ((Button) pane.lookup("#connect-button")).getText());
+    }
+
+    /** Names of the hosts opened since the last call. */
+    private List<String> openedNames() {
+        var names = opened.stream().map(HostProfile::name).toList();
+        opened.clear();
+        return names;
+    }
+
+    private void click(int row, boolean ctrl, boolean shift, int count) throws Exception {
+        run(() -> {
+            pane.applyCss();
+            pane.layout();
+            var cell = pane.lookupAll(".list-cell").stream().map(ListCell.class::cast)
+                    .filter(candidate -> candidate.getIndex() == row && candidate.isVisible())
+                    .findFirst().orElseThrow();
+            var point = cell.localToScene(5, 5);
+            for (var type : List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED)) {
+                input.send(cell, new MouseEvent(type, point.getX(), point.getY(), 0, 0, MouseButton.PRIMARY, count,
+                        shift, ctrl, false, false, type == MouseEvent.MOUSE_PRESSED, false, false, false, false, true, null));
+            }
+        });
+    }
+
+    private void key(KeyCode code, boolean ctrl) throws Exception {
+        run(() -> input.send(list(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, ctrl, false, false)));
     }
 
     @Test
@@ -259,7 +361,7 @@ class HostsPaneTest {
         store.save(original);
         // Reloads the list.
         write("host-search", "web");
-        run(() -> list().getSelectionModel().selectLast());
+        run(() -> list().getSelectionModel().clearAndSelect(list().getItems().size() - 1));
 
         press("duplicate-button");
         assertEquals("web (copia)", field("host-name").getText());
@@ -499,7 +601,7 @@ class HostsPaneTest {
         }
         write("host-search", "");
         assertEquals(4, rows());
-        run(() -> list().getSelectionModel().selectFirst());
+        run(() -> list().getSelectionModel().clearAndSelect(0));
         assertTrue(Fx.call(() -> pane.lookup("#connect-button").isDisabled()), "a group cannot be opened");
     }
 

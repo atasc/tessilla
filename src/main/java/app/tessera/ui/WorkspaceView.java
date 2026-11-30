@@ -26,6 +26,7 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -217,6 +218,20 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     public void openTab(TerminalSession.Factory factory) {
         var pane = createPane(factory);
         apply(workspace.addTab(new TabId(++lastId), pane));
+    }
+
+    /** Opens a tab for each session. All of them start at once; the first one is shown. */
+    public void openTabs(List<TerminalSession.Factory> factories) {
+        var changed = workspace;
+        var opened = new ArrayList<TabId>();
+        for (var factory : factories) {
+            var tab = new TabId(++lastId);
+            changed = changed.addTab(tab, createPane(factory));
+            opened.add(tab);
+        }
+        if (!opened.isEmpty()) {
+            apply(changed.select(opened.getFirst()));
+        }
     }
 
     /** Like {@link #openTab}, and shows the local and the remote files once connected. */
