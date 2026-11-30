@@ -482,6 +482,141 @@ class WorkspaceViewTest {
         assertTrue(Fx.waitUntil(() -> occurrences(pane, "[<2;") > 0, 5_000), "click not received");
     }
 
+    /** JavaFX keeps a menu open when the click is on the node that opened it, here the whole terminal. */
+    @Test
+    void aClickOutsideTheMenuOnlyClosesIt() throws Exception {
+        var pane = focused();
+        useMouse(pane);
+        for (var button : List.of(MouseButton.PRIMARY, MouseButton.MIDDLE)) {
+            closesMenu(() -> rightClickNow(pane, true), () -> clickNow(terminalOf(pane), button));
+            assertFocused(pane);
+        }
+        // Another right click moves the menu.
+        assertEquals(1, Fx.call(() -> {
+            rightClickNow(pane, true);
+            rightClickNow(pane, true);
+            int open = openMenusNow();
+            hideMenus();
+            return open;
+        }));
+        Thread.sleep(300);
+        assertEquals(0, occurrences(pane, "[<"), "the program received the click that closed the menu");
+
+        run(() -> clickNow(terminalOf(pane), MouseButton.PRIMARY));
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "[<0;") == 2, 5_000), "the next click was lost");
+    }
+
+    /** Also when it has just appeared: then it has no focus yet, and JavaFX handles the key in another way. */
+    @Test
+    void escapeOnlyClosesTheMenu() throws Exception {
+        var pane = focused();
+        sendLine(pane, "cat");
+        assertTrue(Fx.waitUntil(() -> sessions.get(0).busy(), 5_000));
+        for (int i = 0; i < 5; i++) {
+            closesMenu(() -> rightClickNow(pane, false), this::escapeNow);
+        }
+        Thread.sleep(300);
+        assertEquals(0, occurrences(pane, "^["), "the program received Escape");
+        run(this::escapeNow);
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "^[") == 1, 5_000), "the next Escape was lost");
+    }
+
+    @Test
+    void aClickOnAnotherPaneOrTabOnlyClosesTheMenu() throws Exception {
+        run(view::newTab);
+        awaitSessions(2);
+        split(Side.RIGHT);
+        var panes = panesOf(tabs().getLast());
+        var first = panes.getFirst();
+        var second = panes.getLast();
+        useMouse(second);
+        run(() -> view.apply(view.workspace().focus(first)));
+        layout();
+
+        closesMenu(() -> rightClickNow(first, false), () -> clickNow(terminalOf(second), MouseButton.PRIMARY));
+        assertFocused(first);
+        var tab = tabHeader(tabs().getFirst());
+        closesMenu(() -> rightClickNow(first, false), () -> clickNow(tab, MouseButton.PRIMARY));
+        assertEquals(first, focused(), "the click that closes the menu must not select a tab");
+        Thread.sleep(300);
+        assertEquals(0, occurrences(second, "[<"), "the other program received the click");
+
+        // Closing a menu with a key must not swallow the next click.
+        closesMenu(() -> rightClickNow(first, false), this::escapeNow);
+        run(() -> clickNow(terminalOf(second), MouseButton.PRIMARY));
+        assertTrue(Fx.waitUntil(() -> occurrences(second, "[<0;") == 2, 5_000), "the next click was lost");
+        // The active pane follows the focus only while the window is the active one on the desktop.
+        assertTrue(Fx.call(() -> Focus.isInside(view.frame(second))));
+    }
+
+    @Test
+    void aClickOnAHeaderClosesItsMenuWithoutOtherEffects() throws Exception {
+        run(view::newTab);
+        awaitSessions(2);
+        var selected = focused();
+        var other = tabs().getFirst();
+        var header = view.frame(selected).header();
+        closesMenu(() -> Menus.request(input, header), () -> clickNow(header, MouseButton.PRIMARY));
+
+        var tab = tabHeader(other);
+        closesMenu(() -> Menus.request(input, tab), () -> clickNow(tab, MouseButton.PRIMARY));
+        assertEquals(selected, focused(), "the click that closes the menu must not select the tab");
+        run(() -> clickNow(tab, MouseButton.PRIMARY));
+        assertEquals(other, tabOf(focused()), "the next click must work");
+
+        // The button of the menu opens it and closes it.
+        var button = view.frame(focused()).menuButton();
+        closesMenu(button::fire, () -> clickNow(button, MouseButton.PRIMARY));
+    }
+
+    /** Runs a program that receives the clicks. The terminal shows the escape code of each one. */
+    private void useMouse(PaneId pane) throws Exception {
+        sendLine(pane, "printf '\\e[?1000h\\e[?1006h'; cat");
+        assertTrue(Fx.waitUntil(() -> get(() -> terminalOf(pane).isMouseTrackingEnabled()), 5_000));
+        layout();
+    }
+
+    /**
+     * Opens a menu and does something else in the same step. Otherwise, using the computer during the
+     * test could take the focus from the window, and JavaFX would close the menu first.
+     */
+    private static void closesMenu(Runnable open, Runnable action) throws Exception {
+        var menus = Fx.call(() -> {
+            open.run();
+            int before = openMenusNow();
+            action.run();
+            int after = openMenusNow();
+            hideMenus();
+            return List.of(before, after);
+        });
+        assertEquals(List.of(1, 0), menus, "open menus before and after");
+    }
+
+    private static int openMenusNow() {
+        return (int) Window.getWindows().stream().filter(ContextMenu.class::isInstance).count();
+    }
+
+    private static void hideMenus() {
+        List.copyOf(Window.getWindows()).stream().filter(ContextMenu.class::isInstance).forEach(Window::hide);
+    }
+
+    private void escapeNow() {
+        for (var type : List.of(KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED)) {
+            input.send(stage.getScene().getFocusOwner(),
+                    keyEvent(type, KeyCode.ESCAPE, KeyEvent.CHAR_UNDEFINED, false, false, false));
+        }
+    }
+
+    private void clickNow(Node node, MouseButton button) {
+        var point = inNodeNow(node, 0.3, 0.3);
+        for (var type : List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED)) {
+            boolean down = type == MouseEvent.MOUSE_PRESSED;
+            input.send(node, new MouseEvent(type, point.getX(), point.getY(), point.getX(), point.getY(), button, 1,
+                    false, false, false, false, down && button == MouseButton.PRIMARY,
+                    down && button == MouseButton.MIDDLE, false, false, false, true, null));
+        }
+    }
+
     @Test
     void copiesAndPastesText() throws Exception {
         var pane = focused();
@@ -574,14 +709,16 @@ class WorkspaceViewTest {
 
     /** Sends the events of a real right click, in the same order. */
     private void rightClick(PaneId pane, boolean shift) throws Exception {
-        run(() -> {
-            var node = terminalOf(pane);
-            var point = inNodeNow(node, 0.5, 0.5);
-            input.send(node, rightButton(MouseEvent.MOUSE_PRESSED, point, shift));
-            Menus.request(input, node);
-            input.send(node, rightButton(MouseEvent.MOUSE_RELEASED, point, shift));
-            input.send(node, rightButton(MouseEvent.MOUSE_CLICKED, point, shift));
-        });
+        run(() -> rightClickNow(pane, shift));
+    }
+
+    private void rightClickNow(PaneId pane, boolean shift) {
+        var node = terminalOf(pane);
+        var point = inNodeNow(node, 0.5, 0.5);
+        input.send(node, rightButton(MouseEvent.MOUSE_PRESSED, point, shift));
+        Menus.request(input, node);
+        input.send(node, rightButton(MouseEvent.MOUSE_RELEASED, point, shift));
+        input.send(node, rightButton(MouseEvent.MOUSE_CLICKED, point, shift));
     }
 
     private static MouseEvent rightButton(EventType<MouseEvent> type, Point2D point, boolean shift) {
