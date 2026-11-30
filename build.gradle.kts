@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "app.tessera"
-version = "0.6.0-SNAPSHOT"
+version = "0.7.0-SNAPSHOT"
 
 val javafxVersion = providers.gradleProperty("javafxVersion").get()
 val ghosttyfxVersion = providers.gradleProperty("ghosttyfxVersion").get()
