@@ -11,6 +11,7 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
@@ -71,12 +72,13 @@ public final class HostsPane extends BorderPane {
      * @param onCredentials  opens the window that manages the credentials
      * @param confirmation asks the user a question and returns whether to go on
      * @param onConnect      opens a saved host
+     * @param onFiles        opens a saved host and its files
      * @param onQuickConnect opens a host that is not saved
      */
     public HostsPane(ProfileStore store, String defaultUser, Function<String, Optional<Path>> keyChooser,
                      Supplier<Optional<Path>> tabbyChooser, Vault vault, Path home, Runnable onCredentials,
                      Predicate<String> confirmation, Consumer<HostProfile> onConnect,
-                     Consumer<SshHost> onQuickConnect) {
+                     Consumer<HostProfile> onFiles, Consumer<SshHost> onQuickConnect) {
         this.store = store;
         this.defaultUser = defaultUser;
         this.keyChooser = keyChooser;
@@ -110,12 +112,15 @@ public final class HostsPane extends BorderPane {
         var edit = button("Modifica", "edit-button", () -> selected().ifPresent(this::edit));
         var delete = button("Elimina", "delete-button", () -> selected().ifPresent(this::delete));
         var connect = button("Connetti", "connect-button", () -> selected().ifPresent(this::connect));
+        var files = button("File", "files-button", () -> selected().ifPresent(onFiles));
+        files.setTooltip(new Tooltip("Apre l'host con il gestore file"));
         var noHost = list.getSelectionModel().selectedItemProperty().map(row -> !(row instanceof HostRow)).orElse(true);
         edit.disableProperty().bind(noHost);
         delete.disableProperty().bind(noHost);
         connect.disableProperty().bind(noHost);
+        files.disableProperty().bind(noHost);
         var buttons = new HBox(8, button("Nuovo", "new-button", () -> edit(null)), edit, delete,
-                button("Importa…", "import-button", this::importHosts), spacer(), connect);
+                button("Importa…", "import-button", this::importHosts), spacer(), files, connect);
         listPage = new VBox(8, new Label("Connessione rapida"), quickRow, new Label("Host salvati"),
                 search, list, notice, buttons);
 

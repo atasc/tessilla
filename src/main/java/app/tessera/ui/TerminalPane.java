@@ -56,6 +56,8 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     /** At most one of these two panes is open. */
     private FilesPane files;
     private ForwardsPane forwards;
+    /** Not null if the files must open with the session. */
+    private FileDialogs filesWhenReady;
     private Runnable onCloseRequest;
     private Consumer<ContextMenuEvent> onMenuRequest = _ -> { };
     private Appearance appearance;
@@ -192,13 +194,64 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
             run.files().ifPresent(source -> {
                 hideForwards();
                 files = new FilesPane(source, dialogs, run.view.currentDirectoryProperty(),
-                        () -> toggleFiles(dialogs));
+                        this::setFilesWide, () -> toggleFiles(dialogs));
                 files.prefWidthProperty().bind(widthProperty().multiply(SIDE_WIDTH));
                 setRight(files);
             });
         } else if (!files.isBusy() || dialogs.confirm(
                 "Ci sono trasferimenti in corso. Chiudendo i file verranno annullati.", "Chiudi e annulla")) {
             hideFiles();
+            requestFocus();
+        }
+    }
+
+    /**
+     * Shows the local and the remote files in place of the terminal, which keeps running, or hides
+     * them. Asks before it interrupts a transfer.
+     */
+    void toggleFileManager(FileDialogs dialogs) {
+        if (files == null) {
+            toggleFiles(dialogs);
+            setFilesWide(true);
+        } else if (files.isWide()) {
+            toggleFiles(dialogs);
+        } else {
+            setFilesWide(true);
+        }
+    }
+
+    /** Shows the local and the remote files as soon as the session is open. */
+    void showFileManagerWhenReady(FileDialogs dialogs) {
+        if (hasFiles()) {
+            if (files == null || !files.isWide()) {
+                toggleFileManager(dialogs);
+            }
+        } else {
+            filesWhenReady = dialogs;
+        }
+    }
+
+    private void openRequestedFiles(Run source) {
+        if (!closed && source == run && filesWhenReady != null) {
+            var dialogs = filesWhenReady;
+            filesWhenReady = null;
+            showFileManagerWhenReady(dialogs);
+        }
+    }
+
+    private void setFilesWide(boolean wide) {
+        if (files == null || files.isWide() == wide) {
+            return;
+        }
+        boolean hadFocus = Focus.isInside(this);
+        // Out of the scene, the terminal keeps its size, so its program does not draw everything again.
+        setRight(null);
+        setCenter(wide ? files : content);
+        files.setWide(wide);
+        if (!wide) {
+            setRight(files);
+        }
+        if (hadFocus) {
             requestFocus();
         }
     }
@@ -276,6 +329,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
             files.close();
             files = null;
             setRight(null);
+            setCenter(content);
         }
     }
 
@@ -294,7 +348,9 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
 
     @Override
     public void requestFocus() {
-        if (prompt != null) {
+        if (files != null && files.isWide()) {
+            files.focusFiles();
+        } else if (prompt != null) {
             prompt.focusFirst();
         } else {
             run.view.requestFocus();
@@ -450,7 +506,10 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
                     opened.close();
                 }
             }
-            Platform.runLater(() -> showForwardProblems(this));
+            Platform.runLater(() -> {
+                showForwardProblems(this);
+                openRequestedFiles(this);
+            });
             return opened;
         }
 

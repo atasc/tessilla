@@ -11,9 +11,10 @@ import java.time.Instant;
  * @param link        whether it is a symbolic link
  * @param regular     whether its contents can be read, also through a link
  * @param permissions Unix permissions
+ * @param owner       name or number of the owner, or an empty string
  */
 public record RemoteFile(String name, String path, boolean folder, boolean link, boolean regular,
-                         long size, Instant modified, int permissions) {
+                         long size, Instant modified, int permissions, String owner) implements FileEntry {
 
     public RemoteFile {
         checkName(name);
@@ -26,11 +27,6 @@ public record RemoteFile(String name, String path, boolean folder, boolean link,
             throw new IllegalArgumentException("Nome non valido");
         }
         return name;
-    }
-
-    /** The name without characters that could disguise it, only for showing it. */
-    public String label() {
-        return visible(name);
     }
 
     /** Replaces control and direction characters, which could make a text look like another one. */

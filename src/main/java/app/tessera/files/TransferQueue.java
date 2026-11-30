@@ -240,7 +240,7 @@ public final class TransferQueue implements AutoCloseable {
             return;
         }
         var target = step.target();
-        int permissions = localPermissions(step.source());
+        int permissions = LocalFiles.bits(Files.getPosixFilePermissions(step.source()));
         if (existing.isPresent()) {
             if (!existing.get().regular()) {
                 throw new FilesException("Non è un file e non si può sostituire: " + RemoteFile.visible(target));
@@ -257,7 +257,7 @@ public final class TransferQueue implements AutoCloseable {
         boolean created = false;
         try {
             try (var input = Files.newInputStream(step.source());
-                 var output = remote.create(temporary)) {
+                 var output = remote.create(temporary, Files.size(step.source()))) {
                 created = true;
                 copy(input, output, transfer);
             }
@@ -289,15 +289,6 @@ public final class TransferQueue implements AutoCloseable {
                         "Sul server potrebbe essere rimasto il file temporaneo " + RemoteFile.visible(temporary)));
             }
         }
-    }
-
-    private static int localPermissions(Path file) throws IOException {
-        int permissions = 0;
-        for (var permission : Files.getPosixFilePermissions(file)) {
-            // The constants go from the highest bit (read by owner) to the lowest (execute by others).
-            permissions |= 0400 >> permission.ordinal();
-        }
-        return permissions;
     }
 
     // --- Downloads ---
@@ -454,10 +445,9 @@ public final class TransferQueue implements AutoCloseable {
     private static String explain(Exception error) {
         var text = switch (error) {
             case FilesException known -> known.getMessage();
-            case SftpException server -> RemoteFiles.explain("file", server).getMessage();
-            case AccessDeniedException denied -> "Permesso negato: " + denied.getFile();
-            case NoSuchFileException missing -> "Non esiste: " + missing.getFile();
-            case FileAlreadyExistsException existing -> "Esiste già: " + existing.getFile();
+            case SftpException server -> SftpFiles.explain("file", server).getMessage();
+            case AccessDeniedException _, NoSuchFileException _, FileAlreadyExistsException _ ->
+                    LocalFiles.explain((IOException) error);
             case IllegalArgumentException invalid -> invalid.getMessage();
             default -> "Trasferimento interrotto: " + error.getMessage();
         };

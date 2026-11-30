@@ -107,7 +107,7 @@ app.tessera
 ├── ui          finestra, barra dei tab, pannelli, drag & drop, dialoghi
 ├── terminal    adattatori Terminal: LocalTerminal, SshTerminal
 ├── ssh         connessione, autenticazione, known_hosts, jump host
-├── files       file remoti e trasferimenti SFTP
+├── files       file locali e remoti, trasferimenti con SFTP e SCP
 ├── importing   lettura di ~/.ssh/config e della configurazione di Tabby
 ├── profile     profili locali e SSH, gruppi, salvataggio
 └── vault       cifratura, blocco e sblocco, segreti
@@ -281,6 +281,7 @@ processi attivi.
 | `Ctrl+Shift+PagSu` / `Ctrl+Shift+PagGiù` | Sposta il tab a sinistra / a destra |
 | `Ctrl+Shift+R` | Rinomina il tab |
 | `Ctrl+Shift+C` / `Ctrl+Shift+V` | Copia / incolla, nel terminale o nel campo di testo in uso |
+| `Ctrl+Shift+D` | Apre o chiude il gestore file (locale e remoto) |
 | `Ctrl+Shift+S` / `Ctrl+Shift+G` | Mostra o nasconde i file remoti / le porte inoltrate |
 | `Ctrl+Shift+I` | Nuova finestra |
 | `Ctrl+Shift+J` | Sposta il pannello in una nuova finestra |
@@ -406,6 +407,33 @@ chiude anche quella finestra secondaria, e le modifiche non salvate si perdono.
 
 **Da provare a mano:** un server reale con più terminali e porte, l'importazione dei tuoi file e lo
 spostamento fra finestre su più schermi.
+
+### M8 · Gestore file, SCP e comando iniziale (codice e test automatici fatti)
+- **Gestore file** (`Ctrl+Shift+D`, menu del pannello o pulsante **File** negli host): file locali a
+  sinistra e remoti a destra, al posto del terminale, che resta attivo. **Mostra il terminale** torna
+  alla vista affiancata con i soli file remoti.
+  - Si copia con i pulsanti, con `F5` o trascinando. `Tab` cambia lista, `Ctrl+R` aggiorna, `F2`
+    rinomina e `Canc` elimina. Un doppio clic su un file non lo copia.
+  - Ci sono anche permessi e proprietario. Cliccando sui titoli si cambia l'ordine, con le cartelle
+    sempre per prime. Dal pannello locale si può trascinare anche verso altri programmi.
+- **Comando iniziale** (per host): viene scritto in ogni nuovo terminale, anche dopo uno split o una
+  riconnessione. È separato dalla shell per i file, perché non tutti i comandi avviano una shell.
+- **SCP:** il protocollo si sceglie per ogni host. **Shell per i file** indica il comando che avvia la
+  shell, per esempio `sudo su -`.
+  - Comandi e trasferimenti (`scp -f` e `scp -t`) usano **la stessa shell**, quindi lo stesso utente. Il
+    canale non ha un terminale e ogni risposta finisce con un codice casuale.
+  - L'elenco viene da `find -printf`, non da `ls`. I nomi vengono protetti e non diventano mai comandi.
+  - Un file nuovo non ne sovrascrive altri. Una sostituzione avviene in un solo passaggio e mantiene
+    permessi e, se possibile, proprietario e gruppo.
+  - Se un trasferimento si ferma a metà, la shell viene chiusa perché il suo stato non è certo.
+
+**Limiti:** con SCP sul server servono `scp`, `find` di GNU e coreutils; altrimenti si usa SFTP. `sudo`
+deve funzionare **senza password** (`NOPASSWD`) e senza terminale. Con `sudo su -` si lavora come root: i
+file **nuovi** appartengono a root, e non ci sono altre conferme oltre a quelle normali. Attributi come
+ACL e contesti SELinux impostati a mano possono andare persi nelle sostituzioni. L'eliminazione locale
+non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniziale.
+
+**Da provare a mano:** un server reale con `sudo su -`, il trascinamento con un mouse vero e file grandi.
 
 **Totale indicativo dopo M0:** 24-31 giornate.
 
@@ -570,6 +598,22 @@ sfalsate) la suite è stata eseguita una sola volta, con esito positivo.
   del layout e apre due finestre. Nella copia precedente all'ultima modifica, chiudendone una terminano
   solo le sue shell; con l'ultima si chiude l'app. Non sono stati provati `Ctrl+Shift+Q` e, nel
   pacchetto, l'importazione e SSH.
+
+### Risultati di M8
+
+304 test in tutto: 302 riusciti e 2 saltati, perché zsh e fish non sono installati. La suite finale è
+passata cinque volte di seguito; poi sono cambiate solo le larghezze delle colonne. Prima, in una
+esecuzione, `TerminalViewMoveTest` era fallito: la vista risultava ancora attiva dopo la fine del
+processo. Da solo è passato sei volte su sei. **La causa non è nota.**
+
+- **SCP:** gli stessi test di trasferimento usati per SFTP, con OpenSSH, più i casi specifici: avvio con
+  dash e bash (anche come shell di login), testo di benvenuto, nomi con virgolette, a capo e comandi,
+  link, permessi, dimensioni errate, annullamento e chiusura della shell.
+- **`sudo` non è stato usato davvero:** lo sostituisce uno script che avvia un'altra shell con un'altra
+  cartella e un altro ambiente. Il cambio di proprietario, che richiede root, non è stato provato; quello
+  del gruppo sì, se l'utente ne ha più di uno.
+- **Gestore file:** provato con il server di MINA: copia nei due versi, tasti, ordinamento, operazioni
+  locali e ritorno al terminale con le stesse dimensioni. Il trascinamento fra le liste non è coperto.
 
 ### Controllo della memoria
 

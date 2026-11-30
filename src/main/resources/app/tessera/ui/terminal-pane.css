@@ -60,7 +60,18 @@
     -fx-spacing: 6;
 }
 
-.files-pane:drop-target {
+.files-side {
+    -fx-border-color: transparent;
+    -fx-border-width: 2;
+    -fx-spacing: 6;
+}
+
+.files-pane .split-pane {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.files-side:drop-target {
     -fx-border-color: -tessera-accent;
     -fx-border-width: 2;
 }

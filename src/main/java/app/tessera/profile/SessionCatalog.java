@@ -5,6 +5,7 @@ import app.tessera.ssh.SshEnvironment;
 import app.tessera.ssh.SshFailure;
 import app.tessera.ssh.SshHost;
 import app.tessera.ssh.SshRoute;
+import app.tessera.ssh.SshSetup;
 import app.tessera.ssh.SshTerminal;
 import app.tessera.terminal.ConfirmedFactory;
 import app.tessera.terminal.TerminalSession;
@@ -96,11 +97,12 @@ public final class SessionCatalog {
 
     /** Reads the host again for each connection, so that its changes are used at once. */
     private TerminalSession.Factory saved(UUID id, String title) {
-        return SshTerminal.factory(prompts -> {
+        return SshTerminal.configured(prompts -> {
             var current = hosts.load();
             var profile = find(current, id).orElseThrow(() -> new SshFailure("Questo host non è più tra quelli salvati"));
             var jump = profile.jump() == null ? Optional.<HostProfile>empty() : find(current, profile.jump());
-            return new ConnectionSpec(routes.resolve(profile, jump, prompts), profile.forwards(), profile.reuse());
+            return new SshSetup(new ConnectionSpec(routes.resolve(profile, jump, prompts), profile.forwards(),
+                    profile.reuse()), profile.files(), profile.startCommand());
         }, environment, title, SAVED + id);
     }
 

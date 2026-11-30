@@ -71,6 +71,8 @@ class ProfileStoreTest {
         assertEquals("anna@web.test", store.hosts().getFirst().label());
         assertEquals(List.of(), store.hosts().getFirst().forwards());
         assertTrue(store.hosts().getFirst().reuse());
+        assertEquals(app.tessera.files.FileAccess.SFTP, store.hosts().getFirst().files());
+        assertEquals("", store.hosts().getFirst().startCommand());
         store.save(store.hosts().getFirst());
         assertEquals(store.hosts(), ProfileStore.open(file).hosts());
     }
