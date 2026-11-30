@@ -1,6 +1,7 @@
 package app.tessera.ssh;
 
 import app.tessera.files.FileSource;
+import app.tessera.files.RemoteFiles;
 import app.tessera.files.FileAccess;
 import app.tessera.terminal.EndAwareStream;
 import app.tessera.terminal.TerminalSession;
@@ -24,14 +25,16 @@ public final class SshTerminal implements TerminalSession {
 
     private final ConnectionPool.Lease lease;
     private final FileAccess fileAccess;
+    private final String fileId;
     private final ChannelShell channel;
     private final OutputStream input;
     private final InputStream output;
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    private SshTerminal(ConnectionPool.Lease lease, FileAccess fileAccess, ChannelShell channel) {
+    private SshTerminal(ConnectionPool.Lease lease, SshSetup setup, ChannelShell channel) {
         this.lease = lease;
-        this.fileAccess = fileAccess;
+        this.fileAccess = setup.files();
+        this.fileId = setup.fileId();
         this.channel = channel;
         this.input = new FlushingStream(channel.getInvertedIn());
         // The server may send the exit code after the end of the output.
@@ -112,7 +115,7 @@ public final class SshTerminal implements TerminalSession {
         while (true) {
             var lease = environment.connections().acquire(spec, environment, prompts);
             try {
-                return new SshTerminal(lease, setup.files(), openShell(lease.connection(), columns, rows));
+                return new SshTerminal(lease, setup, openShell(lease.connection(), columns, rows));
             } catch (InterruptedIOException _) {
                 lease.release();
                 throw new SshCancelled();
@@ -160,7 +163,17 @@ public final class SshTerminal implements TerminalSession {
     /** Uses this connection, so there is no second login. */
     @Override
     public Optional<FileSource> files() {
-        return Optional.of(() -> fileAccess.open(lease.connection().session()));
+        return Optional.of(new FileSource() {
+            @Override
+            public RemoteFiles open() throws IOException {
+                return fileAccess.open(lease.connection().session());
+            }
+
+            @Override
+            public String id() {
+                return fileId;
+            }
+        });
     }
 
     @Override

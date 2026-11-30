@@ -1,6 +1,8 @@
 package app.tessera;
 
 import app.tessera.profile.KeyFolder;
+import app.tessera.files.PartialFiles;
+import app.tessera.files.Places;
 import app.tessera.profile.ProfileStore;
 import app.tessera.profile.RouteResolver;
 import app.tessera.profile.SessionCatalog;
@@ -13,7 +15,7 @@ import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
 import app.tessera.ui.AppIcon;
 import app.tessera.ui.CredentialsPane;
-import app.tessera.ui.FileDialogs;
+import app.tessera.ui.FileTools;
 import app.tessera.ui.HostsPane;
 import app.tessera.ui.SettingsPane;
 import app.tessera.ui.Themes;
@@ -79,7 +81,8 @@ public final class TesseraApp extends Application {
     private Stage hostsWindow;
     private Stage credentialsWindow;
     private final List<MainWindow> mainWindows = new ArrayList<>();
-    private final FileDialogs fileDialogs = new WindowFileDialogs(() -> current().stage(), themes);
+    private final FileTools fileTools = new FileTools(new WindowFileDialogs(() -> current().stage(), themes),
+            new PartialFiles(PartialFiles.defaultFile()), new Places(Places.defaultFile()));
     private final Windows windows = new OpenWindows();
     /** Window used last, where hosts are opened. */
     private MainWindow lastUsed;
@@ -105,7 +108,7 @@ public final class TesseraApp extends Application {
     private MainWindow openWindow(Stage stage) {
         var workspace = new WorkspaceView(sessions.local(), Appearance.defaults(),
                 question -> confirm(stage, question, "Chiudi"), stage::close);
-        workspace.setFileDialogs(fileDialogs);
+        workspace.setFileTools(fileTools);
         workspace.setWindows(windows);
         workspace.addCommand(Command.HOSTS, this::showHosts);
         workspace.addCommand(Command.CREDENTIALS, () -> showCredentials(current().stage()));

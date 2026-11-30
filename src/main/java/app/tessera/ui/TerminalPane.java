@@ -70,7 +70,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private FilesPane files;
     private ForwardsPane forwards;
     /** Not null if the files must open with the session. */
-    private FileDialogs filesWhenReady;
+    private FileTools filesWhenReady;
     private Runnable onCloseRequest;
     private Consumer<ContextMenuEvent> onMenuRequest = _ -> { };
     private Appearance appearance;
@@ -208,17 +208,16 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     }
 
     /** Shows or hides the files of the remote host. Asks before it interrupts a transfer. */
-    public void toggleFiles(FileDialogs dialogs) {
+    public void toggleFiles(FileTools tools) {
         if (files == null) {
             run.files().ifPresent(source -> {
                 hideForwards();
-                files = new FilesPane(source, dialogs, run.view.currentDirectoryProperty(),
-                        this::setFilesWide, () -> toggleFiles(dialogs));
+                files = new FilesPane(source, tools, factory.key(), run.view.currentDirectoryProperty(),
+                        this::setFilesWide, () -> toggleFiles(tools));
                 files.prefWidthProperty().bind(widthProperty().multiply(SIDE_WIDTH));
                 setRight(files);
             });
-        } else if (!files.isBusy() || dialogs.confirm(
-                "Ci sono trasferimenti in corso. Chiudendo i file verranno annullati.", "Chiudi e annulla")) {
+        } else if (files.confirmClose()) {
             hideFiles();
             requestFocus();
         }
@@ -228,33 +227,33 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
      * Shows the local and the remote files in place of the terminal, which keeps running, or hides
      * them. Asks before it interrupts a transfer.
      */
-    void toggleFileManager(FileDialogs dialogs) {
+    void toggleFileManager(FileTools tools) {
         if (files == null) {
-            toggleFiles(dialogs);
+            toggleFiles(tools);
             setFilesWide(true);
         } else if (files.isWide()) {
-            toggleFiles(dialogs);
+            toggleFiles(tools);
         } else {
             setFilesWide(true);
         }
     }
 
     /** Shows the local and the remote files as soon as the session is open. */
-    void showFileManagerWhenReady(FileDialogs dialogs) {
+    void showFileManagerWhenReady(FileTools tools) {
         if (hasFiles()) {
             if (files == null || !files.isWide()) {
-                toggleFileManager(dialogs);
+                toggleFileManager(tools);
             }
         } else {
-            filesWhenReady = dialogs;
+            filesWhenReady = tools;
         }
     }
 
     private void openRequestedFiles(Run source) {
         if (!closed && source == run && filesWhenReady != null) {
-            var dialogs = filesWhenReady;
+            var tools = filesWhenReady;
             filesWhenReady = null;
-            showFileManagerWhenReady(dialogs);
+            showFileManagerWhenReady(tools);
         }
     }
 
@@ -281,7 +280,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     }
 
     /** Shows or hides the forwarded ports, which stay open in both cases. */
-    public void toggleForwards(FileDialogs dialogs) {
+    public void toggleForwards(FileTools tools) {
         if (forwards != null) {
             hideForwards();
             requestFocus();
@@ -292,13 +291,13 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
             return;
         }
         if (files != null) {
-            toggleFiles(dialogs);
+            toggleFiles(tools);
             if (files != null) {
                 // The user preferred to wait for the transfers.
                 return;
             }
         }
-        forwards = new ForwardsPane(available.get(), dialogs, () -> toggleForwards(dialogs));
+        forwards = new ForwardsPane(available.get(), tools.dialogs(), () -> toggleForwards(tools));
         forwards.prefWidthProperty().bind(widthProperty().multiply(SIDE_WIDTH));
         setRight(forwards);
     }
@@ -344,8 +343,12 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     }
 
     private void hideFiles() {
+        hideFiles(false);
+    }
+
+    private void hideFiles(boolean resumable) {
         if (files != null) {
-            files.close();
+            files.close(resumable);
             files = null;
             setRight(null);
             setCenter(content);
@@ -354,10 +357,11 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
 
     /** Replaces the current session with a new one from the same factory. */
     public void restart() {
-        if (closed) {
+        if (closed || files != null && !files.confirmLosingText()) {
             return;
         }
-        hideFiles();
+        // The connection may have been lost: the same transfers can continue with the next one.
+        hideFiles(true);
         hideForwards();
         run.close();
         hideOpening();

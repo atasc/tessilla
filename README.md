@@ -7,7 +7,8 @@ un terminale SSH si possono gestire i file remoti, caricarli e scaricarli con SF
 (locali, remote e SOCKS). Più terminali sullo stesso host possono usare una sola connessione. Pannelli
 e tab si possono spostare in altre finestre senza interrompere le sessioni.
 
-Il gestore file mostra i file locali accanto a quelli remoti. Per ogni host si può scegliere un comando
+Il gestore file mostra i file locali accanto a quelli remoti. Può copiare più file insieme, riprendere i
+trasferimenti, modificare testi e permessi sul server, e confrontare e sincronizzare le cartelle. Per ogni host si può scegliere un comando
 iniziale per il terminale e, con SCP, la shell che gestisce i file: per esempio `sudo su -`.
 
 Gli host SSH si possono salvare, oppure importare da `~/.ssh/config` e da Tabby. Password e passphrase stanno in un vault cifrato, protetto da una password
