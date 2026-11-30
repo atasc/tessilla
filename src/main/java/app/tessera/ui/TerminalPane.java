@@ -136,7 +136,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     }
 
     private boolean acceptsInput() {
-        return run.view.getTerminalState() instanceof TerminalState.Running;
+        return !ended && run.view.getTerminalState() instanceof TerminalState.Running;
     }
 
     boolean canCopy() {
@@ -389,9 +389,56 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         }
     }
 
+    /** Whether this is a connection to a host, which {@link #reconnect} can open again. */
+    boolean canReconnect() {
+        return factory.reconnects();
+    }
+
+    /** Whether the connection is open, or is being opened. */
+    boolean canDisconnect() {
+        return factory.reconnects() && !closed && !ended;
+    }
+
+    /**
+     * Ends the connection, or gives up opening it. The pane and its text stay. Asks before it
+     * interrupts a transfer.
+     */
+    void disconnect() {
+        // While the user answers, the connection can end by itself.
+        if (!canDisconnect() || files != null && !files.confirmDisconnect() || !canDisconnect()) {
+            return;
+        }
+        hideFiles(true);
+        hideForwards();
+        requestFocus();
+        if (run.cancelOpening()) {
+            hideOpening();
+            showEnded(withHint("Connessione annullata"), false);
+        } else {
+            // Shown at once, because a server that does not answer can delay the real end.
+            run.disconnect();
+            showEnded("Disconnesso", false);
+        }
+    }
+
+    /** Like {@link #restart}, but it also asks before it interrupts a transfer. */
+    void reconnect() {
+        if (!canDisconnect()) {
+            restart();
+        } else if (files == null || files.confirmDisconnect()) {
+            replaceSession();
+        }
+    }
+
     /** Replaces the current session with a new one from the same factory. */
     public void restart() {
-        if (closed || files != null && !files.confirmLosingText()) {
+        if (files == null || files.confirmLosingText()) {
+            replaceSession();
+        }
+    }
+
+    private void replaceSession() {
+        if (closed) {
             return;
         }
         // The connection may have been lost: the same transfers can continue with the next one.
@@ -444,6 +491,10 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
 
     private void onState(Run source, TerminalState state) {
         if (closed || source != run) {
+            return;
+        }
+        if (source.isDisconnected()) {
+            // Already shown. Closing the session can also look like an error.
             return;
         }
         switch (state) {
@@ -606,6 +657,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         private final Set<CompletableFuture<?>> prompts = new HashSet<>();
         private TerminalSession session;
         private boolean cancelled;
+        private boolean disconnected;
         /** The thread that is opening the session, or null. */
         private Thread opener;
         /** Must stay last: creating it calls {@link #open} on another thread, which uses the other fields. */
@@ -667,6 +719,21 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
             return true;
         }
 
+        private synchronized boolean isDisconnected() {
+            return disconnected;
+        }
+
+        /** Ends the session but not the view, which keeps its text. */
+        private synchronized void disconnect() {
+            disconnected = true;
+            if (session != null) {
+                session.close();
+            } else {
+                // It has not started to open yet, so it never will.
+                cancelled = true;
+            }
+        }
+
         private CompletableFuture<Optional<List<String>>> ask(Prompt request) {
             var result = new CompletableFuture<Optional<List<String>>>();
             synchronized (this) {
@@ -690,11 +757,11 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         }
 
         private synchronized Optional<FileSource> files() {
-            return session == null || cancelled ? Optional.empty() : session.files();
+            return session == null || cancelled || disconnected ? Optional.empty() : session.files();
         }
 
         private synchronized Optional<PortForwards> forwards() {
-            return session == null || cancelled ? Optional.empty() : session.forwards();
+            return session == null || cancelled || disconnected ? Optional.empty() : session.forwards();
         }
 
         private synchronized int exitCode() {

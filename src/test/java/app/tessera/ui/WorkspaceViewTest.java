@@ -639,6 +639,9 @@ class WorkspaceViewTest {
         setClipboard("");
         assertTrue(Fx.call(() -> disabled(pane, "Copia")));
         assertTrue(Fx.call(() -> disabled(pane, "Incolla")));
+        // Only for connections.
+        assertTrue(Fx.call(() -> view.terminalMenu(pane).getItems().stream()
+                .noneMatch(item -> "Disconnetti".equals(item.getText()) || "Riconnetti".equals(item.getText()))));
 
         mark(pane, 3);
         run(() -> terminalOf(pane).selectAll());

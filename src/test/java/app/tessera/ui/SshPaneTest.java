@@ -17,8 +17,10 @@ import app.tessera.terminal.Appearance;
 import app.tessera.terminal.TerminalSession;
 import app.tessera.terminal.UserPrompts.Field;
 import app.tessera.terminal.UserPrompts.Prompt;
+import app.tessera.testing.FreezableProxy;
 import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
+import app.tessera.testing.Menus;
 import app.tessera.testing.TestServer;
 import app.tessera.vault.Credential.PasswordCredential;
 import app.tessera.vault.Secret;
@@ -26,6 +28,7 @@ import app.tessera.vault.TestVaults;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
@@ -169,6 +172,100 @@ class SshPaneTest {
         type("giusta");
         awaitText(pane, "xterm-256color");
         assertEquals(1, server.server.getActiveSessions().size());
+    }
+
+    @Test
+    void disconnectsAndReconnectsFromTheMenu() throws Exception {
+        server = new TestServer(TestServer.ecKey(), "giusta").start();
+        var pane = connect(server.port());
+        for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
+            run(() -> themes.set(theme));
+            Menus.assertReadable(() -> Menus.request(input, view.frame(pane).terminal().view()), theme,
+                    "menu-terminal-ssh");
+        }
+        assertTrue(get(() -> view.frame(pane).terminal().hasFiles()));
+        choose(pane, "Disconnetti");
+        assertEquals("Disconnesso", endedText(pane));
+        assertFalse(get(() -> view.frame(pane).terminal().hasFiles()));
+        assertFalse(get(() -> view.frame(pane).terminal().hasForwards()));
+        awaitText(pane, "SSH  prova: sessione chiusa\nPremi Spazio per riconnetterti");
+        assertTrue(get(() -> TerminalText.count(view.frame(pane).terminal().view(), "xterm-256color")) > 0,
+                "the text must stay");
+        assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().isEmpty(), 5_000), "still connected");
+        Thread.sleep(300);
+        assertEquals("Disconnesso", endedText(pane));
+        assertFalse(has(pane, ".session-ended.problem"));
+        assertTrue(get(() -> menuItem(pane, "Disconnetti").isDisable()));
+        Fx.save(Fx.snapshot(view), "ssh-7-disconnected");
+
+        pressSpace();
+        awaitPrompt(pane, "Password per anna@");
+        assertFalse(has(pane, ".session-ended"));
+        choose(pane, "Disconnetti");
+        assertTrue(endedText(pane).startsWith("Connessione annullata."), endedText(pane));
+        assertTrue(Fx.waitUntil(() -> !has(pane, ".prompt-form"), 5_000), "the prompt is still there");
+
+        choose(pane, "Riconnetti");
+        awaitPrompt(pane, "Password per anna@");
+        type("giusta");
+        awaitText(pane, "xterm-256color");
+        send(pane, "prima\r");
+        awaitText(pane, "echo:prima");
+
+        // While connected, it replaces the session.
+        choose(pane, "Riconnetti");
+        awaitPrompt(pane, "Password per anna@");
+        type("giusta");
+        awaitText(pane, "xterm-256color");
+        assertEquals(0, get(() -> TerminalText.count(view.frame(pane).terminal().view(), "echo:prima")));
+        assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().size() == 1, 5_000), "connection leaked");
+        assertEquals("", endedText(pane));
+    }
+
+    /** As when the network is lost: the server never answers that the shell is closed. */
+    @Test
+    void disconnectsFromAServerThatNoLongerAnswers() throws Exception {
+        server = new TestServer(TestServer.ecKey(), "giusta").start();
+        try (var proxy = new FreezableProxy(server.port())) {
+            var pane = connect(proxy.port());
+            proxy.freeze();
+            long start = System.nanoTime();
+            choose(pane, "Disconnetti");
+            assertEquals("Disconnesso", endedText(pane));
+            awaitText(pane, "SSH  prova: sessione chiusa");
+            long millis = (System.nanoTime() - start) / 1_000_000;
+            System.out.println("disconnected from a frozen server in " + millis + " ms");
+            assertTrue(millis < 2_000, "milliseconds: " + millis);
+            assertEquals("Disconnesso", endedText(pane));
+        }
+    }
+
+    private PaneId connect(int port) throws Exception {
+        var host = new SshHost("127.0.0.1", port, "anna", AuthMethod.PASSWORD, Optional.empty());
+        var environment = new SshEnvironment(
+                new KnownHosts(directory.resolve("known_hosts"), List.of()), Optional.empty(), List.of());
+        run(() -> view.openTab(SshTerminal.factory(
+                _ -> ConnectionSpec.separate(SshRoute.direct(host)), environment, "prova", "")));
+        var pane = focused();
+        awaitPrompt(pane, "Host sconosciuto");
+        press(pane, "Considera affidabile");
+        awaitPrompt(pane, "Password per anna@");
+        type("giusta");
+        awaitText(pane, "xterm-256color");
+        return pane;
+    }
+
+    private MenuItem menuItem(PaneId pane, String text) {
+        return view.terminalMenu(pane).getItems().stream().filter(item -> text.equals(item.getText()))
+                .findFirst().orElseThrow(() -> new AssertionError("No menu item " + text));
+    }
+
+    private void choose(PaneId pane, String text) throws Exception {
+        run(() -> {
+            var item = menuItem(pane, text);
+            assertFalse(item.isDisable(), text);
+            item.fire();
+        });
     }
 
     /** The whole path: save, restart, unlock and connect. No secret may appear in files or logs. */
