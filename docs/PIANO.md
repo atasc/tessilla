@@ -285,7 +285,11 @@ compare in chiaro nei file o nei log.
 - Ripristino del layout: i terminali locali ripartono con una **nuova** shell, quelli SSH chiedono
   prima di riconnettersi. I processi terminati con l'app non si possono recuperare.
 - Impostazioni e scorciatoie configurabili, controllo dei conflitti con quelle del terminale.
-- Pacchetto `.deb` con `jpackage` e runtime incluso; avviso con le licenze di terze parti.
+- Pacchetto `.deb` con `jpackage` e runtime incluso.
+- Licenze: il codice di Tessera usa Apache 2.0. Prima di distribuire il pacchetto vanno rispettate
+  quelle di terze parti, con testi, avvisi e codice sorgente dove richiesto. Da controllare in
+  particolare pty4j (EPL 1.0), JavaFX (GPLv2 con Classpath Exception), Bouncy Castle (licenza non
+  indicata nel POM), il JDK incluso e i componenti dentro le librerie native.
 
 **Totale indicativo dopo M0:** 24-31 giornate.
 
