@@ -11,6 +11,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 
 import java.util.HashMap;
 import java.util.List;
@@ -49,7 +50,10 @@ final class TabBar extends HBox {
         add.setOnAction(_ -> onNewTab.run());
         list.setMinWidth(0);
         list.getStyleClass().add("tab-list");
-        getChildren().addAll(list, add);
+        // Keeps the other buttons on the right, where they do not move when tabs change.
+        var space = new Region();
+        HBox.setHgrow(space, Priority.ALWAYS);
+        getChildren().addAll(list, add, space);
         getStyleClass().add("tab-bar");
         setAlignment(Pos.CENTER_LEFT);
         setMinWidth(0);
@@ -73,6 +77,7 @@ final class TabBar extends HBox {
         }
     }
 
+    /** Adds a button on the right. */
     Button addButton(String text, Runnable action) {
         var button = new Button(text);
         button.setFocusTraversable(false);
