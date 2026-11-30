@@ -2,6 +2,7 @@ package app.tessera.ui;
 
 import app.tessera.profile.HostProfile;
 import app.tessera.ssh.AuthMethod;
+import app.tessera.settings.Theme;
 import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
 import app.tessera.vault.Credential;
@@ -9,6 +10,7 @@ import app.tessera.vault.Credential.KeyCredential;
 import app.tessera.vault.Credential.PasswordCredential;
 import app.tessera.vault.TestVaults;
 import app.tessera.vault.Vault;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -157,6 +159,41 @@ class CredentialsPaneTest {
         press("cancel-credential");
         assertEquals("chiave", get(() -> ((Credential) list().getSelectionModel().getSelectedItem()).name()));
         assertEquals(2, vault.credentials().orElseThrow().size());
+    }
+
+    @Test
+    void rowsDoNotOverlapWhenTheTypeChanges() throws Exception {
+        createVault();
+        press("new-credential");
+        for (var type : List.of("Password", "Chiave privata", "Password", "Chiave privata")) {
+            run(() -> {
+                this.<String>combo("credential-type").setValue(type);
+                pane.applyCss();
+                pane.layout();
+                var nodes = field("credential-name").getParent().getChildrenUnmodifiable().stream()
+                        .filter(Node::isVisible).toList();
+                assertEquals(type.equals("Password") ? 8 : 12, nodes.size(), type);
+                assertEquals(2, nodes.stream().map(node -> Math.round(node.getLayoutX()))
+                        .distinct().count(), type + ": labels and fields must be in two columns");
+                for (var node : nodes) {
+                    for (var other : nodes) {
+                        assertTrue(node == other || !node.getLayoutBounds().isEmpty()
+                                        && !node.getBoundsInParent().intersects(other.getBoundsInParent()),
+                                type + ": " + node + " overlaps " + other);
+                    }
+                }
+            });
+        }
+
+        // The key can be chosen whether or not it has a passphrase.
+        assertFalse(get(() -> ((CheckBox) pane.lookup("#credential-no-passphrase")).isSelected()));
+        run(() -> field("credential-key").getParent().getChildrenUnmodifiable().stream()
+                .filter(Button.class::isInstance).map(Button.class::cast).findFirst().orElseThrow().fire());
+        assertEquals("/tmp/chiave", get(() -> field("credential-key").getText()));
+        Fx.save(Fx.snapshot(pane), "vault-6-key");
+        run(() -> themes.set(Theme.DARK));
+        Thread.sleep(300);
+        Fx.save(Fx.snapshot(pane), "vault-6-key-DARK");
     }
 
     @Test

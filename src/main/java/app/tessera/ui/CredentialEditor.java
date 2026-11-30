@@ -71,14 +71,15 @@ final class CredentialEditor extends GridPane {
         browse.setOnAction(_ -> keyChooser.get().ifPresent(path -> keyFile.setText(path.toString())));
         HBox.setHgrow(keyFile, Priority.ALWAYS);
 
-        row("Nome", name);
-        row("Tipo", type);
-        row("Utente", user);
+        // Fixed rows: getRowCount() ignores hidden ones. Only one type is visible, so they share row 3.
+        row(0, "Nome", name);
+        row(1, "Tipo", type);
+        row(2, "Utente", user);
         var isKey = type.valueProperty().isEqualTo(KEY);
-        show(row("Password", password), isKey.not());
-        show(row("Chiave privata", new HBox(8, keyFile, browse)), isKey);
-        show(row("Passphrase", passphrase), isKey);
-        show(row("", withoutPassphrase), isKey);
+        show(row(3, "Password", password), isKey.not());
+        show(row(3, "Chiave privata", new HBox(8, keyFile, browse)), isKey);
+        show(row(4, "Passphrase", passphrase), isKey);
+        show(row(5, "", withoutPassphrase), isKey);
 
         name.setId("credential-name");
         type.setId("credential-type");
@@ -122,11 +123,13 @@ final class CredentialEditor extends GridPane {
         return field.getText().isEmpty() ? saved : new Secret(field.getText());
     }
 
-    private Node[] row(String text, Node field) {
+    private Node[] row(int index, String text, Node field) {
         var label = new Label(text);
         label.setMinWidth(USE_PREF_SIZE);
         label.setLabelFor(field);
-        addRow(getRowCount(), label, field);
+        // Unlike addRow(), keeps the columns when two rows share an index.
+        add(label, 0, index);
+        add(field, 1, index);
         return new Node[]{label, field};
     }
 
