@@ -29,7 +29,7 @@ public final class SettingsStore {
                             Theme theme, Map<String, String> shortcuts) {
     }
 
-    private final JsonMapper json = JsonMapper.builder()
+    private static final JsonMapper JSON = JsonMapper.builder()
             .enable(SerializationFeature.INDENT_OUTPUT)
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -52,29 +52,39 @@ public final class SettingsStore {
         if (!Files.exists(file)) {
             return Settings.DEFAULT;
         }
+        return parse(Files.readAllBytes(file), file);
+    }
+
+    /** @param source file that contains the preferences, for the messages */
+    public static Settings parse(byte[] text, Path source) throws IOException {
         try {
-            var tree = json.readTree(Files.readAllBytes(file));
+            var tree = JSON.readTree(text);
             if (tree instanceof ObjectNode object && !object.has("theme")) {
                 // Saved before there were themes.
                 object.put("theme", Settings.DEFAULT.theme().name());
             }
-            var contents = json.treeToValue(tree, Contents.class);
+            var contents = JSON.treeToValue(tree, Contents.class);
             if (contents == null || contents.version() != VERSION) {
-                throw new IOException("Versione delle impostazioni non supportata: " + file);
+                throw new IOException("Versione delle impostazioni non supportata: " + source);
             }
             return new Settings(contents.fontFamily(), contents.fontSize(), contents.lockMinutes(),
                     contents.restoreLayout(), contents.theme(), readShortcuts(contents.shortcuts()));
         } catch (JacksonException | IllegalArgumentException | NullPointerException e) {
-            throw new IOException("Il file delle impostazioni non è valido: " + file, e);
+            throw new IOException("Il file delle impostazioni non è valido: " + source, e);
         }
     }
 
     public void save(Settings settings) throws IOException {
         // Fails if the current file is not valid, so nothing the user wrote by hand is lost.
         load();
-        PrivateFile.replace(file, json.writeValueAsBytes(new Contents(VERSION, settings.fontFamily(),
+        PrivateFile.replace(file, format(settings));
+    }
+
+    /** The preferences as they are saved. */
+    public static byte[] format(Settings settings) {
+        return JSON.writeValueAsBytes(new Contents(VERSION, settings.fontFamily(),
                 settings.fontSize(), settings.lockMinutes(), settings.restoreLayout(), settings.theme(),
-                writeShortcuts(settings.shortcuts()))));
+                writeShortcuts(settings.shortcuts())));
     }
 
     /**

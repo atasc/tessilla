@@ -108,6 +108,7 @@ app.tessera
 ├── terminal    adattatori Terminal: LocalTerminal, SshTerminal
 ├── ssh         connessione, autenticazione, known_hosts, jump host
 ├── files       file locali e remoti, trasferimenti con SFTP e SCP
+├── backup      esportazione e importazione dei dati di Tessera
 ├── importing   lettura di ~/.ssh/config e della configurazione di Tabby
 ├── profile     profili locali e SSH, gruppi, salvataggio
 └── vault       cifratura, blocco e sblocco, segreti
@@ -346,10 +347,23 @@ non compaiono nei log, compresi quelli di debug (`FINE`).
 e dopo una sospensione.
 
 ### M5 · Rifinitura e distribuzione (codice e test fatti, pacchetto da completare)
-- **Impostazioni** (pulsante **⋮** in alto o `Ctrl+Shift+P`), con le schede **Preferenze** e
-  **Credenziali**. Le preferenze (`~/.config/tessera/settings.json`) sono tema, font,
+- **Impostazioni** (pulsante **⋮** in alto o `Ctrl+Shift+P`), con le schede **Preferenze**,
+  **Credenziali** e **Backup**. Le preferenze (`~/.config/tessera/settings.json`) sono tema, font,
   dimensione, blocco del vault, ripristino e scorciatoie. Valgono subito, anche per i terminali aperti. Un file non valido non viene
   sovrascritto.
+- **Backup:** esporta in un solo file `.tessera-backup` le parti scelte tra preferenze, host e vault.
+  - Le parti hanno lo stesso formato dei loro file. Il vault resta cifrato, quindi esportarlo non
+    richiede la password e per importarlo serve quella che aveva al momento dell'esportazione.
+    Preferenze e host non sono cifrati. Le chiavi SSH, il layout e `known_hosts` non sono compresi.
+  - Il file ha permessi `0600`. L'esportazione sostituisce solo altri backup leggibili.
+  - L'importazione non elimina host né credenziali. Quelli con lo stesso ID restano come sono, oppure
+    vengono sostituiti se l'utente lo chiede. Le preferenze importate sostituiscono quelle attuali.
+  - Se c'è già un vault, deve essere sbloccato e mantiene la sua password. Altrimenti se ne crea uno
+    con la password del backup, con salt e parametri nuovi.
+  - Prima si controlla tutto, poi si importano credenziali, host e preferenze, in quest'ordine. Con una
+    password errata non cambia nulla. Se un salvataggio successivo non riesce, Tessera mostra che cosa
+    ha già importato; si può riprovare.
+  - Le finestre aperte usano subito i dati importati, per non salvare di nuovo quelli vecchi.
 - **Scorciatoie:** si rifiutano i doppioni e le combinazioni che servono al terminale o alla shell. Un
   test le confronta con quelle di GhosttyFX. I conflitti con il desktop non si possono rilevare.
 - **Layout** (`~/.local/state/tessera/layout.json`): contiene disposizione, nomi dei tab e tipo di

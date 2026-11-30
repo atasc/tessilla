@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 
 /**
  * Credentials encrypted with a master password, which cannot be recovered. It protects the file on
@@ -100,13 +101,17 @@ public final class Vault {
 
     /** Creates an empty vault and leaves it unlocked. Never replaces an existing file. */
     public void create(String password) throws IOException {
+        create(password, List.of());
+    }
+
+    private void create(String password, List<Credential> credentials) throws IOException {
         checkNewPassword(password);
         requireMissing();
         var salt = VaultFile.newSalt();
         var key = newVaultParameters.deriveKey(password, salt);
         synchronized (this) {
             requireMissing();
-            session = write(key, newVaultParameters, salt, List.of());
+            session = write(key, newVaultParameters, salt, credentials);
         }
         notifyListeners();
     }
@@ -185,6 +190,61 @@ public final class Vault {
 
     public void deleteAll(Set<UUID> ids) throws IOException {
         replaceCredentials(ids, List.of());
+    }
+
+    /** The encrypted file, if there is one. It can be opened only with its master password. */
+    public Optional<byte[]> copy() throws IOException {
+        if (state() == State.MISSING) {
+            return Optional.empty();
+        }
+        var bytes = read();
+        checkCopy(bytes);
+        return Optional.of(bytes);
+    }
+
+    /** Fails if the format is not valid. Whether it can be decrypted is known only with the password. */
+    public static void checkCopy(byte[] copy) throws IOException {
+        VaultFile.parse(copy);
+    }
+
+    /**
+     * Adds the credentials of a copy, which keep their IDs. If there is no vault, creates it with the
+     * password of the copy; otherwise the vault must be unlocked, and its password does not change.
+     *
+     * @param password master password of the copy
+     * @param replace  whether to replace the credentials with the same IDs, instead of keeping them
+     * @return how many credentials were added or replaced
+     */
+    public int merge(byte[] copy, String password, boolean replace) throws IOException {
+        boolean missing = state() == State.MISSING;
+        if (!missing) {
+            requireUnlocked();
+        }
+        var found = decrypt(copy, password);
+        if (missing) {
+            create(password, found);
+            return found.size();
+        }
+        Set<UUID> kept = replace ? Set.of() : ids(requireUnlocked().credentials);
+        var chosen = found.stream().filter(credential -> !kept.contains(credential.id())).toList();
+        if (!chosen.isEmpty()) {
+            replaceCredentials(ids(chosen), chosen);
+        }
+        return chosen.size();
+    }
+
+    private static List<Credential> decrypt(byte[] copy, String password) throws IOException {
+        var file = VaultFile.parse(copy);
+        var key = file.kdf().deriveKey(password, file.salt());
+        try {
+            return file.decrypt(key);
+        } finally {
+            Arrays.fill(key, (byte) 0);
+        }
+    }
+
+    private static Set<UUID> ids(List<Credential> credentials) {
+        return credentials.stream().map(Credential::id).collect(Collectors.toSet());
     }
 
     private void replaceCredentials(Set<UUID> removed, List<Credential> added) throws IOException {

@@ -74,7 +74,7 @@
     -fx-padding: 10 0 0 0;
 }
 
-.hosts-pane #host-notice {
+.hosts-pane #host-notice, .hosts-pane #backup-notice {
     -fx-text-fill: -tessera-success-text;
 }
 

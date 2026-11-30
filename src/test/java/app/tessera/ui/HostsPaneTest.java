@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -187,6 +188,30 @@ class HostsPaneTest {
                 }
             });
         }
+    }
+
+    /** Otherwise, the next change in this window would remove the imported hosts. */
+    @Test
+    void hostsImportedWhileAFormIsOpenAreKept() throws Exception {
+        var imported = new HostProfile(UUID.randomUUID(), "importato", "", "importato.test", 22,
+                "anna", AuthMethod.AUTO, "", null, null);
+        press("new-button");
+        write("host-name", "nuovo");
+        write("host-address", "nuovo.test");
+        run(() -> {
+            try {
+                store.merge(List.of(imported), false);
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
+            pane.reload();
+        });
+        assertEquals("nuovo", field("host-name").getText());
+        press("save-button");
+        assertEquals("", error());
+        assertEquals(List.of("importato", "nuovo"), ProfileStore.open(directory.resolve("profiles.json")).hosts()
+                .stream().map(HostProfile::name).toList());
+        assertEquals(2, Fx.call(() -> list().getItems().size()));
     }
 
     @Test
