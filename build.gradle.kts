@@ -15,6 +15,7 @@ val bouncyCastleVersion = providers.gradleProperty("bouncyCastleVersion").get()
 val jacksonVersion = providers.gradleProperty("jacksonVersion").get()
 val snakeyamlVersion = providers.gradleProperty("snakeyamlVersion").get()
 val slf4jVersion = providers.gradleProperty("slf4jVersion").get()
+val ikonliVersion = providers.gradleProperty("ikonliVersion").get()
 val junitVersion = providers.gradleProperty("junitVersion").get()
 
 // JavaFX and GhosttyFX select native artifacts through Maven profiles, which Gradle ignores.
@@ -54,6 +55,9 @@ dependencies {
     implementation("tools.jackson.core:jackson-databind:$jacksonVersion")
     // Reads the configuration of Tabby.
     implementation("org.snakeyaml:snakeyaml-engine:$snakeyamlVersion")
+    // Font Awesome icons.
+    implementation("org.kordamp.ikonli:ikonli-javafx:$ikonliVersion")
+    implementation("org.kordamp.ikonli:ikonli-fontawesome6-pack:$ikonliVersion")
     implementation("org.slf4j:slf4j-api:$slf4jVersion")
     runtimeOnly("org.slf4j:slf4j-jdk14:$slf4jVersion")
 

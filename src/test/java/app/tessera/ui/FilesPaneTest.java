@@ -2,6 +2,7 @@ package app.tessera.ui;
 
 import app.tessera.files.Transfer.Conflict;
 import app.tessera.layout.PaneId;
+import app.tessera.settings.Theme;
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.ConnectionSpec;
 import app.tessera.ssh.KnownHosts;
@@ -117,6 +118,7 @@ class FilesPaneTest {
     private Path local;
     private TestServer server;
     private WorkspaceView view;
+    private final Themes themes = new Themes();
     private Stage stage;
     private IsolatedInput input;
     private PaneId pane;
@@ -148,7 +150,7 @@ class FilesPaneTest {
             stage = new Stage();
             input = new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
-            stage.setScene(new Themes().install(new Scene(view, 1200, 720)));
+            stage.setScene(themes.install(new Scene(view, 1200, 720)));
             stage.show();
             view.newTab();
         });
@@ -344,7 +346,7 @@ class FilesPaneTest {
         // Tab changes list, and F5 copies to the other one, without more questions.
         send(table(), KeyCode.TAB);
         assertTrue(get(() -> Focus.isInside(localTable())));
-        run(() -> localTable().getSelectionModel().clearAndSelect(0));
+        run(() -> localTable().getSelectionModel().clearAndSelect(1));
         send(localTable(), KeyCode.F5);
         awaitDetails(0, "Completato");
         awaitNames("album", "documenti", "leggimi");
@@ -363,7 +365,7 @@ class FilesPaneTest {
 
         // A double click on a file must not copy it.
         int before = rows();
-        run(() -> files().local().activate(localTable().getItems().getLast()));
+        run(() -> files().local().activate(localTable().files().getLast()));
         send(table(), KeyCode.ENTER);
         Thread.sleep(300);
         assertEquals(before, rows());
@@ -404,7 +406,7 @@ class FilesPaneTest {
         Files.createSymbolicLink(local.resolve("vecchia/fuori"), remote.resolve("leggimi"));
         run(() -> {
             localTable().getSelectionModel().clearSelection();
-            localTable().getItems().stream().filter(file -> file.folder())
+            localTable().files().stream().filter(file -> file.folder()).map(FileTable.Entry::new)
                     .forEach(localTable().getSelectionModel()::select);
         });
         answers.confirmed = false;
@@ -640,6 +642,175 @@ class FilesPaneTest {
                 && files().local().folder().equals(Path.of(System.getProperty("user.home")).toRealPath()));
     }
 
+    @Test
+    void movesAmongFoldersWithTheBar() throws Exception {
+        openManager();
+        Files.writeString(remote.resolve("documenti/vecchi/a.txt"), "a");
+        assertEquals("/", get(() -> folderMenu("files").getText()));
+        assertEquals(List.of(true, true, false, false), get(() -> disabled("files-up", "files-root", "files-home",
+                "files-refresh")));
+        typePath("files-path", "/documenti/vecchi");
+        awaitNames("a.txt");
+        assertEquals("vecchi", get(() -> folderMenu("files").getText()));
+        assertEquals(List.of("/", "documenti", "vecchi"),
+                get(() -> folderMenu("files").getItems().stream().map(item -> item.getText()).toList()));
+        assertTrue(get(() -> folderMenu("files").getItems().getLast().isDisable()), "this folder is already open");
+        for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
+            run(() -> themes.set(theme));
+            Thread.sleep(300);
+            Fx.save(Fx.snapshot(view), "files-navigation-" + theme);
+        }
+
+        run(() -> folderMenu("files").getItems().get(1).fire());
+        awaitNames("vecchi", "nota.txt");
+        press("files-up");
+        awaitNames("documenti", "leggimi");
+        typePath("files-path", "/documenti/vecchi");
+        awaitNames("a.txt");
+        press("files-root");
+        awaitNames("documenti", "leggimi");
+        typePath("files-path", "/documenti");
+        awaitNames("vecchi", "nota.txt");
+        press("files-home");
+        awaitNames("documenti", "leggimi");
+        Files.writeString(remote.resolve("nuovo"), "");
+        press("files-refresh");
+        awaitNames("documenti", "leggimi", "nuovo");
+        choosePlace("files-places", "Vai a una cartella…");
+        await("the path is not ready to type", () -> stage.getScene().getFocusOwner() == field("files-path")
+                && field("files-path").getSelectedText().equals("/"));
+
+        // The same on this computer.
+        Files.createDirectories(local.resolve("uno/due"));
+        typePath("local-path", local.resolve("uno/due").toString());
+        awaitLocal();
+        assertEquals("due", get(() -> folderMenu("local").getText()));
+        assertEquals("/", get(() -> folderMenu("local").getItems().getFirst().getText()));
+        press("local-up");
+        awaitLocal("due");
+        run(() -> folderMenu("local").getItems().get(folderMenu("local").getItems().size() - 2).fire());
+        await("not in the folder above", () -> local.equals(files().local().folder()));
+        press("local-root");
+        await("not in the root", () -> Path.of("/").equals(files().local().folder()));
+        assertEquals(List.of(true, true), get(() -> disabled("local-up", "local-root")));
+        assertFalse(get(() -> localTable().getItems().stream().anyMatch(FileTable.Up.class::isInstance)));
+    }
+
+    @Test
+    void theRowOfTheFolderAboveAlwaysComesFirstAndOpensIt() throws Exception {
+        openManager();
+        assertFalse(get(() -> table().getItems().getFirst() instanceof FileTable.Up), "the root has none above");
+        typePath("files-path", "/documenti");
+        awaitNames("vecchi", "nota.txt");
+        for (int column = 0; column < 5; column++) {
+            for (var order : TableColumn.SortType.values()) {
+                int index = column;
+                run(() -> {
+                    var chosen = table().getColumns().get(index);
+                    chosen.setSortType(order);
+                    table().getSortOrder().setAll(List.of(chosen));
+                    table().sort();
+                });
+                assertTrue(get(() -> table().getItems().getFirst() instanceof FileTable.Up), column + " " + order);
+                assertEquals("vecchi", names().getFirst(), "folders come before files");
+            }
+        }
+        run(() -> field("files-filter").setText("niente"));
+        assertEquals(List.of(), names());
+        assertEquals(1, get(() -> table().getItems().size()).intValue(), "the filter must not hide it");
+        run(() -> table().getSelectionModel().clearAndSelect(0));
+        key(KeyCode.ENTER);
+        awaitNames("documenti", "leggimi");
+
+        typePath("files-path", "/documenti");
+        awaitNames("vecchi", "nota.txt");
+        doubleClick(table());
+        awaitNames("documenti", "leggimi");
+        var parent = local.getParent();
+        doubleClick(localTable());
+        await("not in the folder above", () -> parent.equals(files().local().folder()));
+    }
+
+    /** Anything else could delete or copy the folder above, with everything in it. */
+    @Test
+    void theRowOfTheFolderAboveIsNeverUsedAsAFile() throws Exception {
+        openManager();
+        typePath("files-path", "/documenti");
+        awaitNames("vecchi", "nota.txt");
+        Files.createDirectories(local.resolve("dentro"));
+        Files.writeString(local.resolve("dentro/file"), "x");
+        typePath("local-path", local.resolve("dentro").toString());
+        awaitLocal("file");
+
+        // Alone, it is as if nothing was selected.
+        run(() -> {
+            table().getSelectionModel().clearAndSelect(0);
+            localTable().getSelectionModel().clearAndSelect(0);
+        });
+        assertEquals(List.of(), get(() -> table().selected()));
+        assertEquals(List.of(), get(() -> localTable().selected()));
+        assertEquals(List.of(true, true, true, true),
+                get(() -> disabled("files-copy", "local-upload", "local-rename", "local-delete")));
+        answers.name = Optional.of("rinominata");
+        for (var code : List.of(KeyCode.DELETE, KeyCode.F2, KeyCode.F4, KeyCode.F5, KeyCode.F9)) {
+            send(table(), code);
+            send(localTable(), code);
+        }
+        Thread.sleep(300);
+        assertEquals(List.of(), answers.questions);
+        assertEquals(0, rows());
+
+        // With everything selected, only the files are deleted.
+        run(() -> {
+            table().getSelectionModel().selectAll();
+            localTable().getSelectionModel().selectAll();
+        });
+        assertEquals(3, get(() -> table().getSelectionModel().getSelectedItems().size()).intValue());
+        assertEquals(2, get(() -> table().selected().size()).intValue());
+        assertEquals(1, get(() -> localTable().selectedCount().get()).intValue());
+        answers.confirmed = true;
+        send(table(), KeyCode.DELETE);
+        awaitNames();
+        send(localTable(), KeyCode.DELETE);
+        awaitLocal();
+        assertEquals(2, answers.questions.size());
+        assertTrue(answers.questions.stream().noneMatch(question -> question.contains("..")), "" + answers.questions);
+        assertEquals("ciao", Files.readString(remote.resolve("leggimi")));
+        assertTrue(Files.isDirectory(remote.resolve("documenti")));
+        assertTrue(Files.isDirectory(local.resolve("dentro")));
+        // Only the row of the folder above is left.
+        assertEquals(1, get(() -> table().getItems().size()).intValue());
+    }
+
+    private javafx.scene.control.MenuButton folderMenu(String side) {
+        return (javafx.scene.control.MenuButton) terminal().lookup("#" + side + "-folder");
+    }
+
+    private List<Boolean> disabled(String... ids) {
+        return java.util.Arrays.stream(ids).map(id -> terminal().lookup("#" + id).isDisabled()).toList();
+    }
+
+    private void typePath(String id, String path) throws Exception {
+        run(() -> {
+            field(id).setText(path);
+            field(id).fireEvent(new javafx.event.ActionEvent());
+        });
+    }
+
+    /** Double click on the first row. */
+    private void doubleClick(FileTable<?> table) throws Exception {
+        run(() -> {
+            view.applyCss();
+            view.layout();
+            var row = table.lookupAll(".table-row-cell").stream().map(javafx.scene.control.TableRow.class::cast)
+                    .filter(candidate -> candidate.getIndex() == 0).findFirst().orElseThrow();
+            var point = row.localToScene(5, 5);
+            input.send(row, new javafx.scene.input.MouseEvent(javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+                    point.getX(), point.getY(), 0, 0, javafx.scene.input.MouseButton.PRIMARY, 2,
+                    false, false, false, false, false, false, false, false, false, true, null));
+        });
+    }
+
     private void choosePlace(String id, String text) throws Exception {
         run(() -> {
             var button = (PlacesButton) terminal().lookup("#" + id);
@@ -703,8 +874,8 @@ class FilesPaneTest {
     }
 
     @SuppressWarnings("unchecked")
-    private TableView<app.tessera.files.LocalFile> localTable() {
-        return (TableView<app.tessera.files.LocalFile>) terminal().lookup("#local-table");
+    private FileTable<app.tessera.files.LocalFile> localTable() {
+        return (FileTable<app.tessera.files.LocalFile>) terminal().lookup("#local-table");
     }
 
     private List<String> localNames() {
@@ -713,7 +884,7 @@ class FilesPaneTest {
 
     private List<String> localNamesNow() {
         return localTable() == null ? List.of()
-                : localTable().getItems().stream().map(app.tessera.files.LocalFile::name).toList();
+                : localTable().files().stream().map(app.tessera.files.LocalFile::name).toList();
     }
 
     private void awaitLocal(String... expected) throws Exception {
@@ -724,8 +895,8 @@ class FilesPaneTest {
     private void selectLocal(String name) throws Exception {
         run(() -> {
             localTable().getSelectionModel().clearSelection();
-            localTable().getSelectionModel().select(localTable().getItems().stream()
-                    .filter(file -> file.name().equals(name)).findFirst().orElseThrow());
+            localTable().getSelectionModel().select(localTable().files().stream()
+                    .filter(file -> file.name().equals(name)).findFirst().map(FileTable.Entry::new).orElseThrow());
         });
     }
 
@@ -876,8 +1047,8 @@ class FilesPaneTest {
     }
 
     @SuppressWarnings("unchecked")
-    private TableView<app.tessera.files.RemoteFile> table() {
-        return (TableView<app.tessera.files.RemoteFile>) terminal().lookup("#files-table");
+    private FileTable<app.tessera.files.RemoteFile> table() {
+        return (FileTable<app.tessera.files.RemoteFile>) terminal().lookup("#files-table");
     }
 
     private String message() {
@@ -886,7 +1057,7 @@ class FilesPaneTest {
 
     private List<String> names() {
         return get(() -> table() == null ? List.<String>of()
-                : table().getItems().stream().map(app.tessera.files.RemoteFile::name).toList());
+                : table().files().stream().map(app.tessera.files.RemoteFile::name).toList());
     }
 
     private void awaitNames(String... expected) throws Exception {
@@ -897,8 +1068,8 @@ class FilesPaneTest {
     private void select(String name) throws Exception {
         run(() -> {
             table().getSelectionModel().clearSelection();
-            table().getSelectionModel().select(table().getItems().stream()
-                    .filter(file -> file.name().equals(name)).findFirst().orElseThrow());
+            table().getSelectionModel().select(table().files().stream()
+                    .filter(file -> file.name().equals(name)).findFirst().map(FileTable.Entry::new).orElseThrow());
         });
     }
 

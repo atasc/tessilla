@@ -34,11 +34,11 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.FlowPane;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -92,7 +92,8 @@ final class FilesPane extends VBox implements AutoCloseable {
 
     private final TextField path = new TextField();
     private final TextField filter = new TextField();
-    private final FileTable<RemoteFile> table = new FileTable<>(this::activate);
+    private final FileTable<RemoteFile> table = new FileTable<>(this::activate, this::goUp);
+    private final FolderBar bar;
     private final VBox remoteSide = new VBox(6);
     private final BooleanProperty wide = new SimpleBooleanProperty();
     private final BooleanProperty remoteReady = new SimpleBooleanProperty();
@@ -133,7 +134,6 @@ final class FilesPane extends VBox implements AutoCloseable {
         path.setId("files-path");
         path.setAccessibleText("Cartella remota");
         path.setOnAction(_ -> open(path.getText().strip()));
-        HBox.setHgrow(path, Priority.ALWAYS);
         filter.setId("files-filter");
         filter.setPromptText("Filtra");
         filter.textProperty().subscribe((_, _) -> showFiles());
@@ -151,10 +151,10 @@ final class FilesPane extends VBox implements AutoCloseable {
             public void set(String chosen, boolean favorite) throws IOException {
                 tools.places().setRemote(host, chosen, favorite);
             }
-        }, () -> folder, this::open, this::showProblem);
-        var navigation = new HBox(6, button("Su", "files-up", this::goUp), path, favorites,
-                button("Aggiorna", "files-refresh", this::refresh), button("×", "files-close", onClose));
-        var nothingSelected = Bindings.isEmpty(table.getSelectionModel().getSelectedItems());
+        }, () -> folder, this::open, () -> type(path), this::showProblem);
+        bar = new FolderBar("files", favorites, this::open, this::goUp, () -> open(""), this::refresh);
+        bar.getChildren().add(Icons.button(FontAwesomeSolid.TIMES, "files-close", "Chiudi i file", onClose));
+        var nothingSelected = table.selectedCount().isEqualTo(0);
         var download = button("Scarica…", "files-download", this::download);
         download.disableProperty().bind(nothingSelected);
         var copy = button("← Scarica", "files-copy", this::downloadHere);
@@ -191,7 +191,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         var title = new Label("Server");
         title.getStyleClass().add("side-title");
         showWhen(title, wide);
-        remoteSide.getChildren().addAll(title, navigation, actions, filter, table);
+        remoteSide.getChildren().addAll(title, bar, path, actions, filter, table);
         remoteSide.getStyleClass().add("files-side");
         remoteSide.setMinWidth(0);
         body.setMinSize(0, 0);
@@ -257,7 +257,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         local.acceptDrops(DROP_TARGET, event -> event.getGestureSource() == table
                 && event.getDragboard().hasContent(REMOTE_FILES), this::downloadHere);
         installKeys(local.table(), table, new Keys(
-                () -> local.table().selectedOne().ifPresent(local::activate), local::goUp, local::delete,
+                local.table()::openSelected, local::goUp, local::delete,
                 local::rename, local::refresh, this::uploadSelected, () -> { }, () -> { }, local::makeFolder));
         sides = new SplitPane();
     }
@@ -283,6 +283,14 @@ final class FilesPane extends VBox implements AutoCloseable {
         applyCss();
         var shown = body.getChildren().getFirst();
         (shown == sides || shown == remoteSide ? table : shown).requestFocus();
+    }
+
+    /** Lets the user type another path. Waits until the menu that asked for it has closed. */
+    static void type(TextField path) {
+        Platform.runLater(() -> {
+            path.requestFocus();
+            path.selectAll();
+        });
     }
 
     private static void showWhen(Node node, ObservableBooleanValue condition) {
@@ -373,6 +381,7 @@ final class FilesPane extends VBox implements AutoCloseable {
             remoteReady.set(true);
             files = listing.files();
             path.setText(folder);
+            bar.show(folder);
             showFiles();
         }, problem -> {
             if (number == lastListing) {
@@ -398,7 +407,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         var text = filter.getText().strip().toLowerCase(Locale.ROOT);
         table.show(files.stream()
                 .filter(file -> file.name().toLowerCase(Locale.ROOT).contains(text))
-                .toList());
+                .toList(), FolderBar.hasParent(folder));
         placeholder.setText(files.isEmpty() ? "La cartella è vuota" : "Nessun file corrisponde al filtro");
     }
 
@@ -406,7 +415,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         table.setId("files-table");
         table.setPlaceholder(placeholder);
         table.setContextMenu(createMenu());
-        installKeys(table, null, new Keys(() -> table.selectedOne().ifPresent(this::activate), this::goUp,
+        installKeys(table, null, new Keys(table::openSelected, this::goUp,
                 this::delete, this::rename, this::refresh, this::downloadHere, this::edit,
                 this::changeAttributes, this::makeFolder));
         table.setOnDragDetected(event -> {
