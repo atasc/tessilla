@@ -21,6 +21,7 @@ import javafx.scene.layout.VBox;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
@@ -65,15 +66,26 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
      * @param onUpload  uploads the selected files
      * @param onMessage shows a problem, or clears the last one
      */
-    LocalFilesPane(Path start, FileDialogs dialogs, Runnable onUpload, Consumer<String> onMessage) {
-        this.dialogs = dialogs;
+    LocalFilesPane(Path start, FileTools tools, Runnable onUpload, Consumer<String> onMessage) {
+        dialogs = tools.dialogs();
         this.onMessage = onMessage;
         path.setId("local-path");
         path.setAccessibleText("Cartella locale");
         path.setOnAction(_ -> openTyped());
         HBox.setHgrow(path, Priority.ALWAYS);
-        var navigation = new HBox(6, button("Su", "local-up", this::goUp), path,
-                button("Home", "local-home", () -> open(Path.of(System.getProperty("user.home")))),
+        var favorites = new PlacesButton("local-places", new PlacesButton.Store() {
+            @Override
+            public List<String> load() throws IOException {
+                return tools.places().local();
+            }
+
+            @Override
+            public void set(String folder, boolean favorite) throws IOException {
+                tools.places().setLocal(folder, favorite);
+            }
+        }, () -> folder == null ? "" : folder.toString(), chosen -> open(Path.of(chosen)), onMessage);
+        var navigation = new HBox(6, button("Su", "local-up", this::goUp), path, favorites,
+                button("Home", "local-home", () -> open(home())),
                 button("Aggiorna", "local-refresh", this::refresh));
         var upload = button("Carica →", "local-upload", onUpload);
         upload.disableProperty().bind(Bindings.isEmpty(table.getSelectionModel().getSelectedItems())
@@ -187,6 +199,10 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
         }
     }
 
+    private static Path home() {
+        return Path.of(System.getProperty("user.home"));
+    }
+
     private void openTyped() {
         var text = path.getText().strip();
         try {
@@ -215,6 +231,11 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
             if (number == lastListing) {
                 path.setText(folder == null ? "" : folder.toString());
                 placeholder.setText("");
+                if (folder == null && !target.equals(home())) {
+                    // The folder used last time may have been deleted.
+                    open(home());
+                    return;
+                }
                 onMessage.accept(problem);
             }
         });

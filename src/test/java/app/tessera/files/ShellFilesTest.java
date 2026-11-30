@@ -92,7 +92,7 @@ class ShellFilesTest {
             assertEquals("a.txt", file.name());
             assertEquals(System.getProperty("user.name"), file.owner());
 
-            var queue = register(new TransferQueue(session.files().orElseThrow()));
+            var queue = register(new TransferQueue(session.files().orElseThrow(), PartialFiles.inMemory()));
             done(queue.download(List.of(file), local, Conflict.SKIP));
             assertEquals("dal server", Files.readString(local.resolve("a.txt")));
             done(queue.upload(List.of(Files.writeString(local.resolve("b.txt"), "da qui")),
@@ -112,7 +112,7 @@ class ShellFilesTest {
             Files.writeString(tree.resolve(name), name);
         }
         var session = connect("", "");
-        var queue = register(new TransferQueue(session.files().orElseThrow()));
+        var queue = register(new TransferQueue(session.files().orElseThrow(), PartialFiles.inMemory()));
         done(queue.upload(List.of(tree), remote.toString(), Conflict.SKIP));
         var sent = remote.resolve("strani");
         for (var name : names) {

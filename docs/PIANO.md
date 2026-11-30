@@ -377,7 +377,7 @@ e dopo una sospensione.
 - **Pannello** accanto al terminale SSH: navigazione, filtro, creazione, rinomina, eliminazione e
   passaggio alla cartella del terminale, se la shell la comunica. Si apre dal menu del pannello o con
   `Ctrl+Shift+S` e usa la connessione del terminale (`sshd-sftp`), senza un altro accesso.
-- **Trasferimenti** di file e cartelle, anche trascinando i file dal desktop: uno alla volta, con
+- **Trasferimenti** di file e cartelle, anche trascinando i file dal desktop (più file insieme da M9), con
   avanzamento, velocità e annullamento. Per i file già presenti si sceglie se sostituire o saltare.
 - **File completi:** si scrive in un file temporaneo, rinominato solo alla fine. Un file remoto si
   sostituisce solo con la rinomina atomica (`posix-rename`); se manca, non viene modificato. Si
@@ -388,8 +388,8 @@ e dopo una sospensione.
   non si seguono. Nei download non si scrive attraverso i link locali. Limiti: 100 livelli e 100.000
   elementi per trasferimento.
 
-**Limiti:** non si può trascinare un file dal pannello al desktop, riprendere un trasferimento o
-cambiare i permessi. Terminando la shell (`exit`) si interrompono i trasferimenti. I nomi remoti che
+**Limiti:** non si può trascinare un file dal pannello al desktop. La ripresa dei trasferimenti e la
+modifica dei permessi sono state aggiunte in M9. Terminando la shell (`exit`) si interrompono i trasferimenti. I nomi remoti che
 non sono in UTF-8 potrebbero non funzionare.
 
 **Da provare a mano:** un server reale, il trascinamento con un mouse vero, le finestre di scelta e
@@ -454,6 +454,40 @@ ACL e contesti SELinux impostati a mano possono andare persi nelle sostituzioni.
 non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniziale.
 
 **Da provare a mano:** un server reale con `sudo su -`, il trascinamento con un mouse vero e file grandi.
+
+### M9 · Funzioni avanzate dei file (codice e test automatici fatti)
+- **Trasferimenti:** fino a 3 canali, divisi tra più file e trasferimenti. Se il server ne rifiuta
+  alcuni, si continua con gli altri. Le copie mantengono la data di modifica, se il server lo permette.
+- **Pausa e ripresa** (file da almeno 1 MB): anche dopo un errore, una riconnessione o un riavvio,
+  ripetendo la stessa copia. `~/.local/state/tessera/transfers.json` collega ogni file parziale a host,
+  origine, dimensione, data e destinazione. Se l'origine cambia si ricomincia. Prima di riprendere si
+  confrontano gli ultimi 256 KB già copiati. Un file parziale è usato da un solo trasferimento alla
+  volta. **Annulla** e **Togli** lo eliminano; se il server non è raggiungibile, può restare.
+- **Permessi e proprietario** (`F9` o tasto destro): anche per il contenuto delle cartelle, dopo una
+  conferma e senza seguire i link. Con SFTP, proprietario e gruppo si indicano con UID e GID.
+- **Preferiti** (★): quelli remoti sono separati per ogni host. Per ogni host si ricorda anche l'ultima
+  cartella locale. Stanno in `~/.config/tessera/places.json`.
+- **Editor** (`F4`): file UTF-8 fino a 2 MB, senza copie temporanee sul computer. Si rifiutano i file che
+  non si potrebbero salvare esattamente. Prima di salvare si confronta **tutto il contenuto**. Se è
+  cambiato, si chiede che cosa fare. Il salvataggio avviene in un solo passaggio. Si può sempre salvare
+  una copia sul computer, anche senza connessione.
+- **Confronto e sincronizzazione** (**Confronta…**): in una direzione, sempre con anteprima e conferma.
+  - Per default non elimina nulla. I file più recenti nella destinazione si scelgono uno per uno.
+  - Le eliminazioni avvengono solo dopo tutte le copie. Le cartelle si eliminano solo se vuote.
+  - Prima di ogni azione si ricontrolla il file: se è cambiato dopo l'anteprima, si salta. Link, file
+    speciali e ciò che ha lo stesso nome sull'altro lato non si toccano.
+  - Se una cartella non si può leggere, il confronto fallisce: non viene mai considerata vuota.
+- `F7` crea una cartella.
+
+**Sicurezza (corretto):** con SCP, se `scp` si chiudeva di colpo durante un caricamento, la shell poteva
+**eseguire come comandi** i dati rimasti, anche come root. Riguarda le versioni con SCP fino alla 0.3.0
+creata prima di questa correzione. Ora, se il programma che riceve i dati fallisce, la shell si chiude.
+
+**Limiti:** tra l'ultimo controllo e l'azione resta un istante in cui un altro programma può cambiare un
+file. Il controllo prima della ripresa non confronta tutto il file. L'editor apre un file alla volta e
+non ha ricerca né colori; con SFTP il salvataggio può cambiare il proprietario. La sincronizzazione non
+è continua né nei due sensi contemporaneamente e non ha filtri. Non si possono aprire i file con un
+programma esterno.
 
 **Totale indicativo dopo M0:** 24-31 giornate.
 
@@ -634,6 +668,19 @@ processo. Da solo è passato sei volte su sei. **La causa non è nota.**
   del gruppo sì, se l'utente ne ha più di uno.
 - **Gestore file:** provato con il server di MINA: copia nei due versi, tasti, ordinamento, operazioni
   locali e ritorno al terminale con le stesse dimensioni. Il trascinamento fra le liste non è coperto.
+
+### Risultati di M9
+
+363 test in tutto: 361 riusciti e 2 saltati, perché zsh e fish non sono installati. La suite è passata
+tre volte di seguito.
+
+- **Protocolli:** ripresa, permessi, editor e sincronizzazione sono provati con SFTP e con SCP, su un
+  server OpenSSH temporaneo. La sincronizzazione è provata in entrambe le direzioni.
+- **Esecuzione dei dati:** riprodotta chiudendo `scp` durante l'invio di un file di prova. I test la
+  verificano ora per `scp` e per `head`, usato nella ripresa.
+- **Non provati:** un server reale, `sudo` vero, il cambio di proprietario (richiede root; quello del
+  gruppo sì), una vera interruzione della rete, le finestre di scelta del desktop e un vero riavvio
+  dopo un arresto improvviso. La ripresa è provata con una nuova connessione e il registro su disco.
 
 ### Controllo della memoria
 

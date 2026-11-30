@@ -148,6 +148,14 @@
     -fx-text-fill: -tessera-error-text;
 }
 
+.files-pane .check-box {
+    -fx-text-fill: -tessera-text;
+}
+
+.files-pane .editor-text {
+    -fx-font-family: "monospace";
+}
+
 .files-pane .side-title {
     -fx-font-size: 1.15em;
     -fx-font-weight: bold;

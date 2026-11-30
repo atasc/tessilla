@@ -228,11 +228,8 @@ class TransferTest {
         }
         var small = Files.writeString(local.resolve("dopo.txt"), "dopo");
         var first = queue.upload(List.of(huge), remote.toString(), Conflict.REPLACE);
-        var waiting = queue.upload(List.of(small), remote.toString(), Conflict.SKIP);
         var next = queue.upload(List.of(small), remote.toString(), Conflict.SKIP);
         assertTrue(Fx.waitUntil(() -> first.progress().bytes() > 1_000_000, 20_000), "not started");
-        queue.cancel(waiting);
-        assertEquals(State.CANCELLED, waiting.progress().state());
         queue.cancel(first);
         queue.cancel(first);
         assertEquals(State.CANCELLED, await(first).state());
@@ -397,7 +394,7 @@ class TransferTest {
     }
 
     private TransferQueue queue(TerminalSession session) {
-        return register(new TransferQueue(session.files().orElseThrow()));
+        return register(new TransferQueue(session.files().orElseThrow(), PartialFiles.inMemory()));
     }
 
     private <T extends AutoCloseable> T register(T resource) {

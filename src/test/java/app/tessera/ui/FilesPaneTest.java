@@ -18,9 +18,11 @@ import app.tessera.testing.TestServer;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -43,10 +45,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.Callable;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Drives the file pane beside a real terminal, connected to a temporary server. */
@@ -63,6 +67,18 @@ class FilesPaneTest {
         private Optional<String> name = Optional.empty();
         private Optional<Conflict> conflict = Optional.empty();
         private boolean confirmed;
+        private Optional<Path> copy = Optional.empty();
+        private Optional<AttributeChange> attributes = Optional.empty();
+
+        @Override
+        public Optional<Path> chooseSaveFile(String name) {
+            return copy;
+        }
+
+        @Override
+        public Optional<AttributeChange> askAttributes(List<app.tessera.files.RemoteFile> files) {
+            return attributes;
+        }
 
         @Override
         public List<Path> chooseFiles() {
@@ -96,6 +112,7 @@ class FilesPaneTest {
     Path directory;
 
     private final Answers answers = new Answers();
+    private final FileTools tools = FileTools.inMemory(answers);
     private Path remote;
     private Path local;
     private TestServer server;
@@ -127,7 +144,7 @@ class FilesPaneTest {
             view = new WorkspaceView((columns, rows, _) ->
                     ssh.open(columns, rows, FakePrompts.answering("segreta")),
                     Appearance.defaults(), _ -> true, () -> { });
-            view.setFileDialogs(answers);
+            view.setFileTools(tools);
             stage = new Stage();
             input = new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
@@ -400,6 +417,270 @@ class FilesPaneTest {
         assertEquals("ciao", Files.readString(remote.resolve("leggimi")));
     }
 
+    private void openManager() throws Exception {
+        run(() -> terminal().toggleFileManager(tools));
+        awaitNames("documenti", "leggimi");
+        run(() -> {
+            field("local-path").setText(local.toString());
+            field("local-path").fireEvent(new javafx.event.ActionEvent());
+        });
+        await("the local folder did not open", () -> field("local-path").getText().equals(local.toString())
+                && files().local().folder() != null && files().local().folder().equals(local));
+    }
+
+    private TextArea text() {
+        return (TextArea) terminal().lookup("#editor-text");
+    }
+
+    @Test
+    void editsARemoteFileAndProtectsUnsavedText() throws Exception {
+        openManager();
+        select("leggimi");
+        key(KeyCode.F4);
+        await("no editor", () -> text() != null);
+        assertEquals("ciao", get(() -> text().getText()));
+        assertTrue(get(() -> Focus.isInside(text())));
+        assertTrue(get(() -> terminal().lookup("#editor-save").isDisabled()));
+        run(() -> text().setText("ciao a tutti\n"));
+        Fx.save(Fx.snapshot(view), "editor-1-unsaved");
+        run(() -> input.send(text(),
+                new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.S, false, true, false, false)));
+        await("not saved", () -> label("editor-status").isEmpty());
+        assertEquals("ciao a tutti\n", Files.readString(remote.resolve("leggimi")));
+        assertTrue(answers.questions.isEmpty());
+
+        // Someone else changes the file: without a confirmation, both versions stay as they are.
+        Files.writeString(remote.resolve("leggimi"), "di altri");
+        run(() -> text().setText("mio"));
+        press("editor-save");
+        await("no question", () -> answers.questions.size() == 1);
+        assertEquals("di altri", Files.readString(remote.resolve("leggimi")));
+        assertEquals("mio", get(() -> text().getText()));
+        assertEquals("Non salvato", get(() -> label("editor-status")));
+
+        // Nothing that closes the editor may lose the text without asking.
+        press("editor-close");
+        run(() -> terminal().toggleFileManager(tools));
+        run(() -> terminal().toggleForwards(tools));
+        run(() -> terminal().restart());
+        assertEquals(5, answers.questions.size(), "" + answers.questions);
+        assertTrue(answers.questions.getLast().contains("non sono state salvate"));
+        assertEquals("mio", get(() -> text().getText()));
+        assertTrue(get(() -> files().isBusy()));
+
+        var copy = local.resolve("copia.txt");
+        answers.copy = Optional.of(copy);
+        press("editor-copy");
+        assertEquals("mio", Files.readString(copy));
+        assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
+                Files.getPosixFilePermissions(copy)), "the copy can contain secrets of the server");
+
+        answers.confirmed = true;
+        press("editor-save");
+        await("not replaced", () -> label("editor-status").isEmpty());
+        assertEquals("mio", Files.readString(remote.resolve("leggimi")));
+        press("editor-close");
+        awaitNames("documenti", "leggimi");
+        assertTrue(get(() -> Focus.isInside(table())));
+        assertFalse(get(() -> files().isBusy()));
+
+        // The control would silently drop this character, so the file must not be opened.
+        Files.writeString(remote.resolve("leggimi"), "colore \u001b[31m");
+        select("leggimi");
+        key(KeyCode.F4);
+        await("no error", () -> message().contains("non può conservare"));
+        assertTrue(get(() -> text() == null));
+    }
+
+    @Test
+    void comparesAndSynchronizesOnlyWhatIsConfirmed() throws Exception {
+        Files.writeString(local.resolve("nuovo.txt"), "nuovo");
+        var older = Files.writeString(local.resolve("leggimi"), "versione vecchia");
+        Files.setLastModifiedTime(older, java.nio.file.attribute.FileTime.fromMillis(1_600_000_000_000L));
+        openManager();
+        press("files-sync");
+        assertTrue(get(() -> terminal().lookup("#sync-apply").isDisabled()));
+        press("sync-compare");
+        await("no result", () -> syncRows().size() == 2);
+        assertEquals(List.of("leggimi false", "nuovo.txt true"), get(this::syncChoices),
+                "a newer file must not be replaced unless it is chosen");
+        run(() -> ((CheckBox) terminal().lookup("#sync-delete")).setSelected(true));
+        assertEquals(List.of("documenti true", "documenti/nota.txt true", "documenti/vecchi true",
+                "leggimi false", "nuovo.txt true"), get(this::syncChoices));
+        press("sync-all");
+        assertTrue(get(this::syncChoices).contains("leggimi false"));
+        Fx.save(Fx.snapshot(view), "sync-1-preview");
+
+        press("sync-apply");
+        assertTrue(answers.questions.getLast().contains("Da eliminare definitivamente: 3"),
+                answers.questions.getLast());
+        assertTrue(Files.exists(remote.resolve("documenti/nota.txt")), "a refusal must change nothing");
+        assertFalse(Files.exists(remote.resolve("nuovo.txt")));
+
+        // Changing an option removes the old results, so they cannot be applied by mistake.
+        run(() -> ((CheckBox) terminal().lookup("#sync-size-only")).setSelected(true));
+        assertEquals(List.of(), get(this::syncChoices));
+        assertTrue(get(() -> terminal().lookup("#sync-apply").isDisabled()));
+        run(() -> ((CheckBox) terminal().lookup("#sync-size-only")).setSelected(false));
+        press("sync-compare");
+        await("no result", () -> syncRows().size() == 5);
+        answers.confirmed = true;
+        press("sync-apply");
+        awaitDetails(0, "Completato");
+        awaitNames("leggimi", "nuovo.txt");
+        assertEquals("ciao", Files.readString(remote.resolve("leggimi")));
+        assertFalse(Files.exists(remote.resolve("documenti")));
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<SyncPane.Row> syncRows() {
+        var found = (TableView<SyncPane.Row>) terminal().lookup("#sync-table");
+        return found == null ? List.of() : List.copyOf(found.getItems());
+    }
+
+    private List<String> syncChoices() {
+        return syncRows().stream().map(row -> row.difference().path() + " " + row.chosenProperty().get()).toList();
+    }
+
+    @Test
+    void changesPermissionsAfterAConfirmationForFolders() throws Exception {
+        openManager();
+        var note = remote.resolve("documenti/nota.txt");
+        var before = permissions(note);
+        select("documenti");
+        answers.attributes = Optional.of(new AttributeChange(OptionalInt.of(0640), "", "", true));
+        key(KeyCode.F9);
+        assertTrue(answers.questions.getLast().contains("contenuto"));
+        Thread.sleep(300);
+        assertEquals(before, permissions(note), "a refusal must change nothing");
+        answers.confirmed = true;
+        key(KeyCode.F9);
+        await("not changed", () -> permissions(note).equals("rw-r-----"));
+        await("not changed", () -> permissions(remote.resolve("documenti")).equals("rwxr-x---"));
+
+        Files.createSymbolicLink(remote.resolve("link"), Path.of("leggimi"));
+        press("files-refresh");
+        awaitNames("documenti", "leggimi", "link");
+        select("link");
+        key(KeyCode.F9);
+        assertTrue(get(this::message).contains("link"));
+    }
+
+    private static String permissions(Path file) throws IOException {
+        return java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file));
+    }
+
+    @Test
+    void attributesChangeOnlyWhatWasAsked() throws Exception {
+        var one = file("a", 0644);
+        var same = get(() -> new AttributeForm(List.of(one)));
+        run(() -> {
+            assertEquals(new AttributeChange(OptionalInt.of(0644), "", "", false), same.toChange());
+            ((CheckBox) same.lookup("#attributes-bit-4")).setSelected(true);
+            assertEquals("664", ((TextField) same.lookup("#attributes-octal")).getText());
+            ((TextField) same.lookup("#attributes-octal")).setText("750");
+            assertTrue(((CheckBox) same.lookup("#attributes-bit-2")).isSelected());
+            assertFalse(((CheckBox) same.lookup("#attributes-bit-4")).isSelected());
+            assertTrue(same.lookup("#attributes-contents").isDisabled());
+        });
+        for (var wrong : List.of("", "8", "789", "0644", "64")) {
+            run(() -> ((TextField) same.lookup("#attributes-octal")).setText(wrong));
+            assertThrows(java.util.concurrent.ExecutionException.class, () -> Fx.call(same::toChange), wrong);
+        }
+        // Files with different permissions keep them, unless the user asks to change them.
+        var different = get(() -> new AttributeForm(List.of(one, file("b", 0600))));
+        assertThrows(java.util.concurrent.ExecutionException.class, () -> Fx.call(different::toChange));
+        run(() -> ((TextField) different.lookup("#attributes-owner")).setText(" www-data "));
+        assertEquals(new AttributeChange(OptionalInt.empty(), "www-data", "", false), get(different::toChange));
+        for (var wrong : List.of("-R", "a:b", "a b", "a;b", "$(x)")) {
+            run(() -> ((TextField) different.lookup("#attributes-group")).setText(wrong));
+            assertThrows(java.util.concurrent.ExecutionException.class, () -> Fx.call(different::toChange), wrong);
+        }
+        run(() -> {
+            same.applyCss();
+            var scene = new Scene(new javafx.scene.layout.StackPane(same));
+            new Themes().install(scene);
+        });
+        Fx.save(Fx.snapshot(get(() -> same.getScene().getRoot())), "attributes-1");
+    }
+
+    private static app.tessera.files.RemoteFile file(String name, int permissions) {
+        return new app.tessera.files.RemoteFile(name, "/" + name, false, false, true, 1,
+                java.time.Instant.EPOCH, permissions, "anna");
+    }
+
+    @Test
+    void remembersFavoriteFoldersAndTheLastLocalOne() throws Exception {
+        openManager();
+        select("documenti");
+        key(KeyCode.ENTER);
+        awaitNames("vecchi", "nota.txt");
+        choosePlace("files-places", "Aggiungi questa cartella ai preferiti");
+        choosePlace("local-places", "Aggiungi questa cartella ai preferiti");
+        assertEquals(List.of("/documenti"), tools.places().remote(""));
+        assertEquals(List.of(local.toString()), tools.places().local());
+        key(KeyCode.BACK_SPACE);
+        awaitNames("documenti", "leggimi");
+        choosePlace("files-places", "/documenti");
+        awaitNames("vecchi", "nota.txt");
+        choosePlace("files-places", "Togli questa cartella dai preferiti");
+        assertEquals(List.of(), tools.places().remote(""));
+
+        press("files-close");
+        await("not remembered", () -> tools.places().lastLocal("").equals(Optional.of(local.toString())));
+        run(() -> terminal().toggleFileManager(tools));
+        await("another folder", () -> files().local().folder() != null && files().local().folder().equals(local));
+
+        // A folder that was deleted in the meantime is not a problem.
+        press("files-close");
+        await("not remembered", () -> tools.places().lastLocal("").isPresent());
+        tools.places().setLastLocal("", directory.resolve("manca").toString());
+        run(() -> terminal().toggleFileManager(tools));
+        await("no folder", () -> files().local().folder() != null
+                && files().local().folder().equals(Path.of(System.getProperty("user.home")).toRealPath()));
+    }
+
+    private void choosePlace(String id, String text) throws Exception {
+        run(() -> {
+            var button = (PlacesButton) terminal().lookup("#" + id);
+            button.refresh();
+            button.getItems().stream().filter(item -> text.equals(item.getText())).findFirst()
+                    .orElseThrow(() -> new AssertionError("No item " + text)).fire();
+        });
+    }
+
+    @Test
+    void pausesAndResumesWithTheButtons() throws Exception {
+        openFiles();
+        var huge = local.resolve("disco.img");
+        try (var file = new RandomAccessFile(huge.toFile(), "rw")) {
+            file.setLength(20L * 1024 * 1024 * 1024);
+        }
+        answers.files = List.of(huge);
+        press("files-upload");
+        awaitDetails(0, " di 20");
+        run(() -> button(row(0), "Pausa").fire());
+        awaitDetails(0, "In pausa");
+        assertTrue(Files.list(remote).anyMatch(file -> file.toString().endsWith(".part")));
+        Fx.save(Fx.snapshot(view), "transfers-paused");
+        run(() -> button(row(0), "Riprendi").fire());
+        awaitDetails(0, " di 20");
+        assertEquals(1, rows(), "the new attempt must take the place of the old one");
+        run(() -> button(row(0), "Pausa").fire());
+        awaitDetails(0, "In pausa");
+        run(() -> button(row(0), "Togli").fire());
+        assertEquals(0, rows());
+        await("incomplete file left behind", () -> {
+            try (var files = Files.list(remote)) {
+                return files.noneMatch(file -> file.toString().endsWith(".part"));
+            }
+        });
+    }
+
+    private String label(String id) {
+        return ((Label) terminal().lookup("#" + id)).getText();
+    }
+
     @Test
     void opensTheFileManagerOnceConnected() throws Exception {
         var host = new SshHost("127.0.0.1", server.port(), "anna", AuthMethod.PASSWORD, Optional.empty());
@@ -497,7 +778,7 @@ class FilesPaneTest {
         // Files and ports take the same place.
         openFiles();
         assertTrue(get(() -> terminal().lookup("#forwards-start") == null));
-        run(() -> terminal().toggleForwards(answers));
+        run(() -> terminal().toggleForwards(tools));
         assertTrue(get(() -> terminal().lookup("#files-table") == null));
         assertEquals(1, server.passwords.size());
     }
@@ -547,13 +828,13 @@ class FilesPaneTest {
         }, Appearance.defaults(), _ -> true, () -> { }));
         try {
             run(() -> {
-                other.setFileDialogs(answers);
+                other.setFileTools(tools);
                 other.newTab();
                 var only = other.workspace().selectedTab().orElseThrow().focused();
                 assertTrue(other.paneMenu(only).getItems().getFirst().isDisable());
                 assertTrue(other.paneMenu(only).getItems().get(1).isDisable());
-                other.frame(only).terminal().toggleFiles(answers);
-                other.frame(only).terminal().toggleForwards(answers);
+                other.frame(only).terminal().toggleFiles(tools);
+                other.frame(only).terminal().toggleForwards(tools);
             });
             assertTrue(get(() -> other.lookup(".files-pane") == null));
         } finally {

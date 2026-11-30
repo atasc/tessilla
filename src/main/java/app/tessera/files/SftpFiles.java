@@ -5,6 +5,7 @@ import org.apache.sshd.sftp.client.SftpClient;
 import org.apache.sshd.sftp.client.SftpClient.Attributes;
 import org.apache.sshd.sftp.client.SftpClient.OpenMode;
 import org.apache.sshd.sftp.client.SftpClientFactory;
+import org.apache.sshd.sftp.client.impl.SftpOutputStreamAsync;
 import org.apache.sshd.sftp.client.extensions.openssh.OpenSSHPosixRenameExtension;
 import org.apache.sshd.sftp.common.SftpConstants;
 import org.apache.sshd.sftp.common.SftpException;
@@ -15,6 +16,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +27,8 @@ import java.util.Set;
 final class SftpFiles implements RemoteFiles {
 
     private static final Logger LOG = LoggerFactory.getLogger(SftpFiles.class);
+
+    private static final int SPECIAL_BITS = 07000;
 
     private interface Operation<T> {
         T run() throws IOException;
@@ -124,6 +128,36 @@ final class SftpFiles implements RemoteFiles {
     }
 
     @Override
+    public InputStream read(String path, long offset) throws IOException {
+        return attempt(path, () -> {
+            var input = client.read(path);
+            try {
+                // Only moves the position, because nothing has been asked for yet.
+                input.skipNBytes(offset);
+                return input;
+            } catch (IOException | RuntimeException e) {
+                try (input) {
+                    throw e;
+                }
+            }
+        });
+    }
+
+    @Override
+    public OutputStream append(String path, long offset, long size) throws IOException {
+        return attempt(path, () -> {
+            var output = client.write(path, Set.of(OpenMode.Write));
+            if (output instanceof SftpOutputStreamAsync positioned) {
+                positioned.setOffset(offset);
+                return output;
+            }
+            try (output) {
+                throw new FilesException("Questo trasferimento non si può riprendere");
+            }
+        });
+    }
+
+    @Override
     public OutputStream create(String path, long size) throws IOException {
         return attempt(path, () -> {
             var output = client.write(path, Set.of(OpenMode.Write, OpenMode.Create, OpenMode.Exclusive));
@@ -149,6 +183,70 @@ final class SftpFiles implements RemoteFiles {
                 }
             }
         });
+    }
+
+    @Override
+    public void setModified(String path, Instant modified) throws IOException {
+        attempt(path, () -> {
+            try {
+                var time = FileTime.from(modified);
+                // The protocol always sets both times together.
+                client.setStat(path, new Attributes().accessTime(time).modifyTime(time));
+            } catch (SftpException e) {
+                LOG.debug("The server did not set the time of a file: {}", e.getStatus());
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public void changePermissions(RemoteFile file, int permissions, boolean contents) throws IOException {
+        RemoteFiles.checkNotLink(file);
+        visit(file, contents, 0, found -> {
+            int wanted = contents && found.folder() ? RemoteFiles.forFolder(permissions) : permissions;
+            perform(found.path(), () -> {
+                // Some special bits, like those of shared folders, must stay.
+                int special = client.lstat(found.path()).getPermissions() & SPECIAL_BITS;
+                client.setStat(found.path(), new Attributes().perms(special | wanted & PERMISSION_BITS));
+            });
+        });
+    }
+
+    @Override
+    public void changeOwner(RemoteFile file, String owner, String group, boolean contents) throws IOException {
+        RemoteFiles.checkNotLink(file);
+        if (!owner.matches("\\d{0,9}") || !group.matches("\\d{0,9}")) {
+            throw new FilesException("Con SFTP utente e gruppo si indicano con il loro numero (UID e GID). "
+                    + "Con SCP si possono usare i nomi");
+        }
+        visit(file, contents, 0, found -> perform(found.path(), () -> {
+            var current = client.lstat(found.path());
+            client.setStat(found.path(), new Attributes().owner(
+                    owner.isEmpty() ? current.getUserId() : Integer.parseInt(owner),
+                    group.isEmpty() ? current.getGroupId() : Integer.parseInt(group)));
+        }));
+    }
+
+    private interface Visitor {
+        void visit(RemoteFile file) throws IOException;
+    }
+
+    /** Visits the contents first, so a change can also close the folder. Links are left out. */
+    private void visit(RemoteFile file, boolean contents, int depth, Visitor visitor) throws IOException {
+        RemoteFiles.checkDepth(depth);
+        if (contents && file.folder()) {
+            for (var child : list(file.path())) {
+                if (!child.link()) {
+                    visit(child, true, depth + 1, visitor);
+                }
+            }
+        }
+        visitor.visit(file);
+    }
+
+    @Override
+    public void removeFolder(String path) throws IOException {
+        perform(path, () -> client.rmdir(path));
     }
 
     @Override
