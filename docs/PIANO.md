@@ -260,6 +260,12 @@ processi attivi.
   tab riordinato o unito a un altro. `Esc` annulla.
 - Ogni tipo di spostamento è disponibile anche da menu. Da menu, spostare un pannello o unire un tab
   a un altro lo mette sempre a destra del pannello attivo di destinazione.
+- **Tasto destro nel terminale:** Copia, Incolla, Nuovo terminale, Chiudi e Dividi (quattro direzioni). Se
+  il programma usa il mouse, il clic va al programma e il menu si apre con `Maiusc` + tasto destro.
+- **Copia e incolla:** restano anche `Ctrl+C` (copia solo se c'è una selezione, altrimenti interrompe il
+  programma) e `Ctrl+V` di GhosttyFX. Dopo la copia la selezione scompare. Incollare più righe non chiede
+  conferma: se la shell non supporta il *bracketed paste*, possono essere eseguite subito.
+  Il tasto centrale non incolla. I test usano una clipboard separata da quella del desktop.
 - Conferma prima di chiudere un pannello, un tab o la finestra con programmi in esecuzione. Il
   controllo cerca processi figli della shell, anche in background. Non rileva i programmi avviati
   con `exec`, che sostituiscono la shell.
@@ -274,6 +280,7 @@ processi attivi.
 | `Ctrl+PagSu` / `Ctrl+PagGiù` | Tab precedente / successivo |
 | `Ctrl+Shift+PagSu` / `Ctrl+Shift+PagGiù` | Sposta il tab a sinistra / a destra |
 | `Ctrl+Shift+R` | Rinomina il tab |
+| `Ctrl+Shift+C` / `Ctrl+Shift+V` | Copia / incolla, nel terminale o nel campo di testo in uso |
 | `Ctrl+Shift+S` / `Ctrl+Shift+G` | Mostra o nasconde i file remoti / le porte inoltrate |
 | `Ctrl+Shift+I` | Nuova finestra |
 | `Ctrl+Shift+J` | Sposta il pannello in una nuova finestra |

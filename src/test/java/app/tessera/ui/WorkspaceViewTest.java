@@ -15,19 +15,25 @@ import app.tessera.testing.Menus;
 import app.tessera.workspace.TabId;
 import app.tessera.workspace.Workspace;
 import javafx.application.Platform;
+import io.github.vlaaad.ghosttyfx.TerminalView;
 import javafx.event.EventType;
 import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.TextField;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -405,6 +411,181 @@ class WorkspaceViewTest {
     }
 
     @Test
+    void terminalMenuSplitsOpensAndCloses() throws Exception {
+        var a = focused();
+        var first = tabOf(a);
+        choose(() -> view.terminalMenu(a).getItems(), "Dividi", "A destra");
+        awaitSessions(2);
+        var right = focused();
+        assertEquals(List.of(a, right), panesOf(first));
+        choose(() -> view.terminalMenu(a).getItems(), "Dividi", "A sinistra");
+        awaitSessions(3);
+        assertEquals(List.of(focused(), a, right), panesOf(first));
+        var left = focused();
+        choose(() -> view.terminalMenu(right).getItems(), "Dividi", "Sopra");
+        awaitSessions(4);
+        assertEquals(List.of(left, a, focused(), right), panesOf(first));
+        var top = focused();
+        choose(() -> view.terminalMenu(right).getItems(), "Dividi", "Sotto");
+        awaitSessions(5);
+        assertEquals(List.of(left, a, top, right, focused()), panesOf(first));
+
+        choose(() -> view.terminalMenu(a).getItems(), "Nuovo terminale");
+        awaitSessions(6);
+        assertEquals(2, tabs().size());
+        choose(() -> view.terminalMenu(a).getItems(), "Chiudi");
+        assertFalse(panesOf(first).contains(a));
+        assertTrue(Fx.waitUntil(() -> !alive(sessions.get(0)), 5_000));
+
+        // As with every other way to close a pane, a running program needs a confirmation.
+        sendLine(right, "sleep 300");
+        assertTrue(Fx.waitUntil(() -> sessions.get(1).busy(), 5_000));
+        answer = false;
+        choose(() -> view.terminalMenu(right).getItems(), "Chiudi");
+        assertEquals(1, questions.size());
+        assertTrue(panesOf(first).contains(right));
+    }
+
+    @Test
+    void rightClickOpensTheMenuUnlessTheProgramUsesTheMouse() throws Exception {
+        split(Side.RIGHT);
+        var pane = Fx.call(() -> view.workspace().panes().findFirst().orElseThrow());
+        rightClick(pane, false);
+        assertTrue(closeMenu(), "no menu");
+        assertFocused(pane);
+
+        sendLine(pane, "printf '\\e[?1000h\\e[?1006h'; cat");
+        assertTrue(Fx.waitUntil(() -> get(() -> terminalOf(pane).isMouseTrackingEnabled()), 5_000));
+        assertTrue(Fx.waitUntil(() -> sessions.get(0).busy(), 5_000));
+        rightClick(pane, true);
+        assertTrue(closeMenu(), "no menu with Shift");
+        Thread.sleep(300);
+        // The terminal shows the escape code of each click that the program receives.
+        assertEquals(0, occurrences(pane, "[<"), "the program received the click for the menu");
+
+        rightClick(pane, false);
+        assertFalse(closeMenu(), "the click belongs to the program");
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "[<2;") > 0, 5_000), "click not received");
+    }
+
+    @Test
+    void copiesAndPastesText() throws Exception {
+        var pane = focused();
+        setClipboard("");
+        assertTrue(Fx.call(() -> disabled(pane, "Copia")));
+        assertTrue(Fx.call(() -> disabled(pane, "Incolla")));
+
+        mark(pane, 3);
+        run(() -> terminalOf(pane).selectAll());
+        key(KeyCode.C, true, true, false);
+        assertTrue(clipboard().contains("MARK3END"), clipboard());
+        assertFalse(Fx.call(() -> terminalOf(pane).canCopySelection()));
+
+        setClipboard("nothing yet");
+        run(() -> terminalOf(pane).selectAll());
+        choose(() -> view.terminalMenu(pane).getItems(), "Copia");
+        assertTrue(clipboard().contains("MARK3END"), clipboard());
+
+        setClipboard("echo PERCHÉ'_1'");
+        choose(() -> view.terminalMenu(pane).getItems(), "Incolla");
+        sendLine(pane, "");
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "PERCHÉ_1") == 1, 5_000), "menu paste");
+        setClipboard("echo PERCHÉ'_2'");
+        key(KeyCode.V, true, true, false);
+        sendLine(pane, "");
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "PERCHÉ_2") == 1, 5_000), "shortcut paste");
+
+        // Without a selection, Ctrl+C must still interrupt the program.
+        sendLine(pane, "sleep 300");
+        assertTrue(Fx.waitUntil(() -> sessions.get(0).busy(), 5_000));
+        run(() -> input.send(stage.getScene().getFocusOwner(),
+                keyEvent(KeyEvent.KEY_PRESSED, KeyCode.C, KeyEvent.CHAR_UNDEFINED, true, false, false)));
+        assertTrue(Fx.waitUntil(() -> !sessions.get(0).busy(), 5_000), "not interrupted");
+
+        sendLine(pane, "exit 0");
+        assertTrue(Fx.waitUntil(() -> get(() -> view.frame(pane).lookup(".session-ended") != null), 5_000));
+        assertTrue(Fx.call(() -> disabled(pane, "Incolla")), "nothing can be pasted in an ended session");
+    }
+
+    /** A secret copied for a field must not be sent to the terminal beside it. */
+    @Test
+    void pasteGoesToTheFieldInUse() throws Exception {
+        var pane = focused();
+        var field = new TextField();
+        run(() -> {
+            view.setBottom(field);
+            field.requestFocus();
+        });
+        setClipboard("segreto-inventato");
+        key(KeyCode.V, true, true, false);
+        assertEquals("segreto-inventato", Fx.call(field::getText));
+        run(field::selectAll);
+        setClipboard("");
+        key(KeyCode.C, true, true, false);
+        assertEquals("segreto-inventato", clipboard());
+
+        // A button has the keyboard, so the text must go nowhere.
+        var button = Fx.call(() -> {
+            var other = new Button("altro");
+            view.setBottom(other);
+            other.requestFocus();
+            return other;
+        });
+        assertTrue(Fx.call(button::isFocused) || Fx.call(() -> stage.getScene().getFocusOwner() == button));
+        key(KeyCode.V, true, true, false);
+        Thread.sleep(300);
+        assertEquals(0, occurrences(pane, "segreto-inventato"));
+    }
+
+    private TerminalView terminalOf(PaneId pane) {
+        return view.frame(pane).terminal().view();
+    }
+
+    private boolean disabled(PaneId pane, String text) {
+        return view.terminalMenu(pane).getItems().stream().filter(item -> text.equals(item.getText()))
+                .findFirst().orElseThrow().isDisable();
+    }
+
+    private static void setClipboard(String text) throws Exception {
+        run(() -> {
+            var content = new ClipboardContent();
+            content.putString(text);
+            Clipboard.getSystemClipboard().setContent(content);
+        });
+    }
+
+    private static String clipboard() throws Exception {
+        return Fx.call(() -> String.valueOf(Clipboard.getSystemClipboard().getString()));
+    }
+
+    /** Sends the events of a real right click, in the same order. */
+    private void rightClick(PaneId pane, boolean shift) throws Exception {
+        run(() -> {
+            var node = terminalOf(pane);
+            var point = inNodeNow(node, 0.5, 0.5);
+            input.send(node, rightButton(MouseEvent.MOUSE_PRESSED, point, shift));
+            Menus.request(input, node);
+            input.send(node, rightButton(MouseEvent.MOUSE_RELEASED, point, shift));
+            input.send(node, rightButton(MouseEvent.MOUSE_CLICKED, point, shift));
+        });
+    }
+
+    private static MouseEvent rightButton(EventType<MouseEvent> type, Point2D point, boolean shift) {
+        return new MouseEvent(type, point.getX(), point.getY(), point.getX(), point.getY(), MouseButton.SECONDARY, 1,
+                shift, false, false, false, false, false, type == MouseEvent.MOUSE_PRESSED,
+                false, true, true, null);
+    }
+
+    /** Returns whether a menu was open. */
+    private static boolean closeMenu() throws Exception {
+        return Fx.call(() -> {
+            var menus = Window.getWindows().stream().filter(ContextMenu.class::isInstance).toList();
+            menus.forEach(Window::hide);
+            return !menus.isEmpty();
+        });
+    }
+
+    @Test
     void menusAreReadableInBothThemes() throws Exception {
         split(Side.RIGHT);
         var pane = focused();
@@ -416,6 +597,7 @@ class WorkspaceViewTest {
             Menus.assertReadable(() -> view.frame(pane).menuButton().fire(), theme, "menu-button");
             Menus.assertReadable(() -> Menus.request(input, view.frame(pane).header()), theme, "menu-pane");
             Menus.assertReadable(() -> Menus.request(input, tab), theme, "menu-tab");
+            Menus.assertReadable(() -> Menus.request(input, terminalOf(pane)), theme, "menu-terminal");
             Menus.assertReadable(button::fire, theme, "menu-theme");
         }
     }
