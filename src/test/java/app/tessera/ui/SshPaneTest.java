@@ -6,6 +6,7 @@ import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
 import app.tessera.profile.RouteResolver;
 import app.tessera.ssh.AuthMethod;
+import app.tessera.ssh.ConnectionSpec;
 import app.tessera.ssh.KnownHosts;
 import app.tessera.ssh.SshEnvironment;
 import app.tessera.ssh.SshHost;
@@ -109,7 +110,7 @@ class SshPaneTest {
         var host = new SshHost("127.0.0.1", port, "anna", AuthMethod.PASSWORD, Optional.empty());
         var environment = new SshEnvironment(
                 new KnownHosts(directory.resolve("known_hosts"), List.of()), Optional.empty(), List.of());
-        run(() -> view.openTab(SshTerminal.factory(_ -> SshRoute.direct(host), environment, "server di prova", "")));
+        run(() -> view.openTab(SshTerminal.factory(_ -> ConnectionSpec.separate(SshRoute.direct(host)), environment, "server di prova", "")));
         var pane = focused();
 
         awaitPrompt(pane, "Host sconosciuto");
@@ -206,7 +207,8 @@ class SshPaneTest {
             var environment = new SshEnvironment(
                     new KnownHosts(directory.resolve("known_hosts"), List.of()), Optional.empty(), List.of());
             var factory = SshTerminal.factory(
-                    prompts -> resolver.resolve(profile, Optional.empty(), prompts), environment, profile.name(), "");
+                    prompts ->
+                    ConnectionSpec.separate(resolver.resolve(profile, Optional.empty(), prompts)), environment, profile.name(), "");
             run(() -> view.openTab(factory));
             var pane = focused();
             awaitPrompt(pane, "Sblocca il vault");
@@ -250,7 +252,7 @@ class SshPaneTest {
         var host = new SshHost("127.0.0.1", server.port(), "anna", AuthMethod.AUTO, Optional.empty());
         var environment = new SshEnvironment(
                 new KnownHosts(directory.resolve("known_hosts"), List.of()), Optional.empty(), List.of());
-        run(() -> view.openTab(SshTerminal.factory(_ -> SshRoute.direct(host), environment, "prova", "")));
+        run(() -> view.openTab(SshTerminal.factory(_ -> ConnectionSpec.separate(SshRoute.direct(host)), environment, "prova", "")));
         var pane = focused();
         awaitPrompt(pane, "Host sconosciuto");
         press(pane, "Considera affidabile");
@@ -268,7 +270,7 @@ class SshPaneTest {
         var host = new SshHost("127.0.0.1", server.port(), "anna", AuthMethod.AUTO, Optional.empty());
         var environment = new SshEnvironment(
                 new KnownHosts(directory.resolve("known_hosts"), List.of()), Optional.empty(), List.of());
-        run(() -> view.openTab(SshTerminal.factory(_ -> SshRoute.direct(host), environment, "prova", "")));
+        run(() -> view.openTab(SshTerminal.factory(_ -> ConnectionSpec.separate(SshRoute.direct(host)), environment, "prova", "")));
         var pane = focused();
         awaitPrompt(pane, "Host sconosciuto");
         assertEquals(1, server.server.getActiveSessions().size());

@@ -56,8 +56,12 @@ public record Workspace(List<TabState> tabs, Optional<TabId> selected) {
 
     /** Adds a tab after the selected one and selects it. */
     public Workspace addTab(TabId id, PaneId pane) {
-        int index = selected.map(current -> indexOf(current) + 1).orElse(0);
-        return insertTab(new TabState(id, "", new Leaf(pane), pane, false), index);
+        return addTab(new TabState(id, "", new Leaf(pane), pane, false));
+    }
+
+    /** Adds a complete tab after the selected one and selects it. */
+    public Workspace addTab(TabState tab) {
+        return insertTab(tab, selected.map(current -> indexOf(current) + 1).orElse(0));
     }
 
     public Workspace select(TabId id) {

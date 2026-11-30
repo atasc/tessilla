@@ -62,3 +62,12 @@
 .settings-buttons {
     -fx-padding: 10 0 0 0;
 }
+
+.hosts-pane #host-notice {
+    -fx-text-fill: #7fc98f;
+}
+
+.hosts-pane .import-detail {
+    -fx-padding: 0 0 0 26;
+    -fx-text-fill: #a6b0c0;
+}

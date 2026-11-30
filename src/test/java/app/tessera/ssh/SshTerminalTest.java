@@ -543,7 +543,7 @@ class SshTerminalTest {
     }
 
     private SshTerminal open(SshRoute route, SshEnvironment environment, FakePrompts prompts) throws IOException {
-        return register(SshTerminal.open(route, environment, prompts, 90, 30));
+        return register(SshTerminal.open(ConnectionSpec.separate(route), environment, prompts, 90, 30));
     }
 
     private String failure(SshHost host, FakePrompts prompts) {

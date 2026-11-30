@@ -1,5 +1,6 @@
 package app.tessera.profile;
 
+import app.tessera.ssh.ConnectionSpec;
 import app.tessera.ssh.SshEnvironment;
 import app.tessera.ssh.SshFailure;
 import app.tessera.ssh.SshHost;
@@ -71,7 +72,7 @@ public final class SessionCatalog {
 
     public TerminalSession.Factory quick(SshHost host) {
         var key = QUICK + host.user() + "@[" + host.host() + "]:" + host.port();
-        return SshTerminal.factory(_ -> SshRoute.direct(host), environment, host.label(), key);
+        return SshTerminal.factory(_ -> ConnectionSpec.shared(SshRoute.direct(host)), environment, host.label(), key);
     }
 
     /**
@@ -99,7 +100,7 @@ public final class SessionCatalog {
             var current = hosts.load();
             var profile = find(current, id).orElseThrow(() -> new SshFailure("Questo host non è più tra quelli salvati"));
             var jump = profile.jump() == null ? Optional.<HostProfile>empty() : find(current, profile.jump());
-            return routes.resolve(profile, jump, prompts);
+            return new ConnectionSpec(routes.resolve(profile, jump, prompts), profile.forwards(), profile.reuse());
         }, environment, title, SAVED + id);
     }
 

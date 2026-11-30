@@ -10,6 +10,7 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.util.Subscription;
 
 /** A terminal with the header used to identify, drag and manage it. */
 final class PaneFrame extends BorderPane {
@@ -21,13 +22,16 @@ final class PaneFrame extends BorderPane {
     private final TerminalPane terminal;
     private final HBox header;
     private final Button menuButton = new Button("⋮");
+    private final Label title = new Label();
+    private final Subscription titleChanges;
 
-    PaneFrame(PaneId paneId, TerminalSession.Factory factory, TerminalPane terminal) {
+    /** @param onTitleChange called when the title changes, until {@link #release} */
+    PaneFrame(PaneId paneId, TerminalSession.Factory factory, TerminalPane terminal, Runnable onTitleChange) {
         this.paneId = paneId;
         this.factory = factory;
         this.terminal = terminal;
 
-        var title = new Label();
+        titleChanges = terminal.titleProperty().subscribe((_, _) -> onTitleChange.run());
         title.textProperty().bind(terminal.titleProperty().map(text -> text.isEmpty() ? "Terminale" : text));
         title.setMaxWidth(Double.MAX_VALUE);
         title.setMinWidth(0);
@@ -63,6 +67,13 @@ final class PaneFrame extends BorderPane {
 
     Button menuButton() {
         return menuButton;
+    }
+
+    /** Lets go of the terminal, so it can be shown elsewhere. The frame cannot be used any more. */
+    void release() {
+        titleChanges.unsubscribe();
+        title.textProperty().unbind();
+        setCenter(null);
     }
 
     String title() {

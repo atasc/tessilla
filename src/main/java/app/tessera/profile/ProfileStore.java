@@ -73,6 +73,13 @@ public final class ProfileStore {
         replace(changed);
     }
 
+    /** Adds several hosts, or none of them if one is not valid. */
+    public void addAll(List<HostProfile> profiles) throws IOException {
+        var changed = new ArrayList<>(hosts);
+        changed.addAll(profiles);
+        replace(changed);
+    }
+
     /** Removes a host, unless other hosts go through it. */
     public void delete(UUID id) throws IOException {
         var users = hosts.stream().filter(host -> id.equals(host.jump())).map(HostProfile::name)

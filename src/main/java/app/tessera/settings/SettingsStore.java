@@ -12,7 +12,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /** Loads and saves the preferences. A file that cannot be understood is never overwritten. */
 public final class SettingsStore {
@@ -69,6 +71,10 @@ public final class SettingsStore {
                 writeShortcuts(settings.shortcuts()))));
     }
 
+    /**
+     * A shortcut chosen by the user wins over a default one. Otherwise, a command added by a new
+     * version could make the file invalid.
+     */
     private static Map<Command, Shortcut> readShortcuts(Map<String, String> changed) {
         var shortcuts = new EnumMap<Command, Shortcut>(Command.class);
         shortcuts.putAll(Settings.defaultShortcuts());
@@ -80,6 +86,10 @@ public final class SettingsStore {
                 shortcuts.put(command, Shortcut.parse(text));
             }
         });
+        var chosen = changed.keySet().stream().map(Command::valueOf).map(shortcuts::get)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        shortcuts.entrySet().removeIf(entry ->
+                !changed.containsKey(entry.getKey().name()) && chosen.contains(entry.getValue()));
         return shortcuts;
     }
 

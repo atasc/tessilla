@@ -1,0 +1,82 @@
+package app.tessera.ui;
+
+import app.tessera.files.Transfer.Conflict;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.TextInputDialog;
+import javafx.stage.DirectoryChooser;
+import javafx.stage.FileChooser;
+import javafx.stage.Stage;
+
+import java.io.File;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Supplier;
+
+/** Asks with the windows of the desktop. The safe answer is always the default one. */
+public final class WindowFileDialogs implements FileDialogs {
+
+    private final Supplier<Stage> owner;
+
+    /** @param owner window in use, which changes when a terminal moves to another one */
+    public WindowFileDialogs(Supplier<Stage> owner) {
+        this.owner = owner;
+    }
+
+    @Override
+    public List<Path> chooseFiles() {
+        var chooser = new FileChooser();
+        chooser.setTitle("File da caricare");
+        var files = chooser.showOpenMultipleDialog(owner.get());
+        return files == null ? List.of() : files.stream().map(File::toPath).toList();
+    }
+
+    @Override
+    public Optional<Path> chooseFolder(String title) {
+        var chooser = new DirectoryChooser();
+        chooser.setTitle(title);
+        return Optional.ofNullable(chooser.showDialog(owner.get())).map(File::toPath);
+    }
+
+    @Override
+    public Optional<String> askName(String title, String current) {
+        var dialog = new TextInputDialog(current);
+        dialog.initOwner(owner.get());
+        dialog.setTitle("Tessera");
+        dialog.setHeaderText(title);
+        dialog.setContentText("Nome:");
+        return dialog.showAndWait().filter(name -> !name.isEmpty());
+    }
+
+    @Override
+    public boolean confirm(String question, String action) {
+        var accept = new ButtonType(action, ButtonBar.ButtonData.OK_DONE);
+        return ask(question, accept).filter(accept::equals).isPresent();
+    }
+
+    @Override
+    public Optional<Conflict> askConflict(String message) {
+        var replace = new ButtonType("Sostituisci", ButtonBar.ButtonData.OTHER);
+        var skip = new ButtonType("Salta", ButtonBar.ButtonData.OTHER);
+        return ask(message, replace, skip)
+                .filter(answer -> answer == replace || answer == skip)
+                .map(answer -> answer == replace ? Conflict.REPLACE : Conflict.SKIP);
+    }
+
+    private Optional<ButtonType> ask(String text, ButtonType... choices) {
+        var cancel = new ButtonType("Annulla", ButtonBar.ButtonData.CANCEL_CLOSE);
+        var alert = new Alert(Alert.AlertType.CONFIRMATION, text, choices);
+        alert.getButtonTypes().add(cancel);
+        alert.initOwner(owner.get());
+        alert.setTitle("Tessera");
+        alert.setHeaderText(null);
+        alert.setResizable(true);
+        for (var type : alert.getButtonTypes()) {
+            ((Button) alert.getDialogPane().lookupButton(type)).setDefaultButton(type == cancel);
+        }
+        return alert.showAndWait();
+    }
+}

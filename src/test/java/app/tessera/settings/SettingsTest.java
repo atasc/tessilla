@@ -56,13 +56,28 @@ class SettingsTest {
             "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":14,\"lockMinutes\":15,\"restoreLayout\":true,"
                     + "\"shortcuts\":{\"NEW_TAB\":\"Ctrl+C\"}}",
             "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":14,\"lockMinutes\":15,\"restoreLayout\":true,"
-                    + "\"shortcuts\":{\"NEW_TAB\":\"Ctrl+Shift+W\"}}"})
+                    + "\"shortcuts\":{\"NEW_TAB\":\"Ctrl+Alt+F5\",\"HOSTS\":\"Ctrl+Alt+F5\"}}"})
     void neverOverwritesFilesItCannotRead(String contents) throws Exception {
         var file = Files.writeString(directory.resolve("settings.json"), contents);
         var store = new SettingsStore(file);
         assertThrows(IOException.class, store::load);
         assertThrows(IOException.class, () -> store.save(Settings.DEFAULT));
         assertEquals(contents, Files.readString(file));
+    }
+
+    /** The user may already use the default shortcut of a command added later. */
+    @Test
+    void chosenShortcutsWinOverDefaults() throws Exception {
+        var file = Files.writeString(directory.resolve("settings.json"),
+                "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":14,\"lockMinutes\":15,\"restoreLayout\":true,"
+                        + "\"shortcuts\":{\"HOSTS\":\"Ctrl+Shift+I\"}}");
+        var store = new SettingsStore(file);
+        var loaded = store.load();
+        assertEquals(Command.NEW_WINDOW.defaultShortcut(), loaded.shortcuts().get(Command.HOSTS));
+        assertFalse(loaded.shortcuts().containsKey(Command.NEW_WINDOW));
+        assertEquals(Command.QUIT.defaultShortcut(), loaded.shortcuts().get(Command.QUIT));
+        store.save(loaded);
+        assertEquals(loaded, store.load());
     }
 
     @Test

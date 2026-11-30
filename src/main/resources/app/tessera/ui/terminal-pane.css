@@ -51,3 +51,78 @@
     -fx-padding: 8 0 0 0;
     -fx-spacing: 8;
 }
+
+.files-pane {
+    -fx-background-color: #1b212b;
+    -fx-border-color: #566173 transparent transparent #566173;
+    -fx-border-width: 0 0 0 1;
+    -fx-padding: 8;
+    -fx-spacing: 6;
+}
+
+.files-pane:drop-target {
+    -fx-border-color: #f0cb85;
+    -fx-border-width: 2;
+}
+
+.files-pane .label {
+    -fx-text-fill: #d5dbe5;
+}
+
+.files-pane #files-message {
+    -fx-text-fill: #f28c95;
+}
+
+.files-pane .table-view {
+    -fx-background-color: #566173, #14181f;
+    -fx-background-insets: 0, 1;
+    -fx-padding: 1;
+}
+
+.files-pane .table-view .column-header,
+.files-pane .table-view .column-header-background .filler {
+    -fx-background-color: #232a35;
+}
+
+.files-pane .table-view .table-row-cell {
+    -fx-background-color: #14181f;
+    -fx-border-width: 0;
+}
+
+.files-pane .table-view .table-cell {
+    -fx-border-color: transparent;
+    -fx-text-fill: #d5dbe5;
+}
+
+.files-pane .table-view .table-row-cell:filled:selected {
+    -fx-background-color: #34455e;
+}
+
+.files-pane .scroll-pane,
+.files-pane .scroll-pane > .viewport {
+    -fx-background-color: transparent;
+}
+
+.transfer-row {
+    -fx-border-color: #3a4657 transparent transparent transparent;
+    -fx-padding: 6 4 6 2;
+    -fx-spacing: 4;
+}
+
+.transfer-row.problem .label {
+    -fx-text-fill: #f28c95;
+}
+
+.files-pane .side-title {
+    -fx-font-size: 1.15em;
+    -fx-font-weight: bold;
+}
+
+.files-pane .problem-text {
+    -fx-text-fill: #f28c95;
+}
+
+.files-pane .form {
+    -fx-hgap: 8;
+    -fx-vgap: 6;
+}
