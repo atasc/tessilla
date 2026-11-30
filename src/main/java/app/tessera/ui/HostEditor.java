@@ -65,7 +65,7 @@ final class HostEditor extends GridPane {
     private final Label forwardProblem = new Label();
 
     /**
-     * @param existing   the host to change, or null to create one
+     * @param existing   the host to change, which may not be saved yet, or null for an empty form
      * @param hosts      all the saved hosts
      * @param keyChooser lets the user pick a private key, starting from the one in the form
      * @param credentials   credentials to choose from, or empty while the vault is locked

@@ -14,8 +14,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -25,6 +27,7 @@ import java.util.stream.Collectors;
 public final class ProfileStore {
 
     private static final int VERSION = 1;
+    private static final Pattern COPY_SUFFIX = Pattern.compile("(?<=\\S) \\(copia( \\d+)?\\)$");
     private static final Comparator<HostProfile> ORDER = Comparator
             .comparing(HostProfile::group, String.CASE_INSENSITIVE_ORDER)
             .thenComparing(HostProfile::name, String.CASE_INSENSITIVE_ORDER)
@@ -78,6 +81,18 @@ public final class ProfileStore {
         var changed = new ArrayList<>(hosts);
         changed.addAll(profiles);
         replace(changed);
+    }
+
+    /** Returns a copy of a host with a name that is not used yet. The copy is not saved. */
+    public HostProfile duplicate(HostProfile profile) {
+        var names = hosts.stream().map(host -> host.name().toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+        // Copying a copy must not repeat the suffix.
+        var base = COPY_SUFFIX.matcher(profile.name()).replaceFirst("");
+        var name = base + " (copia)";
+        for (int i = 2; names.contains(name.toLowerCase(Locale.ROOT)); i++) {
+            name = base + " (copia " + i + ")";
+        }
+        return profile.copy(name);
     }
 
     /** Removes a host, unless other hosts go through it. */

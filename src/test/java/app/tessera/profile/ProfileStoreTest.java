@@ -108,6 +108,31 @@ class ProfileStoreTest {
     }
 
     @Test
+    void copiesHaveTheirOwnIdAndAnUnusedName() throws Exception {
+        var store = ProfileStore.open(directory.resolve("profiles.json"));
+        var web = profile("web", "Lavoro", null);
+        store.save(web);
+        var copy = store.duplicate(web);
+        assertEquals("web (copia)", copy.name());
+        assertEquals("Lavoro", copy.group());
+        assertEquals(List.of(web), store.hosts(), "a copy is not saved by itself");
+
+        store.save(copy);
+        assertEquals(2, store.hosts().size(), "the copy must not replace the original");
+        var second = store.duplicate(web);
+        assertEquals("web (copia 2)", second.name());
+        store.save(second);
+        assertEquals("web (copia 3)", store.duplicate(copy).name());
+        assertEquals("web (copia 3)", store.duplicate(second).name());
+
+        // Other text in parentheses belongs to the name.
+        assertEquals("(copia) (copia)", store.duplicate(profile("(copia)", "", null)).name());
+        assertEquals("db (test) (copia)", store.duplicate(profile("db (test)", "", null)).name());
+        store.save(profile("API (COPIA)", "", null));
+        assertEquals("api (copia 2)", store.duplicate(profile("api", "", null)).name());
+    }
+
+    @Test
     void protectsJumpHosts() throws Exception {
         var store = ProfileStore.open(directory.resolve("profiles.json"));
         var bastion = profile("bastion", "", null);
