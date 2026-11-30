@@ -2,6 +2,9 @@ package app.tessera.ui;
 
 import app.tessera.layout.PaneId;
 import app.tessera.layout.Side;
+import app.tessera.profile.HostProfile;
+import app.tessera.profile.ProfileStore;
+import app.tessera.profile.RouteResolver;
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.KnownHosts;
 import app.tessera.ssh.SshEnvironment;
@@ -15,6 +18,9 @@ import app.tessera.terminal.UserPrompts.Prompt;
 import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
 import app.tessera.testing.TestServer;
+import app.tessera.vault.Credential.PasswordCredential;
+import app.tessera.vault.Secret;
+import app.tessera.vault.TestVaults;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -32,12 +38,20 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import java.util.logging.SimpleFormatter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -66,7 +80,7 @@ class SshPaneTest {
         run(() -> {
             view = new WorkspaceView((_, _, _) -> {
                 throw new IOException("not used");
-            }, Appearance.defaults(), _ -> true, () -> { }, () -> { });
+            }, Appearance.defaults(), _ -> true, () -> { });
             stage = new Stage();
             input = new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
@@ -95,7 +109,7 @@ class SshPaneTest {
         var host = new SshHost("127.0.0.1", port, "anna", AuthMethod.PASSWORD, Optional.empty());
         var environment = new SshEnvironment(
                 new KnownHosts(directory.resolve("known_hosts"), List.of()), Optional.empty(), List.of());
-        run(() -> view.openTab(SshTerminal.factory(SshRoute.direct(host), environment, "server di prova")));
+        run(() -> view.openTab(SshTerminal.factory(_ -> SshRoute.direct(host), environment, "server di prova")));
         var pane = focused();
 
         awaitPrompt(pane, "Host sconosciuto");
@@ -147,13 +161,96 @@ class SshPaneTest {
         assertEquals(1, server.server.getActiveSessions().size());
     }
 
+    /** The whole path: save, restart, unlock and connect. No secret may appear in files or logs. */
+    @Test
+    void connectsWithTheVaultAfterARestartWithoutLeakingSecrets() throws Exception {
+        var master = "PRINCIPALE-di-prova";
+        var login = "SEGRETO-di-prova";
+        server = new TestServer(TestServer.ecKey(), login).start();
+        var vaultFile = directory.resolve("vault.json");
+        var profiles = directory.resolve("profiles.json");
+        var log = new StringBuffer();
+        var handler = new Handler() {
+            @Override
+            public void publish(LogRecord entry) {
+                log.append(new SimpleFormatter().format(entry)).append('\n');
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        handler.setLevel(Level.ALL);
+        var loggers = List.of(Logger.getLogger("app.tessera"), Logger.getLogger("org.apache.sshd"));
+        loggers.forEach(logger -> {
+            logger.setLevel(Level.FINE);
+            logger.setUseParentHandlers(false);
+            logger.addHandler(handler);
+        });
+        try {
+            var first = TestVaults.at(vaultFile);
+            first.create(master);
+            var credential = new PasswordCredential(UUID.randomUUID(), "login", "anna", new Secret(login));
+            first.save(credential);
+            ProfileStore.open(profiles).save(new HostProfile(UUID.randomUUID(), "con vault", "", "127.0.0.1",
+                    server.port(), "", AuthMethod.AUTO, "", null, credential.id()));
+
+            // New objects read everything from disk, as after a restart.
+            var vault = TestVaults.at(vaultFile);
+            var profile = ProfileStore.open(profiles).hosts().getFirst();
+            var resolver = new RouteResolver(vault);
+            var environment = new SshEnvironment(
+                    new KnownHosts(directory.resolve("known_hosts"), List.of()), Optional.empty(), List.of());
+            var factory = SshTerminal.factory(
+                    prompts -> resolver.resolve(profile, Optional.empty(), prompts), environment, profile.name());
+            run(() -> view.openTab(factory));
+            var pane = focused();
+            awaitPrompt(pane, "Sblocca il vault");
+            type("sbagliata!!");
+            awaitPrompt(pane, "Password errata");
+            Fx.save(Fx.snapshot(view), "ssh-4-vault");
+            type(master);
+            awaitPrompt(pane, "Host sconosciuto");
+            press(pane, "Considera affidabile");
+            awaitText(pane, "xterm-256color");
+            assertEquals(List.of(login), server.passwords);
+
+            // Locking the vault leaves the open session alone.
+            vault.lock();
+            send(pane, "ancora qui\r");
+            awaitText(pane, "echo:ancora qui");
+            run(() -> view.closePane(pane));
+        } finally {
+            loggers.forEach(logger -> {
+                logger.removeHandler(handler);
+                logger.setUseParentHandlers(true);
+                logger.setLevel(null);
+            });
+        }
+        assertTrue(log.length() > 1_000, "the debug log was not captured");
+        for (var secret : List.of(master, login, "sbagliata!!")) {
+            assertFalse(log.toString().contains(secret), "secret in the log");
+            for (var encoded : List.of(secret, Base64.getEncoder().withoutPadding().encodeToString(secret.getBytes()))) {
+                try (var files = Files.walk(directory)) {
+                    for (var file : files.filter(Files::isRegularFile).toList()) {
+                        assertFalse(Files.readString(file).contains(encoded), "secret in " + file.getFileName());
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     void closingThePaneWhileConnectingClosesTheConnection() throws Exception {
         server = new TestServer(TestServer.ecKey(), "giusta").start();
         var host = new SshHost("127.0.0.1", server.port(), "anna", AuthMethod.AUTO, Optional.empty());
         var environment = new SshEnvironment(
                 new KnownHosts(directory.resolve("known_hosts"), List.of()), Optional.empty(), List.of());
-        run(() -> view.openTab(SshTerminal.factory(SshRoute.direct(host), environment, "prova")));
+        run(() -> view.openTab(SshTerminal.factory(_ -> SshRoute.direct(host), environment, "prova")));
         var pane = focused();
         awaitPrompt(pane, "Host sconosciuto");
         assertEquals(1, server.server.getActiveSessions().size());
@@ -192,22 +289,33 @@ class SshPaneTest {
         assertTrue(get(() -> Focus.isInside(view.frame(background))));
     }
 
-    /** For example, while the user looks for a code in the browser. */
+    /**
+     * For example, while the user looks for a code in the browser. A window that was never shown is
+     * never active, whatever the window manager does.
+     */
     @Test
     void promptIsReadyToTypeWhenItAppearsWhileAnotherWindowIsActive() throws Exception {
         var start = new CompletableFuture<Void>();
         var answer = new AtomicReference<CompletableFuture<Optional<List<String>>>>();
-        run(() -> view.openTab(waitingFactory(start, answer)));
-        var pane = focused();
-        // Window managers may refuse to activate another window, but a minimized one is never active.
-        run(() -> stage.setIconified(true));
-        assertTrue(Fx.waitUntil(() -> get(() -> !stage.isFocused()), 5_000), "the window is still active");
-        start.complete(null);
-        awaitPrompt(pane, "Segreto");
-        assertTrue(get(() -> stage.getScene().getFocusOwner() instanceof PasswordField));
-        answer.get().complete(Optional.empty());
-        assertTrue(Fx.waitUntil(() -> !has(pane, ".prompt-form"), 5_000));
-        assertTrue(get(() -> Focus.isInside(view.frame(pane))));
+        var pane = get(() -> new TerminalPane(waitingFactory(start, answer), Appearance.defaults(), () -> { }));
+        var scene = get(() -> {
+            var created = new Scene(pane, 800, 500);
+            new Stage().setScene(created);
+            pane.requestFocus();
+            return created;
+        });
+        try {
+            assertFalse(get(() -> scene.getWindow().isFocused()), "precondition: the window is not active");
+            assertTrue(get(() -> Focus.isInside(pane)), "precondition: the pane is in use");
+            start.complete(null);
+            assertTrue(Fx.waitUntil(() -> get(() -> pane.lookup(".prompt-form") != null), 10_000), "no prompt");
+            assertTrue(get(() -> scene.getFocusOwner() instanceof PasswordField), "the prompt is not ready to type");
+            answer.get().complete(Optional.empty());
+            assertTrue(Fx.waitUntil(() -> get(() -> pane.lookup(".prompt-form") == null), 5_000));
+            assertTrue(get(() -> Focus.isInside(pane)), "the focus was lost");
+        } finally {
+            run(pane::close);
+        }
     }
 
     @Test

@@ -1,0 +1,338 @@
+package app.tessera.ui;
+
+import app.tessera.profile.HostProfile;
+import app.tessera.ssh.AuthMethod;
+import app.tessera.testing.Fx;
+import app.tessera.testing.IsolatedInput;
+import app.tessera.vault.Credential;
+import app.tessera.vault.Credential.KeyCredential;
+import app.tessera.vault.Credential.PasswordCredential;
+import app.tessera.vault.TestVaults;
+import app.tessera.vault.Vault;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.control.TextField;
+import javafx.stage.Stage;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@Timeout(40)
+@EnabledIfEnvironmentVariable(named = "DISPLAY", matches = ".+")
+class CredentialsPaneTest {
+
+    private static final String PASSWORD = "password-principale";
+
+    @TempDir
+    Path directory;
+
+    private List<HostProfile> users = List.of();
+    private boolean answer = true;
+    private Vault vault;
+    private CredentialsPane pane;
+    private Stage stage;
+
+    @BeforeAll
+    static void startToolkit() throws Exception {
+        Fx.start();
+    }
+
+    @BeforeEach
+    void open() throws Exception {
+        vault = TestVaults.at(directory.resolve("vault.json"));
+        run(() -> {
+            pane = new CredentialsPane(vault, _ -> users, "anna",
+                    () -> Optional.of(Path.of("/tmp/chiave")), _ -> answer);
+            stage = new Stage();
+            new IsolatedInput(stage);
+            stage.setTitle("Tessera UI test");
+            stage.setScene(new Scene(pane, 620, 520));
+            stage.show();
+        });
+    }
+
+    @AfterEach
+    void close() throws Exception {
+        run(() -> {
+            pane.close();
+            stage.close();
+        });
+    }
+
+    @Test
+    void createsLocksAndUnlocksTheVault() throws Exception {
+        Fx.save(Fx.snapshot(pane), "vault-1-create");
+        write("new-password", PASSWORD);
+        write("repeat-password", "diversa");
+        press("create-vault");
+        assertEquals("Le due password sono diverse", error());
+        write("new-password", "corta");
+        write("repeat-password", "corta");
+        press("create-vault");
+        awaitError("almeno 10");
+        write("new-password", PASSWORD);
+        write("repeat-password", PASSWORD);
+        var typed = field("new-password");
+        press("create-vault");
+        awaitNode("new-credential");
+        assertEquals("", get(typed::getText), "the password must be forgotten");
+
+        press("lock-vault");
+        awaitNode("unlock-vault");
+        write("master-password", "sbagliata");
+        press("unlock-vault");
+        awaitError("Password errata");
+        assertEquals("", get(() -> field("master-password").getText()));
+        Fx.save(Fx.snapshot(pane), "vault-2-unlock");
+        write("master-password", PASSWORD);
+        press("unlock-vault");
+        awaitNode("new-credential");
+    }
+
+    @Test
+    void editsCredentialsWithoutShowingSavedSecrets() throws Exception {
+        createVault();
+        press("new-credential");
+        write("credential-name", "web");
+        press("save-credential");
+        assertEquals("Scrivi la password", error());
+        write("credential-password", "segreta");
+        press("save-credential");
+        assertEquals("segreta", ((PasswordCredential) credential(0)).password().reveal());
+
+        select(0);
+        press("edit-credential");
+        assertEquals("", get(() -> field("credential-password").getText()));
+        write("credential-user", "marco");
+        Fx.save(Fx.snapshot(pane), "vault-3-edit");
+        press("save-credential");
+        var changed = (PasswordCredential) credential(0);
+        assertEquals("marco", changed.user());
+        assertEquals("segreta", changed.password().reveal(), "an empty field keeps the password");
+
+        press("new-credential");
+        write("credential-name", "chiave");
+        run(() -> this.<String>combo("credential-type").setValue("Chiave privata"));
+        write("credential-key", "~/.ssh/chiave");
+        press("save-credential");
+        assertTrue(error().startsWith("Scrivi la passphrase"));
+        write("credential-passphrase", "frase");
+        press("save-credential");
+        assertEquals("frase", ((KeyCredential) credential(0)).passphrase().reveal());
+        Fx.save(Fx.snapshot(pane), "vault-4-list");
+
+        select(0);
+        press("edit-credential");
+        press("save-credential");
+        assertEquals("frase", ((KeyCredential) credential(0)).passphrase().reveal());
+        press("edit-credential");
+        run(() -> ((CheckBox) pane.lookup("#credential-no-passphrase")).setSelected(true));
+        press("save-credential");
+        assertTrue(((KeyCredential) credential(0)).passphrase().isEmpty());
+
+        // Changing type must not reuse a secret of the other type.
+        press("edit-credential");
+        run(() -> this.<String>combo("credential-type").setValue("Password"));
+        press("save-credential");
+        assertEquals("Scrivi la password", error());
+        press("cancel-credential");
+        assertEquals("chiave", get(() -> ((Credential) list().getSelectionModel().getSelectedItem()).name()));
+        assertEquals(2, vault.credentials().orElseThrow().size());
+    }
+
+    @Test
+    void protectsCredentialsInUse() throws Exception {
+        createVault();
+        addPassword("web");
+        users = List.of(new HostProfile(UUID.randomUUID(), "server-web", "", "web.test", 22, "",
+                AuthMethod.AUTO, "", null, credential(0).id()));
+        select(0);
+        press("delete-credential");
+        assertTrue(error().contains("server-web"));
+        users = List.of();
+        answer = false;
+        press("delete-credential");
+        assertEquals(1, vault.credentials().orElseThrow().size());
+        answer = true;
+        press("delete-credential");
+        assertTrue(vault.credentials().orElseThrow().isEmpty());
+        assertTrue(Fx.waitUntil(() -> get(() -> list().getItems().isEmpty()), 5_000));
+    }
+
+    @Test
+    void lockingElsewhereClosesTheFormAndForgetsItsText() throws Exception {
+        createVault();
+        addPassword("web");
+        press("new-credential");
+        write("credential-password", "non salvata");
+        var field = field("credential-password");
+        vault.lock();
+        awaitNode("unlock-vault");
+        assertEquals("", get(field::getText));
+        assertTrue(get(() -> list().getItems().isEmpty()), "the list must not keep the credentials");
+
+        vault.unlock(PASSWORD);
+        awaitNode("new-credential");
+        assertEquals(1, get(() -> list().getItems().size()));
+    }
+
+    @Test
+    void changesTheMasterPassword() throws Exception {
+        createVault();
+        addPassword("web");
+        press("change-password");
+        write("current-password", "sbagliata!!");
+        write("new-password", "nuova-password");
+        write("repeat-password", "nuova-password");
+        press("confirm-password");
+        awaitError("password attuale non è corretta");
+        write("current-password", PASSWORD);
+        press("confirm-password");
+        awaitNode("new-credential");
+        vault.lock();
+        awaitNode("unlock-vault");
+        vault.unlock("nuova-password");
+        assertEquals(1, vault.credentials().orElseThrow().size());
+    }
+
+    @Test
+    void hostEditorFollowsTheVault() throws Exception {
+        createVault();
+        addPassword("web");
+        var saved = credential(0);
+        var host = new HostProfile(UUID.randomUUID(), "web", "", "web.test", 22, "", AuthMethod.AUTO, "",
+                null, saved.id());
+        vault.lock();
+        var editor = get(() -> new HostEditor(host, List.of(host), "anna", Optional::empty,
+                vault::credentials, () -> { }));
+        run(() -> stage.setScene(new Scene(editor, 620, 520)));
+        var combo = get(() -> (ComboBox<?>) editor.lookup("#host-credential"));
+        assertEquals("Credenziale associata (vault bloccato)", label(combo));
+        assertTrue(get(() -> editor.lookup("#host-user").isDisabled()));
+        assertEquals(saved.id(), get(editor::toProfile).credential(), "a locked vault must not change the host");
+
+        vault.unlock(PASSWORD);
+        run(() -> combo.getOnShowing().handle(null));
+        assertEquals("web (anna)", label(combo));
+        Fx.save(Fx.snapshot(editor), "vault-5-host");
+        vault.delete(saved.id());
+        run(() -> combo.getOnShowing().handle(null));
+        assertEquals("Credenziale eliminata", label(combo));
+        run(() -> combo.getSelectionModel().selectFirst());
+        assertFalse(get(() -> editor.lookup("#host-user").isDisabled()));
+        assertEquals(null, get(() -> {
+            ((TextField) editor.lookup("#host-user")).setText("anna");
+            return editor.toProfile();
+        }).credential());
+    }
+
+    private static <T> String label(ComboBox<T> combo) {
+        return get(() -> combo.getConverter().toString(combo.getValue()));
+    }
+
+    private void createVault() throws Exception {
+        vault.create(PASSWORD);
+        awaitNode("new-credential");
+    }
+
+    private void addPassword(String name) throws Exception {
+        press("new-credential");
+        write("credential-name", name);
+        write("credential-password", "segreta");
+        press("save-credential");
+        assertEquals("", error());
+        assertTrue(Fx.waitUntil(() -> get(() -> list() != null && list().getItems().size() == 1), 5_000));
+    }
+
+    private Credential credential(int index) {
+        return vault.credentials().orElseThrow().get(index);
+    }
+
+    private void select(int index) throws Exception {
+        run(() -> list().getSelectionModel().select(index));
+    }
+
+    private void press(String id) throws Exception {
+        run(() -> {
+            pane.applyCss();
+            pane.layout();
+            var button = (Button) pane.lookup("#" + id);
+            assertFalse(button.isDisabled(), id);
+            button.fire();
+            pane.applyCss();
+            pane.layout();
+        });
+    }
+
+    private void write(String id, String text) throws Exception {
+        run(() -> field(id).setText(text));
+    }
+
+    private TextField field(String id) {
+        return (TextField) pane.lookup("#" + id);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> ComboBox<T> combo(String id) {
+        return (ComboBox<T>) pane.lookup("#" + id);
+    }
+
+    private ListView<?> visibleList;
+
+    /** The list is the same object even when another page is shown. */
+    private ListView<?> list() {
+        if (visibleList == null) {
+            visibleList = (ListView<?>) pane.lookup("#credential-list");
+        }
+        return visibleList;
+    }
+
+    private void awaitNode(String id) throws Exception {
+        assertTrue(Fx.waitUntil(() -> get(() -> {
+            var node = pane.lookup("#" + id);
+            return node != null && !node.isDisabled();
+        }), 10_000), "missing " + id + ", error: " + error());
+    }
+
+    private void awaitError(String text) throws Exception {
+        assertTrue(Fx.waitUntil(() -> error().contains(text) && get(() -> !pane.getCenter().isDisabled()), 10_000),
+                error());
+    }
+
+    private String error() {
+        return get(() -> ((Label) pane.lookup("#credential-error")).getText());
+    }
+
+    private static void run(Runnable action) throws Exception {
+        Fx.call(() -> {
+            action.run();
+            return null;
+        });
+    }
+
+    private static <T> T get(Callable<T> action) {
+        try {
+            return Fx.call(action);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

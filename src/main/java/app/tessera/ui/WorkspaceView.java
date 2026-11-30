@@ -10,10 +10,12 @@ import app.tessera.workspace.TabId;
 import app.tessera.workspace.TabState;
 import app.tessera.workspace.Workspace;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
@@ -38,13 +40,14 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     private final TerminalSession.Factory defaultFactory;
     private final Appearance appearance;
     private final Predicate<String> confirmation;
-    private final Runnable onHosts;
     private final Runnable onEmpty;
 
     private final Map<PaneId, PaneFrame> frames = new HashMap<>();
     private final LayoutArea area;
     private final TabBar tabBar;
     private final DragGesture drag;
+
+    private final Shortcuts shortcuts = new Shortcuts();
 
     private Workspace workspace = Workspace.EMPTY;
     private TabId previewed;
@@ -54,20 +57,18 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
     /**
      * @param confirmation asks the user a question and returns whether to go on
-     * @param onHosts      opens the list of saved hosts
      * @param onEmpty      called after the last tab is closed
      */
     public WorkspaceView(TerminalSession.Factory defaultFactory, Appearance appearance,
-                         Predicate<String> confirmation, Runnable onHosts, Runnable onEmpty) {
+                         Predicate<String> confirmation, Runnable onEmpty) {
         this.defaultFactory = defaultFactory;
         this.appearance = appearance;
         this.confirmation = confirmation;
-        this.onHosts = onHosts;
         this.onEmpty = onEmpty;
 
         area = new LayoutArea((path, index, delta) -> workspace.selected()
                 .ifPresent(tab -> apply(workspace.resize(tab, path, index, delta))));
-        tabBar = new TabBar(this::newTab, onHosts, this::setUpHeader,
+        tabBar = new TabBar(this::newTab, this::setUpHeader,
                 (tab, name) -> {
                     if (workspace.tabs().stream().anyMatch(state -> state.id().equals(tab))) {
                         apply(workspace.rename(tab, name));
@@ -82,6 +83,18 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         setCenter(area);
         installDragFilters();
         installShortcuts();
+    }
+
+    /** Adds a button beside the tabs, and its shortcut: Ctrl+Shift with the given key. */
+    public Button addCommand(String text, KeyCode key, Runnable action) {
+        var button = tabBar.addButton(text, action);
+        shortcuts.add(key, () -> {
+            if (!button.isDisabled()) {
+                action.run();
+            }
+        }, KeyCombination.CONTROL_DOWN, KeyCombination.SHIFT_DOWN);
+        button.setTooltip(new Tooltip(text + " (Ctrl+Shift+" + key.getName() + ")"));
+        return button;
     }
 
     public Workspace workspace() {
@@ -378,9 +391,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         var ctrl = KeyCombination.CONTROL_DOWN;
         var shift = KeyCombination.SHIFT_DOWN;
         var alt = KeyCombination.ALT_DOWN;
-        var shortcuts = new Shortcuts();
         shortcuts.add(KeyCode.T, this::newTab, ctrl, shift);
-        shortcuts.add(KeyCode.H, onHosts, ctrl, shift);
         shortcuts.add(KeyCode.W, () -> onFocused(this::closePane), ctrl, shift);
         shortcuts.add(KeyCode.E, () -> onFocused(pane -> split(pane, Side.RIGHT)), ctrl, shift);
         shortcuts.add(KeyCode.O, () -> onFocused(pane -> split(pane, Side.BOTTOM)), ctrl, shift);

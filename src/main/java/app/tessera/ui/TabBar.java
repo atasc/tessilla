@@ -37,7 +37,7 @@ final class TabBar extends HBox {
     private List<TabId> order = List.of();
     private Header editing;
 
-    TabBar(Runnable onNewTab, Runnable onHosts, Consumer<Header> onHeaderCreated, BiConsumer<TabId, String> onRename,
+    TabBar(Runnable onNewTab, Consumer<Header> onHeaderCreated, BiConsumer<TabId, String> onRename,
            Runnable onEditEnd) {
         this.onHeaderCreated = onHeaderCreated;
         this.onRename = onRename;
@@ -47,13 +47,9 @@ final class TabBar extends HBox {
         add.setAccessibleText("Nuovo tab");
         add.setMinWidth(USE_PREF_SIZE);
         add.setOnAction(_ -> onNewTab.run());
-        var hosts = new Button("Host SSH");
-        hosts.setFocusTraversable(false);
-        hosts.setMinWidth(USE_PREF_SIZE);
-        hosts.setOnAction(_ -> onHosts.run());
         list.setMinWidth(0);
         list.getStyleClass().add("tab-list");
-        getChildren().addAll(list, add, hosts);
+        getChildren().addAll(list, add);
         getStyleClass().add("tab-bar");
         setAlignment(Pos.CENTER_LEFT);
         setMinWidth(0);
@@ -75,6 +71,15 @@ final class TabBar extends HBox {
         if (!list.getChildren().equals(nodes)) {
             list.getChildren().setAll(nodes);
         }
+    }
+
+    Button addButton(String text, Runnable action) {
+        var button = new Button(text);
+        button.setFocusTraversable(false);
+        button.setMinWidth(USE_PREF_SIZE);
+        button.setOnAction(_ -> action.run());
+        getChildren().add(button);
+        return button;
     }
 
     boolean isEditing() {

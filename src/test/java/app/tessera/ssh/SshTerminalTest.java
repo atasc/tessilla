@@ -1,7 +1,9 @@
 package app.tessera.ssh;
 
+import app.tessera.testing.FakePrompts;
 import app.tessera.testing.Fx;
 import app.tessera.testing.TestServer;
+import app.tessera.vault.Secret;
 import org.apache.sshd.common.config.keys.AuthorizedKeyEntry;
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.config.keys.PublicKeyEntryResolver;
@@ -218,6 +220,89 @@ class SshTerminalTest {
         var problem = assertThrows(SshFailure.class, () -> open(route, environment(), prompts));
         assertTrue(problem.getMessage().startsWith("CHIAVE DELL'HOST CAMBIATA"), problem.getMessage());
         assertEquals(List.of("password-finale"), destination.passwords);
+    }
+
+    @Test
+    void savedPasswordIsTriedOnceThenTheUserIsAsked() throws Exception {
+        var server = server("giusta");
+        var prompts = FakePrompts.answering("giusta");
+        open(saved(server, "giusta"), prompts);
+        assertEquals(1, prompts.asked.size(), "only the host key");
+        assertEquals(List.of("giusta"), server.passwords);
+
+        server.passwords.clear();
+        open(saved(server, "vecchia"), prompts);
+        assertEquals(List.of("vecchia", "giusta"), server.passwords);
+        assertEquals("La password salvata non è stata accettata.", prompts.asked.getLast().message());
+        assertFalse(saved(server, "vecchia").toString().contains("vecchia"));
+    }
+
+    @Test
+    void savedPasswordAnswersOnlyPlainPasswordPrompts() throws Exception {
+        for (var plain : List.of("Password:", "password", "anna@host's password: ", "Password for anna:")) {
+            var prompts = FakePrompts.answering("altro");
+            assertEquals("segreta", interactiveAnswer(plain, false, prompts), plain);
+            assertEquals(1, prompts.asked.size(), plain);
+        }
+        for (var other : List.of("One-time password:", "Password OTP:", "Verification code:", "Codice:",
+                "New password:", "Password (token):", "Passphrase:")) {
+            var prompts = FakePrompts.answering("codice");
+            assertEquals("codice", interactiveAnswer(other, false, prompts), other);
+            assertEquals(2, prompts.asked.size(), other);
+        }
+        assertEquals("codice", interactiveAnswer("Password:", true, FakePrompts.answering("codice")), "visible field");
+    }
+
+    /** Logs in with the saved password "segreta" and returns what the server received. */
+    private String interactiveAnswer(String prompt, boolean echo, FakePrompts prompts) throws Exception {
+        var received = new AtomicReference<String>();
+        var server = register(new TestServer(TestServer.ecKey(), null));
+        server.server.setPasswordAuthenticator(null);
+        server.server.setKeyboardInteractiveAuthenticator(new KeyboardInteractiveAuthenticator() {
+            @Override
+            public InteractiveChallenge generateChallenge(ServerSession session, String user, String language,
+                                                          String methods) {
+                var challenge = new InteractiveChallenge();
+                challenge.setInteractionName("");
+                challenge.setInteractionInstruction("");
+                challenge.setLanguageTag("");
+                challenge.addPrompt(prompt, echo);
+                return challenge;
+            }
+
+            @Override
+            public boolean authenticate(ServerSession session, String user, List<String> responses) {
+                received.set(responses.getFirst());
+                return true;
+            }
+        });
+        server.start();
+        open(saved(server, "segreta"), prompts);
+        return received.get();
+    }
+
+    @Test
+    void savedPassphraseUnlocksTheKeyOrIsReplacedByTheUser() throws Exception {
+        var key = keygen("saved", "ed25519", "prova-123");
+        var server = keyServer(key);
+        var prompts = FakePrompts.answering("prova-123");
+        var host = host(server, AuthMethod.KEY, key);
+        open(withSecret(host, "prova-123"), prompts);
+        assertEquals(1, prompts.asked.size(), "only the host key");
+        open(withSecret(host, "vecchia"), prompts);
+        assertEquals(2, prompts.asked.size());
+        assertTrue(prompts.asked.getLast().message().startsWith("La passphrase salvata non è corretta."));
+        open(withSecret(host, ""), prompts);
+        assertFalse(prompts.asked.getLast().message().contains("salvata"));
+    }
+
+    private static SshHost saved(TestServer server, String password) {
+        return withSecret(host(server, AuthMethod.PASSWORD), password);
+    }
+
+    private static SshHost withSecret(SshHost host, String secret) {
+        return new SshHost(host.host(), host.port(), host.user(), host.auth(), host.keyFile(),
+                Optional.of(new Secret(secret)));
     }
 
     /** The known type of host key must not limit the type of the user's key. */

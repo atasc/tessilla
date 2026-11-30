@@ -1,19 +1,15 @@
 package app.tessera.profile;
 
-import app.tessera.ssh.SshRoute;
+import app.tessera.storage.PrivateFile;
+import app.tessera.storage.UserDirectories;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -51,12 +47,7 @@ public final class ProfileStore {
 
     /** File in the user's configuration directory. */
     public static Path defaultFile() {
-        var configured = System.getenv("XDG_CONFIG_HOME");
-        // The specification says that relative paths must be ignored.
-        var base = configured != null && Path.of(configured).isAbsolute()
-                ? Path.of(configured)
-                : Path.of(System.getProperty("user.home"), ".config");
-        return base.resolve("tessera").resolve("profiles.json");
+        return UserDirectories.config().resolve("profiles.json");
     }
 
     /** Opens the store. Fails, without touching the file, if its contents cannot be understood. */
@@ -92,15 +83,15 @@ public final class ProfileStore {
         replace(hosts.stream().filter(host -> !host.id().equals(id)).toList());
     }
 
-    public SshRoute route(HostProfile profile) {
-        return new SshRoute(profile.toSshHost(),
-                Optional.ofNullable(profile.jump()).flatMap(this::find).map(HostProfile::toSshHost));
+    /** Hosts that use a credential. */
+    public List<HostProfile> usersOf(UUID credential) {
+        return hosts.stream().filter(host -> credential.equals(host.credential())).toList();
     }
 
     private void replace(List<HostProfile> changed) throws IOException {
         var sorted = changed.stream().sorted(ORDER).toList();
         validate(sorted);
-        write(sorted);
+        PrivateFile.replace(file, json.writeValueAsBytes(new Contents(VERSION, sorted)));
         hosts = sorted;
     }
 
@@ -135,32 +126,6 @@ public final class ProfileStore {
             return contents.hosts().stream().sorted(ORDER).toList();
         } catch (JacksonException | IllegalArgumentException | NullPointerException e) {
             throw new IOException("Il file dei profili non è valido: " + file, e);
-        }
-    }
-
-    /** Replaces the file in one step, so a crash leaves either the old contents or the new ones. */
-    private void write(List<HostProfile> saved) throws IOException {
-        // Replace the target of a symbolic link, not the link itself.
-        var target = Files.exists(file) ? file.toRealPath() : file.toAbsolutePath();
-        var directory = target.getParent();
-        Files.createDirectories(directory,
-                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
-        var temporary = Files.createTempFile(directory, "profiles", ".tmp",
-                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-        try {
-            var bytes = ByteBuffer.wrap(json.writeValueAsBytes(new Contents(VERSION, saved)));
-            try (var channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
-                while (bytes.hasRemaining()) {
-                    channel.write(bytes);
-                }
-                channel.force(true);
-            }
-            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
-            try (var parent = FileChannel.open(directory, StandardOpenOption.READ)) {
-                parent.force(true);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
         }
     }
 }

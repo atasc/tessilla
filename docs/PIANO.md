@@ -48,7 +48,7 @@ Versioni lette dai repository Maven e Gradle il 30/11/2026.
 | Emulatore | GhosttyFX 0.1.237 (MIT, motore nativo di Ghostty) | Provato in M1: spostamenti, input, `htop`, `less`, ridimensionamento. Limiti nella sezione 8 |
 | PTY locale | pty4j 0.14.0 | Provato con un test automatico |
 | SSH | Apache MINA SSHD 2.20.1 (la 3.0 è ancora milestone) | Provato in M3, anche con OpenSSH 9.6 e `ssh-agent` |
-| Ed25519 e Argon2id | Bouncy Castle 1.87 (`bcprov`) | Ed25519 provato in M3; Argon2id da provare in M4 |
+| Ed25519 e Argon2id | Bouncy Castle 1.87 (`bcprov`) | Ed25519 provato in M3; Argon2id in M4, con il vettore dell'RFC 9106 |
 | Tema | CSS e `TerminalTheme` propri | Fatto per il terminale; AtlantaFX 3.0.0 da valutare in M5 per i controlli |
 
 **Perché GhosttyFX.** Usa `InputStream`, `OutputStream` e `resize()`, quindi la stessa interfaccia
@@ -157,29 +157,38 @@ record Child(LayoutNode node, double weight) {}
 
 ### Profili e credenziali
 
-- `Credential` è separata da `HostProfile`: più host possono usare la stessa credenziale.
-- `sealed interface Credential permits PasswordCredential, KeyCredential, AgentCredential`.
-- I profili (host, porta, utente, gruppo, jump host e, da M4, ID della credenziale) stanno in
-  `~/.config/tessera/profiles.json`, senza segreti.
+- `Credential` è separata da `HostProfile`: più host possono usare la stessa credenziale. Può essere
+  `PasswordCredential` (utente e password) o `KeyCredential` (utente, percorso della chiave e
+  passphrase). L'agent si sceglie nell'host, perché non ha segreti da salvare.
+- Se un host ha una credenziale, questa sostituisce utente, metodo di accesso e chiave dell'host.
+- I profili stanno in `~/.config/tessera/profiles.json`, senza segreti: contengono solo l'ID della
+  credenziale. I file creati in M3 restano leggibili.
 - I segreti stanno in `~/.local/share/tessera/vault.json`. Si rispettano `XDG_CONFIG_HOME` e
   `XDG_DATA_HOME`.
-- Per le chiavi private salviamo di norma il percorso e, se serve, la passphrase nel vault.
-  Importare la chiave stessa nel vault sarà facoltativo.
+- `RouteResolver` legge le credenziali a ogni connessione, anche con **Riconnetti**. Se serve, chiede
+  la password principale nel pannello. Uno sblocco vale per tutti i pannelli in attesa.
+- La password salvata si prova una volta sola, poi si chiede all'utente. Nell'accesso interattivo si
+  usa solo per una semplice richiesta di password, con un solo campo nascosto, mai per un codice.
 
 ### Vault
 
-- La password principale genera con Argon2id una chiave che cifra una chiave dati casuale. Cambiare
-  la password non richiede quindi di cifrare di nuovo tutto. Se però la vecchia password è
-  compromessa, va rigenerata anche la chiave dati.
-- AES-256-GCM con un nonce nuovo a ogni salvataggio. L'intestazione (versione, salt e parametri) è
-  autenticata come AAD. Parametri iniziali da misurare: 64 MiB, 3 passaggi, parallelismo 1. In
-  lettura si accettano solo valori entro limiti massimi prefissati.
-- Salvataggio atomico (file temporaneo, `fsync`, rinomina), con permessi `0600` e cartella `0700`.
-- Blocco manuale e per inattività. Le sessioni già aperte restano attive.
-- Nessun recupero se si perde la password principale.
-- I segreti non finiscono mai in log, eccezioni o `toString()`. Azzerare gli array riduce
-  l'esposizione, ma la JVM e le librerie possono tenerne copie: il vault protegge i **dati su
-  disco**, non da un processo ostile che gira con lo stesso utente.
+- La password principale genera con Argon2id la chiave AES-256-GCM: 256 MiB, 3 passaggi, parallelismo
+  1 (circa 0,35-0,4 secondi sul computer di sviluppo). In lettura si accettano solo parametri entro
+  limiti fissi, controllati prima di usare la memoria.
+- **Niente seconda chiave**, diversamente dal progetto iniziale: il vault è piccolo e cifrarlo di
+  nuovo è immediato. Cambiare password crea salt e chiave nuovi e cifra di nuovo tutto.
+- Ogni salvataggio usa un nonce nuovo. Versione, parametri e salt sono autenticati come AAD.
+- Le vecchie copie del file si aprono ancora con la password che avevano. Il vault non rileva se il
+  file viene sostituito con una sua vecchia copia valida **mentre è bloccato**.
+- Salvataggio in un solo passaggio (`PrivateFile`), con permessi `0600`; le cartelle create hanno
+  `0700`. Se un altro programma ha cambiato il file, Tessera non lo sovrascrive. Il controllo non usa
+  un blocco del file: due salvataggi nello stesso istante potrebbero sfuggirgli.
+- Blocco manuale (`Ctrl+Shift+L`), dopo 15 minuti senza usare Tessera e alla chiusura. Si usa l'ora del
+  sistema, che avanza anche in sospensione. Le sessioni aperte restano attive.
+- La password principale ha almeno 10 caratteri e **non si può recuperare**.
+- `Secret` nasconde il valore in `toString()`, e gli errori non riportano il testo decifrato. La chiave
+  viene azzerata al blocco, ma JVM e librerie possono tenere copie dei segreti. Il vault protegge i
+  **dati su disco**, non da un programma ostile che gira con lo stesso utente.
 
 ### SSH
 
@@ -271,15 +280,19 @@ cambiata, jump host, annullamento e ridimensionamento.
 
 **Da provare a mano:** i tuoi server, MFA reale, la finestra degli host e la scelta del file.
 
-### M4 · Vault e gestione delle credenziali (5-6 giorni)
-- Vault come descritto sopra, con schermate per creare, modificare, eliminare e associare
-  credenziali e per cambiare la password principale.
-- Eliminare una credenziale in uso mostra prima gli host collegati.
-- Test: password errata, file alterato o troncato, parametri fuori limite, salvataggio interrotto,
-  nessun segreto nei log e nei profili.
+### M4 · Vault e gestione delle credenziali (codice e test automatici fatti)
+- Finestra **Credenziali** (`Ctrl+Shift+K`): creare, sbloccare e bloccare il vault, gestire le
+  credenziali e cambiare la password principale.
+- I segreti salvati non vengono mai mostrati: un campo vuoto mantiene quello esistente.
+- Una credenziale usata da un host non si può eliminare: vengono mostrati gli host che la usano.
+- Il blocco chiude i moduli aperti nella finestra **Credenziali** e cancella il testo digitato.
 
-**Completata quando:** dopo il riavvio ci si connette sbloccando il vault, e nessun segreto di prova
-compare in chiaro nei file o nei log.
+**Criterio raggiunto nei test:** ricreando tutto dai file, come dopo un riavvio, ci si connette
+sbloccando il vault. I segreti di prova non compaiono in chiaro né in Base64 nei file di Tessera, e
+non compaiono nei log, compresi quelli di debug (`FINE`).
+
+**Da provare a mano:** la finestra **Credenziali** nell'app, un server reale, il blocco dopo 15 minuti
+e dopo una sospensione.
 
 ### M5 · Rifinitura e distribuzione (4-5 giorni)
 - Ripristino del layout: i terminali locali ripartono con una **nuova** shell, quelli SSH chiedono
@@ -386,8 +399,29 @@ seconda. Per i trascinamenti simulati, la spiegazione più probabile è il mouse
 di test ignorano mouse e tastiera reali (`IsolatedInput`): un'esecuzione con 72 eventi reali bloccati,
 tra cui 14 movimenti del mouse, è passata.
 
-**Non ancora verificati:** le prove manuali di M1, M2 e M3, Argon2id, Wayland e `jpackage`. I tempi
-di timeout e keepalive sono impostati, ma non provati con una rete che smette di rispondere.
+### Risultati di M4
+
+127 test in tutto, nessuno saltato. La suite finale è passata in quindici esecuzioni consecutive.
+
+- **Cifratura:** Argon2id dà il risultato dell'RFC 9106. Modificare salt, nonce, dati cifrati o
+  parametri impedisce l'apertura. Provati anche file troncati, parametri fuori limite e salvataggi non
+  riusciti.
+- **Password salvate:** non vengono usate per richieste come `One-time password` e `Verification code`.
+- **Blocco automatico:** provato con un orologio simulato, anche dopo una lunga sospensione. Un vecchio
+  timeout non può bloccare il vault appena sbloccato.
+- **App vera:** provati solo avvio e chiusura. Non crea file se non si salva nulla.
+
+**Errore presente da M1, corretto:** l'output può finire un attimo prima del programma. Tessera poteva
+quindi perdere il codice di uscita e inviare `SIGHUP` a un programma che stava terminando da solo (nel
+test riportava il codice 129). Ora aspetta fino a mezzo secondo (`EndAwareStream`), anche con SSH; per
+SSH il caso specifico non è stato riprodotto.
+
+**Test instabili:** due esecuzioni su dieci erano fallite, una per l'errore sopra e una perché il
+desktop non aveva ridotto a icona una finestra. Il nuovo test usa una finestra mai mostrata. Con il
+vecchio codice entrambi i test falliscono nel punto previsto.
+
+**Non ancora verificati:** le prove manuali indicate nelle tappe, Wayland e `jpackage`. I tempi di
+timeout e keepalive sono impostati, ma non provati con una rete che smette di rispondere.
 
 ## 9. Decisioni confermate il 30/11/2026
 

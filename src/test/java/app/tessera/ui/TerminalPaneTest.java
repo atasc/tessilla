@@ -72,6 +72,15 @@ class TerminalPaneTest {
         assertTrue(waitForMessage("codice 3"), "second run did not report its end");
     }
 
+    /** The program must neither be interrupted nor lose its exit code. */
+    @Test
+    void waitsForProgramsThatCloseTheirOutputBeforeEnding() throws Exception {
+        show((columns, rows, _) -> run(columns, rows, "/bin/sh", "-c",
+                "exec </dev/null >/dev/null 2>&1; sleep 0.2; exit 4"));
+        assertTrue(Fx.waitUntil(() -> !message().isEmpty(), 10_000), "the end was not reported");
+        assertTrue(message().contains("codice 4"), message());
+    }
+
     @Test
     void reportsStartupFailure() throws Exception {
         show((_, _, _) -> {

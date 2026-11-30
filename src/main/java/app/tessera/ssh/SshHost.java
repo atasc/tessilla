@@ -1,5 +1,7 @@
 package app.tessera.ssh;
 
+import app.tessera.vault.Secret;
+
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Optional;
@@ -9,8 +11,11 @@ import java.util.regex.Pattern;
  * Where and how to log in.
  *
  * @param keyFile private key to use instead of the default ones
+ * @param secret  saved passphrase with {@link AuthMethod#KEY}, or saved password with
+ *                {@link AuthMethod#PASSWORD}; it is tried once, before asking the user
  */
-public record SshHost(String host, int port, String user, AuthMethod auth, Optional<Path> keyFile) {
+public record SshHost(String host, int port, String user, AuthMethod auth, Optional<Path> keyFile,
+                      Optional<Secret> secret) {
 
     public static final int DEFAULT_PORT = 22;
 
@@ -33,6 +38,10 @@ public record SshHost(String host, int port, String user, AuthMethod auth, Optio
         if (auth == AuthMethod.KEY && keyFile.isEmpty()) {
             throw new IllegalArgumentException("Scegli il file della chiave privata");
         }
+    }
+
+    public SshHost(String host, int port, String user, AuthMethod auth, Optional<Path> keyFile) {
+        this(host, port, user, auth, keyFile, Optional.empty());
     }
 
     /** Parses {@code [user@]host[:port]}. IPv6 addresses need square brackets. */

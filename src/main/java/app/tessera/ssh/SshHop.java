@@ -2,6 +2,7 @@ package app.tessera.ssh;
 
 import app.tessera.terminal.UserPrompts.Field;
 import app.tessera.terminal.UserPrompts.Prompt;
+import app.tessera.vault.Secret;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.auth.UserAuthFactory;
 import org.apache.sshd.client.auth.keyboard.UserAuthKeyboardInteractiveFactory;
@@ -38,7 +39,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeoutException;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 /**
@@ -55,6 +58,10 @@ final class SshHop implements AutoCloseable {
     private static final int MISSED_HEARTBEATS = 3;
     private static final int PASSPHRASE_ATTEMPTS = 3;
     private static final int MAX_SERVER_TEXT = 1_000;
+
+    /** Only a plain request for the password. A request for a code, such as "One-time password:", must not match. */
+    private static final Pattern PASSWORD_PROMPT =
+            Pattern.compile("(?:\\S+'s )?password(?: for \\S+)?\\s*:?", Pattern.CASE_INSENSITIVE);
 
     private static final Logger LOG = LoggerFactory.getLogger(SshHop.class);
 
@@ -194,7 +201,8 @@ final class SshHop implements AutoCloseable {
             case AUTO -> List.of(key, interactive, password);
             case AGENT, KEY -> List.of(key);
             case KEYBOARD_INTERACTIVE -> List.of(interactive);
-            case PASSWORD -> List.of(password);
+            // Many servers ask for the password with the interactive method.
+            case PASSWORD -> host.secret().isPresent() ? List.of(password, interactive) : List.of(password);
         };
     }
 
@@ -256,7 +264,8 @@ final class SshHop implements AutoCloseable {
         if (!Files.isReadable(file)) {
             throw new SshFailure("Impossibile leggere la chiave " + file);
         }
-        String passphrase = null;
+        var saved = host.secret().filter(secret -> !secret.isEmpty());
+        var passphrase = saved.map(Secret::reveal).orElse(null);
         for (int attempt = 0; attempt <= PASSPHRASE_ATTEMPTS; attempt++) {
             var current = passphrase;
             var encrypted = new boolean[1];
@@ -279,7 +288,9 @@ final class SshHop implements AutoCloseable {
             }
             if (attempt < PASSPHRASE_ATTEMPTS) {
                 passphrase = prompts.ask(new Prompt("Passphrase della chiave",
-                        (attempt == 0 ? "" : "Passphrase errata, riprova.\n") + "Chiave: " + file,
+                        (attempt > 0 ? "Passphrase errata, riprova.\n"
+                                : saved.isPresent() ? "La passphrase salvata non è corretta.\n" : "")
+                                + "Chiave: " + file,
                         List.of(new Field("Passphrase", true)), "Sblocca")).getFirst();
             }
         }
@@ -302,10 +313,25 @@ final class SshHop implements AutoCloseable {
     private final class Interaction implements UserInteraction {
 
         private int passwordAttempts;
+        private boolean savedPasswordUsed;
+
+        /** Returns the saved password the first time, so a wrong one cannot lock the account. */
+        private Optional<String> takeSavedPassword() {
+            if (savedPasswordUsed || host.auth() != AuthMethod.PASSWORD) {
+                return Optional.empty();
+            }
+            savedPasswordUsed = true;
+            return host.secret().map(Secret::reveal);
+        }
 
         @Override
         public String resolveAuthPasswordAttempt(ClientSession current) throws SshFailure {
-            var retry = passwordAttempts++ == 0 ? "" : "Password errata, riprova.";
+            var saved = takeSavedPassword();
+            if (saved.isPresent()) {
+                return saved.get();
+            }
+            var retry = passwordAttempts++ > 0 ? "Password errata, riprova."
+                    : host.secret().isPresent() ? "La password salvata non è stata accettata." : "";
             return askOrFail(new Prompt("Password per " + host.label(), retry,
                     List.of(new Field("Password", true)), "Accedi")).getFirst();
         }
@@ -315,6 +341,12 @@ final class SshHop implements AutoCloseable {
                                     String[] prompt, boolean[] echo) {
             if (prompt.length == 0) {
                 return new String[0];
+            }
+            if (prompt.length == 1 && !echo[0] && PASSWORD_PROMPT.matcher(clean(prompt[0])).matches()) {
+                var saved = takeSavedPassword();
+                if (saved.isPresent()) {
+                    return new String[]{saved.get()};
+                }
             }
             var fields = IntStream.range(0, prompt.length)
                     .mapToObj(i -> new Field(clean(prompt[i]), !echo[i]))

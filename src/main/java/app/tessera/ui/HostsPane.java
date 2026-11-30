@@ -3,7 +3,7 @@ package app.tessera.ui;
 import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
 import app.tessera.ssh.SshHost;
-import app.tessera.ssh.SshRoute;
+import app.tessera.vault.Credential;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -26,7 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -48,8 +48,11 @@ public final class HostsPane extends BorderPane {
     private final ProfileStore store;
     private final String defaultUser;
     private final Supplier<Optional<Path>> keyChooser;
+    private final Supplier<Optional<List<Credential>>> credentials;
+    private final Runnable onCredentials;
     private final Predicate<String> confirmation;
-    private final BiConsumer<SshRoute, String> onConnect;
+    private final Consumer<HostProfile> onConnect;
+    private final Consumer<SshHost> onQuickConnect;
 
     private final TextField quick = new TextField();
     private final TextField search = new TextField();
@@ -58,16 +61,24 @@ public final class HostsPane extends BorderPane {
     private final VBox listPage;
 
     /**
+     * @param credentials    credentials to choose from, or empty while the vault is locked
+     * @param onCredentials  opens the window that manages the credentials
      * @param confirmation asks the user a question and returns whether to go on
-     * @param onConnect    opens a route, with the title to show
+     * @param onConnect      opens a saved host
+     * @param onQuickConnect opens a host that is not saved
      */
     public HostsPane(ProfileStore store, String defaultUser, Supplier<Optional<Path>> keyChooser,
-                     Predicate<String> confirmation, BiConsumer<SshRoute, String> onConnect) {
+                     Supplier<Optional<List<Credential>>> credentials, Runnable onCredentials,
+                     Predicate<String> confirmation, Consumer<HostProfile> onConnect,
+                     Consumer<SshHost> onQuickConnect) {
         this.store = store;
         this.defaultUser = defaultUser;
         this.keyChooser = keyChooser;
+        this.credentials = credentials;
+        this.onCredentials = onCredentials;
         this.confirmation = confirmation;
         this.onConnect = onConnect;
+        this.onQuickConnect = onQuickConnect;
 
         quick.setId("quick-connect");
         quick.setPromptText("utente@host:porta");
@@ -100,6 +111,7 @@ public final class HostsPane extends BorderPane {
                 search, list, buttons);
 
         error.setId("host-error");
+        error.getStyleClass().add("form-error");
         error.setWrapText(true);
         error.setMinHeight(USE_PREF_SIZE);
         error.managedProperty().bind(error.textProperty().isNotEmpty());
@@ -149,22 +161,21 @@ public final class HostsPane extends BorderPane {
     }
 
     private void connect(HostProfile profile) {
-        onConnect.accept(store.route(profile), profile.name());
+        onConnect.accept(profile);
     }
 
     private void quickConnect() {
-        attempt(() -> {
-            var host = SshHost.parse(quick.getText(), defaultUser);
-            onConnect.accept(SshRoute.direct(host), host.label());
-        });
+        attempt(() -> onQuickConnect.accept(SshHost.parse(quick.getText(), defaultUser)));
     }
 
     private void edit(HostProfile profile) {
         error.setText("");
-        var editor = new HostEditor(profile, store.hosts(), defaultUser, keyChooser);
+        var editor = new HostEditor(profile, store.hosts(), defaultUser, keyChooser,
+                credentials, onCredentials);
         var title = new Label(profile == null ? "Nuovo host" : "Modifica host");
         title.getStyleClass().add("page-title");
-        var note = new Label("Password e passphrase non vengono salvate: ti saranno chieste quando ti connetti.");
+        var note = new Label("Con una credenziale, utente e accesso vengono dal vault. "
+                + "Altrimenti password e passphrase ti saranno chieste quando ti connetti.");
         note.setWrapText(true);
         note.setMinHeight(Region.USE_PREF_SIZE);
         var save = button("Salva", "save-button", () -> attempt(() -> {
@@ -240,7 +251,7 @@ public final class HostsPane extends BorderPane {
                     setText(name);
                     getStyleClass().add("group-row");
                 }
-                case HostRow(var profile) -> setText(profile.name() + "   " + profile.toSshHost().label());
+                case HostRow(var profile) -> setText(profile.name() + "   " + profile.label());
             }
         }
     }
