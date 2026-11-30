@@ -5,10 +5,6 @@ import javafx.application.ColorScheme;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.scene.Scene;
-import javafx.scene.control.ContextMenu;
-import javafx.scene.control.RadioMenuItem;
-
-import java.util.function.Consumer;
 
 /**
  * Applies the chosen theme to every window, also while it is open. Dialogs need it too: they get the
@@ -26,18 +22,6 @@ public final class Themes {
 
     public void set(Theme chosen) {
         theme.set(chosen);
-    }
-
-    /** A menu to choose the theme, with the current one selected. */
-    public ContextMenu menu(Consumer<Theme> onChoose) {
-        var menu = new ContextMenu();
-        for (var choice : Theme.values()) {
-            var item = new RadioMenuItem(choice.label());
-            item.setSelected(choice == get());
-            item.setOnAction(_ -> onChoose.accept(choice));
-            menu.getItems().add(item);
-        }
-        return menu;
     }
 
     public Scene install(Scene scene) {

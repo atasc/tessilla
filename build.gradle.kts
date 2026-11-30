@@ -1,4 +1,8 @@
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+import java.io.IOException
 import java.util.Properties
+import java.util.concurrent.TimeUnit
 
 plugins {
     java
@@ -87,8 +91,39 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.addAll(listOf("--enable-preview", "-Xlint:deprecation,unchecked"))
 }
 
+/** An invisible screen for the test windows, which would take the focus on the desktop. Closed after the build. */
+abstract class VirtualScreen : BuildService<BuildServiceParameters.None>, AutoCloseable {
+
+    private val server = try {
+        // Xvfb chooses a free display and writes its number to the standard output.
+        ProcessBuilder("Xvfb", "-displayfd", "1", "-screen", "0", "1920x1080x24", "-nolisten", "tcp")
+            .redirectError(ProcessBuilder.Redirect.DISCARD)
+            .start()
+    } catch (e: IOException) {
+        throw GradleException("The tests need Xvfb: install it with \"sudo apt install xvfb\", "
+            + "or use -PtestDisplay=desktop to show their windows on the desktop", e)
+    }
+
+    val display: String = ":" + (server.inputReader().readLine() ?: throw GradleException("Xvfb did not start"))
+
+    override fun close() {
+        server.destroy()
+        if (!server.waitFor(5, TimeUnit.SECONDS)) {
+            server.destroyForcibly()
+        }
+    }
+}
+
+val virtualScreen = gradle.sharedServices.registerIfAbsent("virtualScreen", VirtualScreen::class) {}
+
 tasks.test {
     useJUnitPlatform()
+    // The default of Gradle, 512 MiB, is not enough for the whole suite.
+    maxHeapSize = "2g"
+    if (providers.gradleProperty("testDisplay").orNull != "desktop") {
+        usesService(virtualScreen)
+        doFirst { environment("DISPLAY", virtualScreen.get().display) }
+    }
     jvmArgumentProviders.add(RuntimeArguments(javafx))
     // The shells started by the tests must never change the history of the user, see TestShell.
     environment("HISTFILE", "")

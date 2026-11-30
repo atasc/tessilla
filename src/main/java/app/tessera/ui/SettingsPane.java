@@ -20,6 +20,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.util.StringConverter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,6 +41,7 @@ public final class SettingsPane extends BorderPane {
         void save(Settings settings) throws IOException;
     }
 
+    private final ComboBox<Theme> theme = new ComboBox<>();
     private final ComboBox<String> font = new ComboBox<>();
     private final TextField fontSize = new TextField();
     private final TextField lockMinutes = new TextField();
@@ -47,8 +49,6 @@ public final class SettingsPane extends BorderPane {
     private final Map<Command, TextField> shortcutFields = new EnumMap<>(Command.class);
     private final Map<Command, Shortcut> shortcuts = new EnumMap<>(Command.class);
     private final Label error = new Label();
-    /** Has its own menu in the main windows. */
-    private final Theme theme;
 
     /**
      * @param fonts   fixed-width fonts to choose from
@@ -56,12 +56,25 @@ public final class SettingsPane extends BorderPane {
      * @param onClose closes the form
      */
     public SettingsPane(Settings current, List<String> fonts, SaveAction onSave, Runnable onClose) {
-        theme = current.theme();
+        theme.getItems().addAll(Theme.values());
+        theme.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(Theme choice) {
+                return choice == null ? "" : choice.label();
+            }
+
+            @Override
+            public Theme fromString(String text) {
+                throw new UnsupportedOperationException("The list is not editable");
+            }
+        });
+        theme.setMaxWidth(Double.MAX_VALUE);
         font.getItems().add(AUTOMATIC);
         font.getItems().addAll(fonts);
         font.setMaxWidth(Double.MAX_VALUE);
 
         var general = form();
+        row(general, "Tema", theme);
         row(general, "Font", font);
         row(general, "Dimensione del font", fontSize);
         row(general, "Blocca il vault dopo (minuti)", lockMinutes);
@@ -104,6 +117,7 @@ public final class SettingsPane extends BorderPane {
         setCenter(scroll);
         setBottom(new VBox(error, buttons));
 
+        theme.setId("settings-theme");
         font.setId("settings-font");
         fontSize.setId("settings-font-size");
         lockMinutes.setId("settings-lock");
@@ -113,6 +127,7 @@ public final class SettingsPane extends BorderPane {
 
     private void show(Settings settings) {
         error.setText("");
+        theme.setValue(settings.theme());
         if (!settings.fontFamily().isEmpty() && !font.getItems().contains(settings.fontFamily())) {
             // Keep the saved choice, even if the font is not installed now.
             font.getItems().add(settings.fontFamily());
@@ -166,7 +181,7 @@ public final class SettingsPane extends BorderPane {
                     font.getValue().equals(AUTOMATIC) ? "" : font.getValue(),
                     number(fontSize, "La dimensione del font"),
                     number(lockMinutes, "Il tempo di blocco del vault"),
-                    restoreLayout.isSelected(), theme, shortcuts));
+                    restoreLayout.isSelected(), theme.getValue(), shortcuts));
             return true;
         } catch (IllegalArgumentException e) {
             error.setText(e.getMessage());

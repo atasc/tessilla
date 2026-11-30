@@ -3,11 +3,13 @@ package app.tessera.ui;
 import app.tessera.settings.Command;
 import app.tessera.settings.Settings;
 import app.tessera.settings.Shortcut;
+import app.tessera.settings.Theme;
 import app.tessera.terminal.Appearance;
 import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
@@ -93,6 +95,19 @@ class SettingsPaneTest {
         click("default-settings");
         click("save-settings");
         assertEquals(Settings.DEFAULT, saved);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void choosesTheTheme() throws Exception {
+        var theme = (ComboBox<Theme>) get(() -> pane.lookup("#settings-theme"));
+        assertEquals(List.of(Theme.values()), get(() -> List.copyOf(theme.getItems())));
+        assertEquals(Theme.SYSTEM, get(theme::getValue));
+        assertEquals("Scuro", get(() -> theme.getConverter().toString(Theme.DARK)));
+        run(() -> theme.setValue(Theme.DARK));
+        assertNull(saved);
+        click("save-settings");
+        assertEquals(Theme.DARK, saved.theme());
     }
 
     @Test

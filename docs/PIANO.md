@@ -150,8 +150,9 @@ record Child(LayoutNode node, double weight) {}
 - Colori, spaziature e temi stanno nei file CSS, non nel codice. I colori dentro il terminale si
   impostano con `TerminalTheme` di GhosttyFX.
 - I colori dei due temi sono tutti in `theme.css`; gli altri CSS ne usano solo i nomi. Ogni nuova
-  finestra, `Alert` compresi, va passata a `Themes.install`. La scelta (Sistema, Chiaro o Scuro) sta
-  in `settings.json`, nella cartella di configurazione. I terminali seguono il tema della finestra.
+  finestra, `Alert` compresi, va passata a `Themes.install`. La scelta (Sistema, Chiaro o Scuro) si
+  fa nelle impostazioni e sta in `settings.json`, nella cartella di configurazione. I terminali
+  seguono il tema della finestra.
 - **Limite:** ai programmi che chiedono al terminale se il tema è chiaro o scuro, GhosttyFX risponde
   sempre con quello del sistema, anche se in Tessera se ne sceglie un altro.
 
@@ -331,22 +332,23 @@ cambiata, jump host, annullamento e ridimensionamento.
 **Da provare a mano:** i tuoi server, MFA reale, la finestra degli host e la scelta del file.
 
 ### M4 · Vault e gestione delle credenziali (codice e test automatici fatti)
-- Finestra **Credenziali** (`Ctrl+Shift+K`): creare, sbloccare e bloccare il vault, gestire le
-  credenziali e cambiare la password principale.
+- Scheda **Credenziali** delle impostazioni (`Ctrl+Shift+K`): creare, sbloccare e bloccare il
+  vault, gestire le credenziali e cambiare la password principale.
 - I segreti salvati non vengono mai mostrati: un campo vuoto mantiene quello esistente.
 - Una credenziale usata da un host non si può eliminare: vengono mostrati gli host che la usano.
-- Il blocco chiude i moduli aperti nella finestra **Credenziali** e cancella il testo digitato.
+- Il blocco chiude i moduli aperti nella scheda **Credenziali** e cancella il testo digitato.
 
 **Criterio raggiunto nei test:** ricreando tutto dai file, come dopo un riavvio, ci si connette
 sbloccando il vault. I segreti di prova non compaiono in chiaro né in Base64 nei file di Tessera, e
 non compaiono nei log, compresi quelli di debug (`FINE`).
 
-**Da provare a mano:** la finestra **Credenziali** nell'app, un server reale, il blocco dopo 15 minuti
+**Da provare a mano:** la scheda **Credenziali** nell'app, un server reale, il blocco dopo 15 minuti
 e dopo una sospensione.
 
 ### M5 · Rifinitura e distribuzione (codice e test fatti, pacchetto da completare)
-- **Impostazioni** (`~/.config/tessera/settings.json`): font, dimensione, blocco del vault, ripristino
-  e scorciatoie. Valgono subito, anche per i terminali aperti. Un file non valido non viene
+- **Impostazioni** (pulsante **⋮** in alto o `Ctrl+Shift+P`), con le schede **Preferenze** e
+  **Credenziali**. Le preferenze (`~/.config/tessera/settings.json`) sono tema, font,
+  dimensione, blocco del vault, ripristino e scorciatoie. Valgono subito, anche per i terminali aperti. Un file non valido non viene
   sovrascritto.
 - **Scorciatoie:** si rifiutano i doppioni e le combinazioni che servono al terminale o alla shell. Un
   test le confronta con quelle di GhosttyFX. I conflitti con il desktop non si possono rilevare.

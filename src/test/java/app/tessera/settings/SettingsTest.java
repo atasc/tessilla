@@ -78,8 +78,9 @@ class SettingsTest {
         var loaded = store.load();
         assertEquals(new Settings("", 20, 7, false, Theme.SYSTEM, Settings.defaultShortcuts()), loaded);
         for (var theme : Theme.values()) {
-            store.save(loaded.withTheme(theme));
-            assertEquals(loaded.withTheme(theme), store.load());
+            var changed = new Settings("", 20, 7, false, theme, loaded.shortcuts());
+            store.save(changed);
+            assertEquals(changed, store.load());
         }
     }
 
