@@ -53,6 +53,11 @@ public final class ConfirmedFactory implements TerminalSession.Factory {
     }
 
     @Override
+    public boolean reconnects() {
+        return factory.reconnects();
+    }
+
+    @Override
     public String key() {
         return factory.key();
     }

@@ -156,11 +156,14 @@ class SshPaneTest {
 
         server.close();
         assertTrue(Fx.waitUntil(() -> has(pane, ".session-ended"), 10_000), "the lost connection was not noticed");
+        awaitText(pane, "SSH  server di prova: sessione chiusa\nPremi Spazio per riconnetterti");
         Fx.save(Fx.snapshot(view), "ssh-3-lost");
-        press(pane, "Riconnetti");
+        pressSpace();
         assertTrue(Fx.waitUntil(() -> endedText(pane).contains("rifiutata"), 10_000), endedText(pane));
+        assertTrue(endedText(pane).endsWith(". Premi Spazio per riconnetterti."), endedText(pane));
+        Fx.save(Fx.snapshot(view), "ssh-4-refused");
         server = new TestServer(key, "giusta").startOn(port);
-        press(pane, "Riconnetti");
+        pressSpace();
         awaitPrompt(pane, "Password per anna@");
         assertFalse(has(pane, ".session-ended"));
         type("giusta");
@@ -330,7 +333,7 @@ class SshPaneTest {
         press(pane, "Considera affidabile");
         awaitPrompt(pane, "Password per anna@");
         press(pane, "Annulla");
-        assertTrue(Fx.waitUntil(() -> endedText(pane).equals("Connessione annullata"), 5_000), endedText(pane));
+        assertTrue(Fx.waitUntil(() -> endedText(pane).startsWith("Connessione annullata."), 5_000), endedText(pane));
         assertFalse(has(pane, ".session-ended.problem"));
         assertFalse(has(pane, ".prompt-form"));
         assertTrue(server.passwords.isEmpty());
@@ -463,6 +466,18 @@ class SshPaneTest {
 
     private void send(PaneId pane, String text) throws Exception {
         assertTrue(Fx.waitUntil(() -> get(() -> view.frame(pane).terminal().view().sendText(text)), 5_000));
+    }
+
+    /** In the terminal, which must have the focus. */
+    private void pressSpace() throws Exception {
+        run(() -> {
+            var terminal = view.frame(view.workspace().selectedTab().orElseThrow().focused()).terminal();
+            assertTrue(Focus.isInside(terminal.view()), "the terminal must have the focus");
+            for (var type : List.of(KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED)) {
+                input.send(stage.getScene().getFocusOwner(),
+                        new KeyEvent(type, "", "", KeyCode.SPACE, false, false, false, false));
+            }
+        });
     }
 
     private void press(PaneId pane, String text) throws Exception {

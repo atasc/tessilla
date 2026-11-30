@@ -3,6 +3,7 @@ package app.tessera.ui;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
 import app.tessera.terminal.TerminalSession;
+import app.tessera.terminal.UserPrompts;
 import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
 import io.github.vlaaad.ghosttyfx.TerminalState;
@@ -28,6 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -71,6 +73,94 @@ class TerminalPaneTest {
         });
         assertTrue(Fx.waitUntil(() -> opened.get() == 2, 5_000), "not restarted");
         assertTrue(waitForMessage("codice 3"), "second run did not report its end");
+    }
+
+    @Test
+    void onlySpaceReconnectsAndIsNotSentToTheNewSession() throws Exception {
+        var captured = Files.createTempFile("tessera-input", ".bin");
+        try {
+            var opened = new AtomicInteger();
+            show(connection((columns, rows) -> opened.incrementAndGet() == 1
+                    ? run(columns, rows, "/bin/sh", "-c", "echo riga normale")
+                    : run(columns, rows, "/bin/sh", "-c", "stty raw -echo; printf pronto; exec cat > \"$0\"",
+                            captured.toString())));
+            assertTrue(waitForMessage("codice 0"), "message: " + message());
+            // Before reading the text, which selects it.
+            Fx.save(Fx.snapshot(pane), "pane-disconnected");
+            // Right after the output: the cursor has not moved.
+            awaitText("riga normale\n\n SSH  web: sessione chiusa\nPremi Spazio per riconnetterti");
+            assertTrue(Fx.call(() -> Focus.isInside(pane.view())), "the terminal must keep the focus");
+
+            Fx.call(() -> {
+                // A space pressed before the end of the session.
+                key(KeyEvent.KEY_RELEASED, KeyCode.SPACE, false);
+                for (var code : List.of(KeyCode.ENTER, KeyCode.A, KeyCode.ESCAPE)) {
+                    key(KeyEvent.KEY_PRESSED, code, false);
+                    key(KeyEvent.KEY_RELEASED, code, false);
+                }
+                key(KeyEvent.KEY_PRESSED, KeyCode.SPACE, true);
+                key(KeyEvent.KEY_RELEASED, KeyCode.SPACE, true);
+                return null;
+            });
+            Thread.sleep(300);
+            assertEquals(1, opened.get());
+            assertTrue(message().contains("codice 0"), message());
+
+            Fx.call(() -> {
+                var ended = pane.view();
+                key(KeyEvent.KEY_PRESSED, KeyCode.SPACE, false);
+                fire(new KeyEvent(KeyEvent.KEY_TYPED, " ", "", KeyCode.UNDEFINED, false, false, false, false));
+                assertEquals(ended, pane.view(), "reconnected before the key was released");
+                key(KeyEvent.KEY_RELEASED, KeyCode.SPACE, false);
+                return null;
+            });
+            awaitText("pronto");
+            assertEquals(2, opened.get());
+            assertEquals("", message());
+            Fx.call(() -> {
+                // In an open session, Space is a normal key.
+                key(KeyEvent.KEY_PRESSED, KeyCode.SPACE, false);
+                fire(new KeyEvent(KeyEvent.KEY_TYPED, " ", "", KeyCode.UNDEFINED, false, false, false, false));
+                key(KeyEvent.KEY_RELEASED, KeyCode.SPACE, false);
+                return pane.view().sendText("x");
+            });
+            assertTrue(Fx.waitUntil(() -> read(captured).endsWith("x"), 5_000), read(captured));
+            assertEquals(" x", read(captured));
+            assertEquals(2, opened.get());
+        } finally {
+            Files.deleteIfExists(captured);
+        }
+    }
+
+    /** As when the connection is lost while an editor is open. */
+    @Test
+    void theFinalMessageLeavesFullScreenPrograms() throws Exception {
+        show(connection((columns, rows) -> run(columns, rows, "/bin/sh", "-c",
+                "echo riga normale; printf '\\033[?1049h\\033[2J\\033[?1000h\\033[?1006h\\033[10;20Hschermo intero'")));
+        assertTrue(waitForMessage("codice 0"), "message: " + message());
+        awaitText("riga normale\n\n SSH  web: sessione chiusa\nPremi Spazio per riconnetterti");
+        assertEquals(0, count("schermo intero"));
+        assertFalse(Fx.call(() -> pane.view().isMouseTrackingEnabled()));
+        Fx.save(Fx.snapshot(pane), "pane-disconnected-full-screen");
+    }
+
+    @Test
+    void spaceDoesNotRestartLocalTerminals() throws Exception {
+        var opened = new AtomicInteger();
+        show((columns, rows, _) -> {
+            opened.incrementAndGet();
+            return run(columns, rows, "/bin/sh", "-c", "echo fine");
+        });
+        assertTrue(waitForMessage("codice 0"), "message: " + message());
+        Fx.call(() -> {
+            key(KeyEvent.KEY_PRESSED, KeyCode.SPACE, false);
+            key(KeyEvent.KEY_RELEASED, KeyCode.SPACE, false);
+            return null;
+        });
+        Thread.sleep(300);
+        assertEquals(1, opened.get());
+        assertEquals(0, count("sessione chiusa"));
+        assertFalse(message().contains("Spazio"), message());
     }
 
     /** The program must neither be interrupted nor lose its exit code. */
@@ -198,6 +288,50 @@ class TerminalPaneTest {
             pane.requestFocus();
             return null;
         });
+    }
+
+    /** Opens a local program as if it were a connection. */
+    @FunctionalInterface
+    private interface Opener {
+        TerminalSession open(int columns, int rows) throws IOException;
+    }
+
+    /** The title has a control character, which must not reach the terminal. */
+    private static TerminalSession.Factory connection(Opener opener) {
+        return new TerminalSession.Factory() {
+            @Override
+            public TerminalSession open(int columns, int rows, UserPrompts prompts) throws IOException {
+                return opener.open(columns, rows);
+            }
+
+            @Override
+            public String title() {
+                return "we\u001bb";
+            }
+
+            @Override
+            public boolean reconnects() {
+                return true;
+            }
+        };
+    }
+
+    private void key(javafx.event.EventType<KeyEvent> type, KeyCode code, boolean ctrl) {
+        fire(new KeyEvent(type, "", "", code, false, ctrl, false, false));
+    }
+
+    private int count(String text) throws Exception {
+        return Fx.call(() -> TerminalText.count(pane.view(), text));
+    }
+
+    private void awaitText(String text) throws Exception {
+        assertTrue(Fx.waitUntil(() -> {
+            try {
+                return count(text) > 0;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }, 5_000), "missing " + text);
     }
 
     private LocalTerminal run(int columns, int rows, String... command) throws IOException {

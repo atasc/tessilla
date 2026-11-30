@@ -91,6 +91,11 @@ public final class SshTerminal implements TerminalSession {
             public String restartLabel() {
                 return "Riconnetti";
             }
+
+            @Override
+            public boolean reconnects() {
+                return true;
+            }
         };
     }
 
