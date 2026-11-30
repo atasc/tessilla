@@ -1,13 +1,14 @@
 .workspace {
-    -fx-background-color: #0e1116;
+    -fx-background-color: -tessera-window;
 }
 
-.workspace .label {
-    -fx-text-fill: #a6b0c0;
+/* Menus inherit the styles of the node that opens them: these rules must not reach their labels. */
+.tab-header > .label, .pane-header > .label {
+    -fx-text-fill: -tessera-text-muted;
 }
 
 .tab-bar {
-    -fx-background-color: #0e1116;
+    -fx-background-color: -tessera-window;
     -fx-padding: 5 6 5 6;
     -fx-spacing: 4;
 }
@@ -17,7 +18,7 @@
 }
 
 .tab-header {
-    -fx-background-color: #1b212b;
+    -fx-background-color: -tessera-header;
     -fx-background-radius: 5;
     -fx-border-color: transparent;
     -fx-border-width: 2;
@@ -27,27 +28,27 @@
 }
 
 .tab-header:hover {
-    -fx-background-color: #232a35;
+    -fx-background-color: -tessera-raised;
 }
 
 .tab-header:selected {
-    -fx-background-color: #2c3645;
+    -fx-background-color: -tessera-selected;
 }
 
-.tab-header:selected .label {
-    -fx-text-fill: #f2f5fa;
+.tab-header:selected > .label {
+    -fx-text-fill: -tessera-text-strong;
 }
 
 .tab-header:gap-before {
-    -fx-border-color: transparent transparent transparent #f0cb85;
+    -fx-border-color: transparent transparent transparent -tessera-accent;
 }
 
 .tab-header:gap-after {
-    -fx-border-color: transparent #f0cb85 transparent transparent;
+    -fx-border-color: transparent -tessera-accent transparent transparent;
 }
 
 .tab-header:drop-into {
-    -fx-border-color: #f0cb85;
+    -fx-border-color: -tessera-accent;
     -fx-border-radius: 5;
 }
 
@@ -59,32 +60,32 @@
     -fx-background-color: transparent;
     -fx-background-radius: 4;
     -fx-padding: 1 7 1 7;
-    -fx-text-fill: #a6b0c0;
+    -fx-text-fill: -tessera-text-muted;
 }
 
 .tab-bar .button:hover, .pane-header .button:hover {
-    -fx-background-color: #3a4657;
-    -fx-text-fill: #f2f5fa;
+    -fx-background-color: -tessera-hover;
+    -fx-text-fill: -tessera-text-strong;
 }
 
 .layout-area {
-    -fx-background-color: #0e1116;
+    -fx-background-color: -tessera-window;
 }
 
 .pane-header {
-    -fx-background-color: #1b212b;
+    -fx-background-color: -tessera-header;
     -fx-border-color: transparent;
     -fx-border-width: 2 0 0 0;
     -fx-padding: 1 4 1 8;
 }
 
 .pane-frame:active .pane-header {
-    -fx-background-color: #232a35;
-    -fx-border-color: #f0cb85;
+    -fx-background-color: -tessera-raised;
+    -fx-border-color: -tessera-accent;
 }
 
-.pane-frame:active .pane-header .label {
-    -fx-text-fill: #f2f5fa;
+.pane-frame:active .pane-header > .label {
+    -fx-text-fill: -tessera-text-strong;
 }
 
 .divider-handle {
@@ -92,11 +93,11 @@
 }
 
 .divider-handle:hover, .divider-handle:pressed {
-    -fx-background-color: #566173;
+    -fx-background-color: -tessera-border;
 }
 
 .drop-preview {
-    -fx-background-color: rgba(240, 203, 133, 0.25);
-    -fx-border-color: #f0cb85;
+    -fx-background-color: -tessera-drop;
+    -fx-border-color: -tessera-accent;
     -fx-border-width: 2;
 }

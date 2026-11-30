@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
@@ -94,6 +95,13 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
             }
         }, KeyCombination.CONTROL_DOWN, KeyCombination.SHIFT_DOWN);
         button.setTooltip(new Tooltip(text + " (Ctrl+Shift+" + key.getName() + ")"));
+        return button;
+    }
+
+    /** Adds a button beside the tabs that opens a menu, created each time. */
+    public Button addMenu(String text, Supplier<ContextMenu> menu) {
+        var button = tabBar.addButton(text, () -> { });
+        button.setOnAction(_ -> showMenu(menu.get(), button));
         return button;
     }
 

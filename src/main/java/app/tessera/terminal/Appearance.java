@@ -1,6 +1,7 @@
 package app.tessera.terminal;
 
 import io.github.vlaaad.ghosttyfx.TerminalTheme;
+import javafx.application.ColorScheme;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 
@@ -8,8 +9,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
-/** Font and colors of a terminal. */
-public record Appearance(Font font, TerminalTheme theme) {
+/** Font of a terminal, and its colors in the light and dark themes. */
+public record Appearance(Font font, TerminalTheme light, TerminalTheme dark) {
 
     private static final double DEFAULT_FONT_SIZE = 14;
     private static final List<String> PREFERRED_FONTS =
@@ -18,11 +19,33 @@ public record Appearance(Font font, TerminalTheme theme) {
     public static Appearance defaults() {
         var installed = Set.copyOf(Font.getFamilies());
         var family = PREFERRED_FONTS.stream().filter(installed::contains).findFirst().orElse("Monospaced");
-        return new Appearance(Font.font(family, DEFAULT_FONT_SIZE), slateTheme());
+        return new Appearance(Font.font(family, DEFAULT_FONT_SIZE), lightTheme(), darkTheme());
     }
 
-    /** Tessera's own dark theme. */
-    private static TerminalTheme slateTheme() {
+    public TerminalTheme theme(ColorScheme scheme) {
+        return scheme == ColorScheme.DARK ? dark : light;
+    }
+
+    /** Text colors are dark enough to be read on the light background, "white" included. */
+    private static TerminalTheme lightTheme() {
+        var base = TerminalTheme.defaults();
+        var background = Color.web("#fafbfc");
+        var foreground = Color.web("#232a35");
+        var palette = Stream.of(
+                "#232a35", "#b4232f", "#2b7338", "#855600", "#1f5fb0", "#7c3fb0", "#0f6b70", "#5f6b7b",
+                "#566173", "#c22f3c", "#2f7a3d", "#8f5d00", "#2a6cc4", "#8a4cc0", "#12747a", "#667284"
+        ).map(Color::web).toList();
+        var match = Color.web("#a86f0c");
+        return new TerminalTheme(
+                background, foreground, palette,
+                Color.web("#a86f0c"), background,
+                Color.web("#c5dcf7"), foreground,
+                base.faintOpacity(), foreground.deriveColor(0, 1, 1, 0.35), foreground.deriveColor(0, 1, 1, 0.55),
+                match.deriveColor(0, 1, 1, 0.18), match,
+                match.deriveColor(0, 1, 1, 0.35), match);
+    }
+
+    private static TerminalTheme darkTheme() {
         var base = TerminalTheme.defaults();
         var background = Color.web("#14181f");
         var foreground = Color.web("#d5dbe5");

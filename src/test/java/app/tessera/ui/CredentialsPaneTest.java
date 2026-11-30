@@ -48,6 +48,7 @@ class CredentialsPaneTest {
     private boolean answer = true;
     private Vault vault;
     private CredentialsPane pane;
+    private final Themes themes = new Themes();
     private Stage stage;
 
     @BeforeAll
@@ -64,7 +65,7 @@ class CredentialsPaneTest {
             stage = new Stage();
             new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
-            stage.setScene(new Scene(pane, 620, 520));
+            stage.setScene(themes.install(new Scene(pane, 620, 520)));
             stage.show();
         });
     }
@@ -223,7 +224,7 @@ class CredentialsPaneTest {
         vault.lock();
         var editor = get(() -> new HostEditor(host, List.of(host), "anna", Optional::empty,
                 vault::credentials, () -> { }));
-        run(() -> stage.setScene(new Scene(editor, 620, 520)));
+        run(() -> stage.setScene(themes.install(new Scene(editor, 620, 520))));
         var combo = get(() -> (ComboBox<?>) editor.lookup("#host-credential"));
         assertEquals("Credenziale associata (vault bloccato)", label(combo));
         assertTrue(get(() -> editor.lookup("#host-user").isDisabled()));

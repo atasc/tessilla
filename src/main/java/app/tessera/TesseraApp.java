@@ -2,6 +2,8 @@ package app.tessera;
 
 import app.tessera.profile.ProfileStore;
 import app.tessera.profile.RouteResolver;
+import app.tessera.settings.Settings;
+import app.tessera.settings.Theme;
 import app.tessera.ssh.SshEnvironment;
 import app.tessera.ssh.SshRoute;
 import app.tessera.ssh.SshTerminal;
@@ -9,6 +11,7 @@ import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
 import app.tessera.ui.CredentialsPane;
 import app.tessera.ui.HostsPane;
+import app.tessera.ui.Themes;
 import app.tessera.ui.WorkspaceView;
 import app.tessera.vault.AutoLock;
 import app.tessera.vault.Vault;
@@ -54,12 +57,14 @@ public final class TesseraApp extends Application {
     private final RouteResolver routes = new RouteResolver(vault);
     private final AutoLock autoLock =
             new AutoLock(vault, LOCK_AFTER, InstantSource.system(), Platform::runLater);
+    private final Themes themes = new Themes();
     private Stage hostsWindow;
     private Stage credentialsWindow;
     private BiConsumer<SshTerminal.RouteSource, String> open;
 
     @Override
     public void start(Stage stage) {
+        loadTheme();
         var workspace = new WorkspaceView((columns, rows, _) -> LocalTerminal.openShell(columns, rows),
                 Appearance.defaults(), question -> confirm(stage, question, "Chiudi"),
                 stage::close);
@@ -73,11 +78,12 @@ public final class TesseraApp extends Application {
             boolean unlocked = vault.state() == Vault.State.UNLOCKED;
             Platform.runLater(() -> lock.setDisable(!unlocked));
         });
+        workspace.addMenu("Tema", () -> themes.menu(theme -> chooseTheme(stage, theme)));
         startAutomaticLock();
         trackUse(stage);
 
         stage.setTitle("Tessera");
-        stage.setScene(new Scene(workspace, 1100, 720));
+        stage.setScene(themes.install(new Scene(workspace, 1100, 720)));
         stage.setOnCloseRequest(event -> {
             if (!workspace.confirmClose()) {
                 event.consume();
@@ -90,6 +96,29 @@ public final class TesseraApp extends Application {
         stage.show();
         workspace.newTab();
         LOG.info("Tessera started");
+    }
+
+    private void loadTheme() {
+        try {
+            themes.set(Settings.load(Settings.defaultFile()).theme());
+        } catch (IOException e) {
+            LOG.warn("Could not read the settings, using the default ones", e);
+        }
+    }
+
+    private void chooseTheme(Stage owner, Theme theme) {
+        themes.set(theme);
+        try {
+            Settings.load(Settings.defaultFile()).withTheme(theme).save(Settings.defaultFile());
+        } catch (IOException e) {
+            LOG.warn("Could not save the theme", e);
+            var alert = new Alert(Alert.AlertType.ERROR,
+                    e.getMessage() + "\n\nIl tema resta attivo fino alla chiusura di Tessera.");
+            alert.initOwner(owner);
+            themes.install(alert.getDialogPane().getScene());
+            alert.setHeaderText("Impossibile salvare il tema");
+            alert.showAndWait();
+        }
     }
 
     private void showHosts(Stage owner) {
@@ -106,6 +135,7 @@ public final class TesseraApp extends Application {
             LOG.warn("Could not read the hosts", e);
             var alert = new Alert(Alert.AlertType.ERROR, e.getMessage() + "\n\nIl file non è stato modificato.");
             alert.initOwner(owner);
+            themes.install(alert.getDialogPane().getScene());
             alert.setHeaderText("Impossibile leggere gli host salvati");
             alert.showAndWait();
             return;
@@ -122,7 +152,7 @@ public final class TesseraApp extends Application {
                 host -> connect(owner, _ -> SshRoute.direct(host), host.label()));
         window.initOwner(owner);
         window.setTitle("Host SSH - Tessera");
-        window.setScene(new Scene(hosts, 620, 560));
+        window.setScene(themes.install(new Scene(hosts, 620, 560)));
         window.setOnHidden(_ -> hostsWindow = null);
         trackUse(window);
         window.show();
@@ -142,7 +172,7 @@ public final class TesseraApp extends Application {
                 question -> confirm(window, question, "Elimina"));
         window.initOwner(owner);
         window.setTitle("Credenziali - Tessera");
-        window.setScene(new Scene(credentials, 620, 520));
+        window.setScene(themes.install(new Scene(credentials, 620, 520)));
         window.setOnHidden(_ -> {
             credentials.close();
             credentialsWindow = null;
@@ -182,11 +212,12 @@ public final class TesseraApp extends Application {
         return Optional.ofNullable(chooser.showOpenDialog(owner)).map(File::toPath);
     }
 
-    private static boolean confirm(Stage owner, String question, String action) {
+    private boolean confirm(Stage owner, String question, String action) {
         var proceed = new ButtonType(action, ButtonBar.ButtonData.OK_DONE);
         var keep = new ButtonType("Annulla", ButtonBar.ButtonData.CANCEL_CLOSE);
         var alert = new Alert(Alert.AlertType.CONFIRMATION, question, proceed, keep);
         alert.initOwner(owner);
+        themes.install(alert.getDialogPane().getScene());
         alert.setTitle("Tessera");
         alert.setHeaderText(null);
         // Enter must not confirm by accident.

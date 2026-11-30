@@ -1,0 +1,64 @@
+/*
+ * The colors of both themes; the other style sheets only use these names.
+ * The scene chooses the theme (see Themes). JavaFX has no dark style for its controls, but derives
+ * their colors from a few -fx values, redefined below. Terminal colors are in Appearance.
+ */
+.root {
+    -tessera-window: #d9dee6;
+    -tessera-surface: #fafbfc;
+    -tessera-header: #e9edf3;
+    -tessera-raised: #f1f4f8;
+    -tessera-selected: #ffffff;
+    -tessera-hover: #c3ccd9;
+    -tessera-selection: #c5dcf7;
+    -tessera-border: #8a96a8;
+    -tessera-text-muted: #4d5868;
+    -tessera-text: #232a35;
+    -tessera-text-strong: #0e1116;
+    -tessera-accent: #a86f0c;
+    -tessera-drop: rgba(168, 111, 12, 0.2);
+    -tessera-problem: #c93444;
+    -tessera-error-text: #b4232f;
+    -tessera-overlay: rgba(60, 70, 85, 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+    .root {
+        -tessera-window: #0e1116;
+        -tessera-surface: #14181f;
+        -tessera-header: #1b212b;
+        -tessera-raised: #232a35;
+        -tessera-selected: #2c3645;
+        -tessera-hover: #3a4657;
+        -tessera-selection: #34455e;
+        -tessera-border: #566173;
+        -tessera-text-muted: #a6b0c0;
+        -tessera-text: #d5dbe5;
+        -tessera-text-strong: #f2f5fa;
+        -tessera-accent: #f0cb85;
+        -tessera-drop: rgba(240, 203, 133, 0.25);
+        -tessera-problem: #e5707a;
+        -tessera-error-text: #f28c95;
+        -tessera-overlay: rgba(14, 17, 22, 0.75);
+
+        -fx-base: #2c3645;
+        -fx-background: #232a35;
+        -fx-control-inner-background: #1b212b;
+        -fx-control-inner-background-alt: #1f2631;
+        -fx-light-text-color: #f2f5fa;
+        -fx-accent: #3b6ea5;
+        -fx-default-button: #3b6ea5;
+        -fx-focus-color: #6ea8e8;
+        -fx-faint-focus-color: #6ea8e822;
+        -fx-box-border: #566173;
+        -fx-text-box-border: #566173;
+        /* By default borders are darker than the control, and would disappear. */
+        -fx-outer-border: derive(-fx-color, 35%);
+        -fx-selection-bar-non-focused: #34455e;
+        -fx-cell-hover-color: #2c3645;
+    }
+}
+
+.text-input {
+    -fx-prompt-text-fill: -tessera-text-muted;
+}

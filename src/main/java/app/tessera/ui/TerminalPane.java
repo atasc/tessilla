@@ -6,6 +6,7 @@ import app.tessera.terminal.UserPrompts.Prompt;
 import io.github.vlaaad.ghosttyfx.Terminal;
 import io.github.vlaaad.ghosttyfx.TerminalState;
 import io.github.vlaaad.ghosttyfx.TerminalView;
+import javafx.application.ColorScheme;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
@@ -41,6 +42,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private final StackPane content = new StackPane();
     private final Label opening = new Label();
 
+    private ColorScheme colorScheme = Platform.getPreferences().getColorScheme();
     private Run run;
     private PromptForm prompt;
     private boolean closed;
@@ -56,6 +58,13 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         setCenter(content);
         getStylesheets().add(TerminalPane.class.getResource("terminal-pane.css").toExternalForm());
         start();
+        // Without a scene, as while the pane moves, the last theme stays.
+        sceneProperty().flatMap(scene -> scene.getPreferences().colorSchemeProperty()).subscribe(scheme -> {
+            if (scheme != null) {
+                colorScheme = scheme;
+                run.view.setTheme(appearance.theme(scheme));
+            }
+        });
     }
 
     public TerminalView view() {
@@ -102,7 +111,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         var current = new Run();
         run = current;
         current.view.setFont(appearance.font());
-        current.view.setTheme(appearance.theme());
+        current.view.setTheme(appearance.theme(colorScheme));
         current.view.terminalStateProperty().subscribe(state -> onState(current, state));
         // Until the program sets a title, GhosttyFX shows a generic one.
         var generic = current.view.getTitle();
