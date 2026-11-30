@@ -1,56 +1,63 @@
 package app.tessera.settings;
 
-import app.tessera.storage.PrivateFile;
-import app.tessera.storage.UserDirectories;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.SerializationFeature;
-import tools.jackson.databind.json.JsonMapper;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+/**
+ * User preferences.
+ *
+ * @param fontFamily    font of the terminals, or an empty string to choose it automatically
+ * @param lockMinutes   minutes without use after which the vault is locked
+ * @param restoreLayout whether to open the tabs and panes of the previous session
+ * @param theme         colors of the windows and terminals
+ * @param shortcuts     shortcuts of the commands; those without an entry have none
+ */
+public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
+                       Theme theme, Map<Command, Shortcut> shortcuts) {
 
-/** Preferences of the user. */
-public record Settings(int version, Theme theme) {
+    public static final int MIN_FONT_SIZE = 8;
+    public static final int MAX_FONT_SIZE = 40;
+    public static final int MIN_LOCK_MINUTES = 1;
+    public static final int MAX_LOCK_MINUTES = 480;
 
-    private static final int VERSION = 1;
-    private static final JsonMapper JSON = JsonMapper.builder()
-            .enable(SerializationFeature.INDENT_OUTPUT)
-            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .build();
+    public static final Settings DEFAULT = new Settings("", 14, 15, true, Theme.SYSTEM, defaultShortcuts());
 
-    public static Settings defaults() {
-        return new Settings(VERSION, Theme.SYSTEM);
-    }
-
-    /** File in the user's configuration directory. */
-    public static Path defaultFile() {
-        return UserDirectories.config().resolve("settings.json");
-    }
-
-    /** Reads the settings, or the default ones if there is no file. Fails if the file cannot be understood. */
-    public static Settings load(Path file) throws IOException {
-        if (!Files.exists(file)) {
-            return defaults();
+    public Settings {
+        Objects.requireNonNull(theme);
+        fontFamily = fontFamily.strip();
+        if (fontSize < MIN_FONT_SIZE || fontSize > MAX_FONT_SIZE) {
+            throw new IllegalArgumentException(
+                    "La dimensione del font deve essere tra " + MIN_FONT_SIZE + " e " + MAX_FONT_SIZE);
         }
-        try {
-            var settings = JSON.readValue(Files.readAllBytes(file), Settings.class);
-            if (settings == null || settings.version() != VERSION || settings.theme() == null) {
-                throw new IOException("Versione o formato del file non supportati: " + file);
+        if (lockMinutes < MIN_LOCK_MINUTES || lockMinutes > MAX_LOCK_MINUTES) {
+            throw new IllegalArgumentException("Il blocco del vault deve avvenire dopo "
+                    + MIN_LOCK_MINUTES + "-" + MAX_LOCK_MINUTES + " minuti");
+        }
+        var sorted = new EnumMap<Command, Shortcut>(Command.class);
+        sorted.putAll(shortcuts);
+        shortcuts = Collections.unmodifiableMap(sorted);
+        var owners = new HashMap<Shortcut, Command>();
+        shortcuts.forEach((command, shortcut) -> {
+            var other = owners.put(shortcut, command);
+            if (other != null) {
+                throw new IllegalArgumentException(shortcut.label() + " è assegnata sia a \"" + other.label()
+                        + "\" sia a \"" + command.label() + "\"");
             }
-            return settings;
-        } catch (JacksonException e) {
-            throw new IOException("Il file delle impostazioni non è valido: " + file, e);
+        });
+    }
+
+    public Settings withTheme(Theme chosen) {
+        return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, chosen, shortcuts);
+    }
+
+    public static Map<Command, Shortcut> defaultShortcuts() {
+        var shortcuts = new EnumMap<Command, Shortcut>(Command.class);
+        for (var command : Command.values()) {
+            shortcuts.put(command, command.defaultShortcut());
         }
-    }
-
-    public Settings withTheme(Theme theme) {
-        return new Settings(version, theme);
-    }
-
-    public void save(Path file) throws IOException {
-        PrivateFile.replace(file, JSON.writeValueAsBytes(this));
+        return shortcuts;
     }
 }

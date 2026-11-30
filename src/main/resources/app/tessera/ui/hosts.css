@@ -50,3 +50,29 @@
     -fx-hgap: 12;
     -fx-vgap: 8;
 }
+
+.hosts-pane .check-box {
+    -fx-text-fill: -tessera-text;
+}
+
+.hosts-pane .scroll-pane,
+.hosts-pane .scroll-pane > .viewport {
+    -fx-background-color: transparent;
+}
+
+.settings-content {
+    -fx-padding: 0 14 10 0;
+}
+
+.settings-buttons {
+    -fx-padding: 10 0 0 0;
+}
+
+.hosts-pane #host-notice {
+    -fx-text-fill: -tessera-success-text;
+}
+
+.hosts-pane .import-detail {
+    -fx-padding: 0 0 0 26;
+    -fx-text-fill: -tessera-text-muted;
+}

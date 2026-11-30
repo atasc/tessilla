@@ -3,12 +3,13 @@ package app.tessera.ui;
 import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
 import app.tessera.ssh.SshHost;
-import app.tessera.vault.Credential;
+import app.tessera.vault.Vault;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
@@ -48,7 +49,9 @@ public final class HostsPane extends BorderPane {
     private final ProfileStore store;
     private final String defaultUser;
     private final Supplier<Optional<Path>> keyChooser;
-    private final Supplier<Optional<List<Credential>>> credentials;
+    private final Supplier<Optional<Path>> tabbyChooser;
+    private final Vault vault;
+    private final Path home;
     private final Runnable onCredentials;
     private final Predicate<String> confirmation;
     private final Consumer<HostProfile> onConnect;
@@ -58,23 +61,27 @@ public final class HostsPane extends BorderPane {
     private final TextField search = new TextField();
     private final ListView<Row> list = new ListView<>();
     private final Label error = new Label();
+    private final Label notice = new Label();
     private final VBox listPage;
 
     /**
-     * @param credentials    credentials to choose from, or empty while the vault is locked
+     * @param tabbyChooser   lets the user pick a configuration of Tabby
+     * @param home           home folder, where the hosts to import usually are
      * @param onCredentials  opens the window that manages the credentials
      * @param confirmation asks the user a question and returns whether to go on
      * @param onConnect      opens a saved host
      * @param onQuickConnect opens a host that is not saved
      */
     public HostsPane(ProfileStore store, String defaultUser, Supplier<Optional<Path>> keyChooser,
-                     Supplier<Optional<List<Credential>>> credentials, Runnable onCredentials,
+                     Supplier<Optional<Path>> tabbyChooser, Vault vault, Path home, Runnable onCredentials,
                      Predicate<String> confirmation, Consumer<HostProfile> onConnect,
                      Consumer<SshHost> onQuickConnect) {
         this.store = store;
         this.defaultUser = defaultUser;
         this.keyChooser = keyChooser;
-        this.credentials = credentials;
+        this.tabbyChooser = tabbyChooser;
+        this.vault = vault;
+        this.home = home;
         this.onCredentials = onCredentials;
         this.confirmation = confirmation;
         this.onConnect = onConnect;
@@ -106,10 +113,13 @@ public final class HostsPane extends BorderPane {
         edit.disableProperty().bind(noHost);
         delete.disableProperty().bind(noHost);
         connect.disableProperty().bind(noHost);
-        var buttons = new HBox(8, button("Nuovo", "new-button", () -> edit(null)), edit, delete, spacer(), connect);
+        var buttons = new HBox(8, button("Nuovo", "new-button", () -> edit(null)), edit, delete,
+                button("Importa…", "import-button", this::importHosts), spacer(), connect);
         listPage = new VBox(8, new Label("Connessione rapida"), quickRow, new Label("Host salvati"),
-                search, list, buttons);
+                search, list, notice, buttons);
 
+        notice.setId("host-notice");
+        notice.managedProperty().bind(notice.textProperty().isNotEmpty());
         error.setId("host-error");
         error.getStyleClass().add("form-error");
         error.setWrapText(true);
@@ -122,6 +132,7 @@ public final class HostsPane extends BorderPane {
     }
 
     private void showList(HostProfile toSelect) {
+        notice.setText("");
         error.setText("");
         refresh(toSelect);
         setCenter(listPage);
@@ -171,7 +182,7 @@ public final class HostsPane extends BorderPane {
     private void edit(HostProfile profile) {
         error.setText("");
         var editor = new HostEditor(profile, store.hosts(), defaultUser, keyChooser,
-                credentials, onCredentials);
+                vault::credentials, onCredentials);
         var title = new Label(profile == null ? "Nuovo host" : "Modifica host");
         title.getStyleClass().add("page-title");
         var note = new Label("Con una credenziale, utente e accesso vengono dal vault. "
@@ -186,8 +197,20 @@ public final class HostsPane extends BorderPane {
         save.setDefaultButton(true);
         var cancel = button("Annulla", "cancel-button", () -> showList(profile));
         cancel.setCancelButton(true);
-        setCenter(new VBox(12, title, editor, note, new HBox(8, spacer(), cancel, save)));
+        var form = new ScrollPane(editor);
+        form.setFitToWidth(true);
+        VBox.setVgrow(form, Priority.ALWAYS);
+        setCenter(new VBox(12, title, form, note, new HBox(8, spacer(), cancel, save)));
         editor.focusFirst();
+    }
+
+    private void importHosts() {
+        error.setText("");
+        setCenter(new ImportPane(store, vault, home, defaultUser, tabbyChooser, summary -> {
+            search.clear();
+            showList(null);
+            notice.setText(summary);
+        }, () -> showList(null)));
     }
 
     private void delete(HostProfile profile) {

@@ -19,6 +19,7 @@
     -tessera-drop: rgba(168, 111, 12, 0.2);
     -tessera-problem: #c93444;
     -tessera-error-text: #b4232f;
+    -tessera-success-text: #2b7338;
     -tessera-overlay: rgba(60, 70, 85, 0.45);
 }
 
@@ -39,6 +40,7 @@
         -tessera-drop: rgba(240, 203, 133, 0.25);
         -tessera-problem: #e5707a;
         -tessera-error-text: #f28c95;
+        -tessera-success-text: #7fc98f;
         -tessera-overlay: rgba(14, 17, 22, 0.75);
 
         -fx-base: #2c3645;

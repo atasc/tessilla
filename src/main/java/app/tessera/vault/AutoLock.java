@@ -21,6 +21,11 @@ public final class AutoLock {
         vault.onChange(() -> thread.execute(this::update));
     }
 
+    /** Changes the limit, which also applies to the time already passed. */
+    public void setLimit(Duration limit) {
+        timer.setLimit(limit);
+    }
+
     /** Records that the user did something. */
     public void touch() {
         timer.touch();

@@ -2,6 +2,9 @@ package app.tessera.ui;
 
 import app.tessera.layout.PaneId;
 import app.tessera.layout.Side;
+import app.tessera.settings.Command;
+import app.tessera.settings.Settings;
+import app.tessera.settings.Shortcut;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
 import app.tessera.terminal.TerminalSession;
@@ -34,6 +37,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -41,6 +45,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Drives the real interface with real shells. Events are sent to the test window only. */
@@ -266,6 +271,85 @@ class WorkspaceViewTest {
     }
 
     @Test
+    void appliesSettingsToOpenTerminals() throws Exception {
+        var pane = focused();
+        var hosts = new int[1];
+        run(() -> view.addCommand(Command.HOSTS, () -> hosts[0]++));
+        int columns = sessions.getFirst().size().columns();
+        var shortcuts = new EnumMap<>(Settings.defaultShortcuts());
+        shortcuts.put(Command.NEW_TAB, Shortcut.parse("Ctrl+Alt+F5"));
+        shortcuts.remove(Command.HOSTS);
+        run(() -> view.apply(new Settings("", 24, 15, true, Theme.SYSTEM, shortcuts)));
+        assertTrue(Fx.waitUntil(() -> sessions.getFirst().size().columns() < columns
+                && matchesView(pane, sessions.getFirst()), 5_000), "the font did not change");
+
+        key(KeyCode.T, true, true, false);
+        key(KeyCode.H, true, true, false);
+        assertEquals(1, sessions.size());
+        assertEquals(0, hosts[0]);
+        key(KeyCode.F5, true, false, true);
+        awaitSessions(2);
+        assertEquals(24, Fx.call(() -> view.frame(focusedNow()).terminal().view().getFont().getSize()));
+        run(() -> view.apply(Settings.DEFAULT));
+        key(KeyCode.H, true, true, false);
+        assertEquals(1, hosts[0]);
+    }
+
+    private PaneId focusedNow() {
+        return view.workspace().selectedTab().orElseThrow().focused();
+    }
+
+    @Test
+    void restoresTheLayoutWithNewSessions() throws Exception {
+        split(Side.RIGHT);
+        split(Side.BOTTOM);
+        run(view::newTab);
+        awaitSessions(4);
+        run(() -> {
+            var state = view.workspace();
+            view.apply(state.rename(state.tabs().getFirst().id(), "lavoro").select(state.tabs().getFirst().id()));
+        });
+        var changes = new int[1];
+        run(() -> view.setOnChange(() -> changes[0]++));
+        run(() -> view.apply(view.workspace().focusNeighbor(Side.LEFT)));
+        assertEquals(1, changes[0]);
+        var saved = Fx.call(view::save);
+
+        var keys = new ArrayList<String>();
+        var other = Fx.call(() -> new WorkspaceView((columns, rows, _) -> openShell(columns, rows),
+                Appearance.defaults(), _ -> true, () -> { }));
+        try {
+            // An unknown session must be refused before any shell starts.
+            assertThrows(java.util.concurrent.ExecutionException.class, () -> Fx.call(() -> {
+                other.restore(saved, key -> {
+                    if (keys.size() == 2) {
+                        throw new IllegalArgumentException("unknown");
+                    }
+                    keys.add(key);
+                    return (columns, rows, _) -> openShell(columns, rows);
+                });
+                return null;
+            }));
+            Thread.sleep(200);
+            assertEquals(4, sessions.size());
+            assertTrue(Fx.call(() -> other.workspace().tabs().isEmpty()));
+
+            run(() -> {
+                stage.getScene().setRoot(other);
+                other.restore(saved, _ -> (columns, rows, _) -> openShell(columns, rows));
+            });
+            awaitSessions(8);
+            assertEquals(saved, Fx.call(other::save));
+            var restored = Fx.call(other::workspace);
+            assertEquals("lavoro", restored.selectedTab().orElseThrow().name());
+            assertEquals(3, restored.selectedTab().orElseThrow().root().panes().count());
+            assertTrue(Fx.call(() -> Focus.isInside(other.frame(restored.selectedTab().orElseThrow().focused()))));
+        } finally {
+            run(other::close);
+        }
+    }
+
+    @Test
     void asksBeforeInterruptingProgramsOnly() throws Exception {
         split(Side.RIGHT);
         var panes = Fx.call(() -> view.workspace().panes().toList());
@@ -456,7 +540,7 @@ class WorkspaceViewTest {
     }
 
     private PaneId focused() throws Exception {
-        return Fx.call(() -> view.workspace().selectedTab().orElseThrow().focused());
+        return Fx.call(this::focusedNow);
     }
 
     private TabId tabOf(PaneId pane) throws Exception {
