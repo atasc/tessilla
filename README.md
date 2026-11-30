@@ -3,7 +3,8 @@
 Gestore di terminali locali e SSH in JavaFX, con Java 27 e Gradle.
 
 Gestisce terminali locali e SSH in tab e split, che si possono riorganizzare trascinandoli. Gli host
-SSH si possono salvare; password e passphrase per ora si inseriscono a ogni connessione. Scorciatoie e prossime tappe sono nel
+SSH si possono salvare. Password e passphrase stanno in un vault cifrato, protetto da una password
+principale che non si può recuperare. Scorciatoie e prossime tappe sono nel
 [piano di sviluppo](docs/PIANO.md).
 
 ## Requisiti

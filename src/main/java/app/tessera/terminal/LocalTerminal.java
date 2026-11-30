@@ -27,10 +27,13 @@ public final class LocalTerminal implements TerminalSession {
     });
 
     private final PtyProcess process;
+    private final InputStream output;
     private final AtomicBoolean closed = new AtomicBoolean();
 
     private LocalTerminal(PtyProcess process) {
         this.process = process;
+        this.output = new EndAwareStream(process.getInputStream(),
+                () -> process.waitFor(EndAwareStream.MAX_WAIT_MILLIS, TimeUnit.MILLISECONDS));
     }
 
     public static LocalTerminal openShell(int columns, int rows) throws IOException {
@@ -79,7 +82,7 @@ public final class LocalTerminal implements TerminalSession {
 
     @Override
     public InputStream output() {
-        return process.getInputStream();
+        return output;
     }
 
     @Override

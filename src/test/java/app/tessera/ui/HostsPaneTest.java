@@ -3,9 +3,10 @@ package app.tessera.ui;
 import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
 import app.tessera.ssh.AuthMethod;
-import app.tessera.ssh.SshRoute;
+import app.tessera.ssh.SshHost;
 import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
+import app.tessera.vault.Credential;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -34,13 +35,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @EnabledIfEnvironmentVariable(named = "DISPLAY", matches = ".+")
 class HostsPaneTest {
 
-    private record Opened(SshRoute route, String title) {
-    }
-
     @TempDir
     Path directory;
 
-    private final List<Opened> opened = new ArrayList<>();
+    private final List<HostProfile> opened = new ArrayList<>();
+    private final List<SshHost> quick = new ArrayList<>();
+    private Optional<List<Credential>> credentials = Optional.empty();
     private boolean answer = true;
     private ProfileStore store;
     private HostsPane pane;
@@ -55,8 +55,9 @@ class HostsPaneTest {
     void open() throws Exception {
         store = ProfileStore.open(directory.resolve("profiles.json"));
         run(() -> {
-            pane = new HostsPane(store, "anna", () -> Optional.of(Path.of("/tmp/chiave")), _ -> answer,
-                    (route, title) -> opened.add(new Opened(route, title)));
+            pane = new HostsPane(store, "anna", () -> Optional.of(Path.of("/tmp/chiave")),
+                    () -> credentials, () -> { }, _ -> answer,
+                    opened::add, quick::add);
             stage = new Stage();
             new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
@@ -106,9 +107,9 @@ class HostsPaneTest {
         assertEquals(3, rows(), "two hosts and one group");
 
         press("connect-button");
-        assertEquals("web", opened.getFirst().title());
-        assertEquals("bastion.test", opened.getFirst().route().jump().orElseThrow().host());
-        assertEquals(Path.of("/tmp/chiave"), opened.getFirst().route().destination().keyFile().orElseThrow());
+        assertEquals("web", opened.getFirst().name());
+        assertEquals(bastion.id(), opened.getFirst().jump());
+        assertEquals("/tmp/chiave", opened.getFirst().keyFile());
 
         press("edit-button");
         write("host-name", "web-2");
@@ -136,7 +137,7 @@ class HostsPaneTest {
     void searchesInEveryField() throws Exception {
         for (var name : List.of("alfa", "beta")) {
             store.save(new HostProfile(UUID.randomUUID(), name, "Gruppo " + name, name + ".test", 22,
-                    "utente-" + name, AuthMethod.AUTO, "", null));
+                    "utente-" + name, AuthMethod.AUTO, "", null, null));
         }
         write("host-search", "x");
         assertEquals(0, rows());
@@ -160,7 +161,7 @@ class HostsPaneTest {
         write("quick-connect", "server.test");
         press("quick-button");
         assertEquals(List.of("marco@[server.test]:2200", "anna@server.test"),
-                opened.stream().map(Opened::title).toList());
+                quick.stream().map(SshHost::label).toList());
         assertTrue(store.hosts().isEmpty());
         assertEquals("", error());
     }

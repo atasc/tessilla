@@ -1,19 +1,29 @@
 package app.tessera;
 
 import app.tessera.profile.ProfileStore;
+import app.tessera.profile.RouteResolver;
 import app.tessera.ssh.SshEnvironment;
 import app.tessera.ssh.SshRoute;
 import app.tessera.ssh.SshTerminal;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
+import app.tessera.ui.CredentialsPane;
 import app.tessera.ui.HostsPane;
 import app.tessera.ui.WorkspaceView;
+import app.tessera.vault.AutoLock;
+import app.tessera.vault.Vault;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.input.InputEvent;
+import javafx.scene.input.KeyCode;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import org.slf4j.Logger;
@@ -23,6 +33,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.InstantSource;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 
@@ -30,21 +42,39 @@ import java.util.function.BiConsumer;
 public final class TesseraApp extends Application {
 
     private static final Logger LOG = LoggerFactory.getLogger(TesseraApp.class);
+    private static final Duration LOCK_AFTER = Duration.ofMinutes(15);
+    private static final javafx.util.Duration LOCK_CHECK = javafx.util.Duration.seconds(5);
 
     static void main(String[] args) {
         launch(TesseraApp.class, args);
     }
 
     private final SshEnvironment sshEnvironment = SshEnvironment.ofUser();
+    private final Vault vault = new Vault(Vault.defaultFile());
+    private final RouteResolver routes = new RouteResolver(vault);
+    private final AutoLock autoLock =
+            new AutoLock(vault, LOCK_AFTER, InstantSource.system(), Platform::runLater);
     private Stage hostsWindow;
-    private BiConsumer<SshRoute, String> openRoute;
+    private Stage credentialsWindow;
+    private BiConsumer<SshTerminal.RouteSource, String> open;
 
     @Override
     public void start(Stage stage) {
         var workspace = new WorkspaceView((columns, rows, _) -> LocalTerminal.openShell(columns, rows),
                 Appearance.defaults(), question -> confirm(stage, question, "Chiudi"),
-                () -> showHosts(stage), stage::close);
-        openRoute = (route, title) -> workspace.openTab(SshTerminal.factory(route, sshEnvironment, title));
+                stage::close);
+        open = (route, title) -> workspace.openTab(SshTerminal.factory(route, sshEnvironment, title));
+
+        workspace.addCommand("Host SSH", KeyCode.H, () -> showHosts(stage));
+        workspace.addCommand("Credenziali", KeyCode.K, () -> showCredentials(stage));
+        var lock = workspace.addCommand("Blocca vault", KeyCode.L, vault::lock);
+        lock.setDisable(true);
+        vault.onChange(() -> {
+            boolean unlocked = vault.state() == Vault.State.UNLOCKED;
+            Platform.runLater(() -> lock.setDisable(!unlocked));
+        });
+        startAutomaticLock();
+        trackUse(stage);
 
         stage.setTitle("Tessera");
         stage.setScene(new Scene(workspace, 1100, 720));
@@ -53,7 +83,10 @@ public final class TesseraApp extends Application {
                 event.consume();
             }
         });
-        stage.setOnHidden(_ -> workspace.close());
+        stage.setOnHidden(_ -> {
+            workspace.close();
+            vault.lock();
+        });
         stage.show();
         workspace.newTab();
         LOG.info("Tessera started");
@@ -80,16 +113,63 @@ public final class TesseraApp extends Application {
         var window = new Stage();
         hostsWindow = window;
         var hosts = new HostsPane(store, System.getProperty("user.name"), () -> chooseKey(window),
-                question -> confirm(window, question, "Elimina"), (route, title) -> {
-                    window.close();
-                    owner.requestFocus();
-                    openRoute.accept(route, title);
-                });
+                vault::credentials, () -> showCredentials(owner),
+                question -> confirm(window, question, "Elimina"),
+                profile -> {
+                    var jump = Optional.ofNullable(profile.jump()).flatMap(store::find);
+                    connect(owner, prompts -> routes.resolve(profile, jump, prompts), profile.name());
+                },
+                host -> connect(owner, _ -> SshRoute.direct(host), host.label()));
         window.initOwner(owner);
         window.setTitle("Host SSH - Tessera");
         window.setScene(new Scene(hosts, 620, 560));
         window.setOnHidden(_ -> hostsWindow = null);
+        trackUse(window);
         window.show();
+    }
+
+    private void showCredentials(Stage owner) {
+        if (credentialsWindow != null) {
+            credentialsWindow.toFront();
+            credentialsWindow.requestFocus();
+            return;
+        }
+        var window = new Stage();
+        credentialsWindow = window;
+        var credentials = new CredentialsPane(vault,
+                id -> ProfileStore.open(ProfileStore.defaultFile()).usersOf(id),
+                System.getProperty("user.name"), () -> chooseKey(window),
+                question -> confirm(window, question, "Elimina"));
+        window.initOwner(owner);
+        window.setTitle("Credenziali - Tessera");
+        window.setScene(new Scene(credentials, 620, 520));
+        window.setOnHidden(_ -> {
+            credentials.close();
+            credentialsWindow = null;
+        });
+        trackUse(window);
+        window.show();
+    }
+
+    private void trackUse(Stage window) {
+        window.addEventFilter(InputEvent.ANY, _ -> autoLock.touch());
+    }
+
+    /** Locks the vault when Tessera is not used. Open SSH sessions are not affected. */
+    private void startAutomaticLock() {
+        var check = new Timeline(new KeyFrame(LOCK_CHECK, _ -> {
+            if (autoLock.check()) {
+                LOG.info("Vault locked after {} minutes without use", LOCK_AFTER.toMinutes());
+            }
+        }));
+        check.setCycleCount(Animation.INDEFINITE);
+        check.play();
+    }
+
+    private void connect(Stage owner, SshTerminal.RouteSource route, String title) {
+        hostsWindow.close();
+        owner.requestFocus();
+        open.accept(route, title);
     }
 
     private static Optional<Path> chooseKey(Stage owner) {

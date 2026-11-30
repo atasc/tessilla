@@ -36,8 +36,7 @@ class ProfileStoreTest {
 
         var reloaded = ProfileStore.open(file);
         assertEquals(List.of(home, bastion, web), reloaded.hosts());
-        assertEquals(bastion.toSshHost(), reloaded.route(web).jump().orElseThrow());
-        assertTrue(reloaded.route(home).jump().isEmpty());
+        assertEquals(bastion, reloaded.find(web.jump()).orElseThrow());
         assertEquals(Path.of(System.getProperty("user.home"), ".ssh/chiave"),
                 home.toSshHost().keyFile().orElseThrow());
         assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
@@ -46,11 +45,45 @@ class ProfileStoreTest {
             assertEquals(List.of(file), files.toList(), "temporary files left behind");
         }
 
-        var renamed = new HostProfile(home.id(), "archivio", "", "nas.test", 22, "anna", AuthMethod.AUTO, "", null);
+        var renamed = new HostProfile(home.id(), "archivio", "", "nas.test", 22, "anna", AuthMethod.AUTO, "", null, null);
         reloaded.save(renamed);
         reloaded.delete(web.id());
         reloaded.delete(bastion.id());
         assertEquals(List.of(renamed), ProfileStore.open(file).hosts());
+    }
+
+    /** Files written before credentials existed must keep working. */
+    @Test
+    void readsHostsSavedBeforeCredentials() throws Exception {
+        var file = Files.writeString(directory.resolve("profiles.json"), """
+                {
+                  "version" : 1,
+                  "hosts" : [ {
+                    "id" : "7c0f7b3e-6a0e-4d9c-9f34-0d8a6f6d1c11", "name" : "web", "group" : "Lavoro",
+                    "host" : "web.test", "port" : 22, "user" : "anna", "auth" : "AUTO",
+                    "keyFile" : "", "jump" : null
+                  } ]
+                }
+                """);
+        var store = ProfileStore.open(file);
+        assertEquals("anna@web.test", store.hosts().getFirst().label());
+        store.save(store.hosts().getFirst());
+        assertEquals(store.hosts(), ProfileStore.open(file).hosts());
+    }
+
+    @Test
+    void hostsWithCredentialsDoNotNeedTheirOwnLogin() throws Exception {
+        var store = ProfileStore.open(directory.resolve("profiles.json"));
+        var credential = UUID.randomUUID();
+        var host = new HostProfile(UUID.randomUUID(), "web", "", "Web.test", 2222, "", AuthMethod.KEY, "",
+                null, credential);
+        store.save(host);
+        store.save(profile("altro", "", null));
+        assertEquals(List.of(host), store.usersOf(credential));
+        assertEquals("[web.test]:2222", host.label());
+        assertThrows(IllegalStateException.class, host::toSshHost);
+        assertThrows(IllegalArgumentException.class, () -> new HostProfile(UUID.randomUUID(), "web", "", "-x", 22,
+                "", AuthMethod.AUTO, "", null, credential));
     }
 
     @Test
@@ -64,7 +97,7 @@ class ProfileStoreTest {
         assertTrue(assertThrows(IllegalArgumentException.class, () -> store.delete(bastion.id()))
                 .getMessage().endsWith("web"));
         assertThrows(IllegalArgumentException.class, () -> store.save(profile("db", "", web.id())));
-        var chained = new HostProfile(bastion.id(), "bastion", "", "b.test", 22, "anna", AuthMethod.AUTO, "", web.id());
+        var chained = new HostProfile(bastion.id(), "bastion", "", "b.test", 22, "anna", AuthMethod.AUTO, "", web.id(), null);
         assertThrows(IllegalArgumentException.class, () -> store.save(chained));
         assertEquals(List.of(bastion, web), store.hosts());
     }
@@ -106,17 +139,17 @@ class ProfileStoreTest {
     void rejectsInvalidProfiles() {
         var id = UUID.randomUUID();
         assertThrows(IllegalArgumentException.class, () ->
-                new HostProfile(id, " ", "", "a.test", 22, "anna", AuthMethod.AUTO, "", null));
+                new HostProfile(id, " ", "", "a.test", 22, "anna", AuthMethod.AUTO, "", null, null));
         assertThrows(IllegalArgumentException.class, () ->
-                new HostProfile(id, "a", "", "-x", 22, "anna", AuthMethod.AUTO, "", null));
+                new HostProfile(id, "a", "", "-x", 22, "anna", AuthMethod.AUTO, "", null, null));
         assertThrows(IllegalArgumentException.class, () ->
-                new HostProfile(id, "a", "", "a.test", 22, "anna", AuthMethod.KEY, "", null));
+                new HostProfile(id, "a", "", "a.test", 22, "anna", AuthMethod.KEY, "", null, null));
         assertThrows(IllegalArgumentException.class, () ->
-                new HostProfile(id, "a", "", "a.test", 22, "anna", AuthMethod.AUTO, "", id));
+                new HostProfile(id, "a", "", "a.test", 22, "anna", AuthMethod.AUTO, "", id, null));
     }
 
     private static HostProfile profile(String name, String group, UUID jump) {
         return new HostProfile(UUID.randomUUID(), name, group, "host.test", 22, "anna",
-                AuthMethod.AUTO, "~/.ssh/chiave", jump);
+                AuthMethod.AUTO, "~/.ssh/chiave", jump, null);
     }
 }

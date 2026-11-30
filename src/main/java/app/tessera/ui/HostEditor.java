@@ -3,6 +3,7 @@ package app.tessera.ui;
 import app.tessera.profile.HostProfile;
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.SshHost;
+import app.tessera.vault.Credential;
 import javafx.collections.FXCollections;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -18,14 +19,26 @@ import javafx.util.StringConverter;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-/** Form for one saved host. The rules are in {@link HostProfile}. */
+/**
+ * Form for one saved host. The rules are in {@link HostProfile}. With a credential, the host does
+ * not use its own login.
+ */
 final class HostEditor extends GridPane {
 
+    /** @param id credential to use, or null for none */
+    private record Choice(UUID id, String label) {
+    }
+
+    private static final Choice NO_CREDENTIAL = new Choice(null, "Nessuna");
+
+    private final Supplier<Optional<List<Credential>>> credentials;
+    private final ComboBox<Choice> credential = new ComboBox<>();
     private final UUID id;
     private final TextField name = new TextField();
     private final ComboBox<String> group = new ComboBox<>();
@@ -40,11 +53,15 @@ final class HostEditor extends GridPane {
      * @param existing   the host to change, or null to create one
      * @param hosts      all the saved hosts
      * @param keyChooser lets the user pick a private key
+     * @param credentials   credentials to choose from, or empty while the vault is locked
+     * @param onCredentials opens the window that manages the credentials
      */
     HostEditor(HostProfile existing, List<HostProfile> hosts, String defaultUser,
-               Supplier<Optional<Path>> keyChooser) {
+               Supplier<Optional<Path>> keyChooser, Supplier<Optional<List<Credential>>> credentials,
+               Runnable onCredentials) {
+        this.credentials = credentials;
         id = existing == null ? UUID.randomUUID() : existing.id();
-        getStyleClass().add("host-editor");
+        getStyleClass().addAll("form", "host-editor");
         getColumnConstraints().addAll(new ColumnConstraints(), grow());
 
         group.setEditable(true);
@@ -65,6 +82,20 @@ final class HostEditor extends GridPane {
         HBox.setHgrow(keyFile, Priority.ALWAYS);
         var key = new HBox(8, keyFile, browse);
 
+        credential.setConverter(converter(choice -> choice == null ? "" : choice.label()));
+        credential.setMaxWidth(Double.MAX_VALUE);
+        // The vault may have been unlocked or changed after this form was opened.
+        credential.setOnShowing(_ -> updateCredentials(selectedCredential()));
+        updateCredentials(existing == null ? null : existing.credential());
+        var manage = new Button("Gestisci…");
+        manage.setMinWidth(USE_PREF_SIZE);
+        manage.setOnAction(_ -> onCredentials.run());
+        HBox.setHgrow(credential, Priority.ALWAYS);
+        var usesCredential = credential.valueProperty().map(choice -> choice.id() != null).orElse(false);
+        user.disableProperty().bind(usesCredential);
+        auth.disableProperty().bind(usesCredential);
+        key.disableProperty().bind(usesCredential);
+
         user.setText(defaultUser);
         auth.setValue(AuthMethod.AUTO);
         jump.setValue(null);
@@ -83,10 +114,12 @@ final class HostEditor extends GridPane {
         addRow("Gruppo", group);
         addRow("Host", host);
         addRow("Porta", port);
+        addRow("Credenziale", new HBox(8, credential, manage));
         addRow("Utente", user);
         addRow("Autenticazione", auth);
         addRow("Chiave privata", key);
         addRow("Jump host", jump);
+        credential.setId("host-credential");
         name.setId("host-name");
         group.setId("host-group");
         host.setId("host-address");
@@ -107,7 +140,28 @@ final class HostEditor extends GridPane {
         }
         var selectedJump = jump.getValue();
         return new HostProfile(id, name.getText(), group.getEditor().getText(), host.getText(), number,
-                user.getText(), auth.getValue(), keyFile.getText(), selectedJump == null ? null : selectedJump.id());
+                user.getText(), auth.getValue(), keyFile.getText(), selectedJump == null ? null : selectedJump.id(),
+                selectedCredential());
+    }
+
+    private UUID selectedCredential() {
+        return credential.getValue() == null ? null : credential.getValue().id();
+    }
+
+    private void updateCredentials(UUID selected) {
+        var available = credentials.get();
+        var choices = new ArrayList<Choice>();
+        choices.add(NO_CREDENTIAL);
+        available.orElse(List.of()).forEach(item ->
+                choices.add(new Choice(item.id(), item.name() + " (" + item.user() + ")")));
+        var current = choices.stream().filter(choice -> Objects.equals(choice.id(), selected)).findFirst();
+        if (current.isEmpty()) {
+            // Keep the current choice, even when its name is not known.
+            choices.add(new Choice(selected, available.isPresent()
+                    ? "Credenziale eliminata" : "Credenziale associata (vault bloccato)"));
+        }
+        credential.getItems().setAll(choices);
+        credential.setValue(current.orElseGet(choices::getLast));
     }
 
     void focusFirst() {

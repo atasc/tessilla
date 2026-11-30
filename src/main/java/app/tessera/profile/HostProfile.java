@@ -2,20 +2,25 @@ package app.tessera.profile;
 
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.SshHost;
+import app.tessera.vault.Credential;
+import app.tessera.vault.Credential.KeyCredential;
+import app.tessera.vault.Credential.PasswordCredential;
 
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * A saved SSH host. It never contains passwords or passphrases.
+ * A saved SSH host. It never contains passwords or passphrases: those are in the vault.
  *
  * @param group   name of the group, or an empty string
  * @param keyFile path of the private key, or an empty string; it can start with {@code ~/}
  * @param jump    profile of the host to go through, or null
+ * @param credential credential in the vault, or null. When present, it replaces {@code user},
+ *                   {@code auth} and {@code keyFile}, which are not used
  */
 public record HostProfile(UUID id, String name, String group, String host, int port, String user,
-                          AuthMethod auth, String keyFile, UUID jump) {
+                          AuthMethod auth, String keyFile, UUID jump, UUID credential) {
 
     public HostProfile {
         if (id == null || auth == null) {
@@ -32,14 +37,43 @@ public record HostProfile(UUID id, String name, String group, String host, int p
         if (id.equals(jump)) {
             throw new IllegalArgumentException("Un host non può essere il jump host di se stesso");
         }
-        toSshHost(host, port, user, auth, keyFile);
+        if (credential == null) {
+            login(host, port, user, auth, keyFile);
+        } else {
+            // Checks the address. The login comes from the vault.
+            new SshHost(host, port, "credential", AuthMethod.AUTO, Optional.empty());
+        }
     }
 
+    /** The address, with the user when it does not depend on the vault. */
+    public String label() {
+        return credential == null
+                ? toSshHost().label()
+                : new SshHost(host, port, "credential", AuthMethod.AUTO, Optional.empty()).address();
+    }
+
+    /** The host with its own login. Only for profiles without a credential. */
     public SshHost toSshHost() {
-        return toSshHost(host, port, user, auth, keyFile);
+        if (credential != null) {
+            throw new IllegalStateException("This host needs its credential");
+        }
+        return login(host, port, user, auth, keyFile);
     }
 
-    private static SshHost toSshHost(String host, int port, String user, AuthMethod auth, String keyFile) {
+    /** The host with the login of its credential. */
+    public SshHost toSshHost(Credential login) {
+        if (!login.id().equals(credential)) {
+            throw new IllegalArgumentException("This credential belongs to other hosts");
+        }
+        return switch (login) {
+            case PasswordCredential(_, _, var name, var password) -> new SshHost(
+                    host, port, name, AuthMethod.PASSWORD, Optional.empty(), Optional.of(password));
+            case KeyCredential(_, _, var name, var file, var passphrase) -> new SshHost(
+                    host, port, name, AuthMethod.KEY, Optional.of(path(file)), Optional.of(passphrase));
+        };
+    }
+
+    private static SshHost login(String host, int port, String user, AuthMethod auth, String keyFile) {
         return new SshHost(host, port, user, auth, keyFile.isEmpty() ? Optional.empty() : Optional.of(path(keyFile)));
     }
 

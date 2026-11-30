@@ -63,7 +63,7 @@ class WorkspaceViewTest {
             view = new WorkspaceView((columns, rows, _) -> openShell(columns, rows), Appearance.defaults(), question -> {
                 questions.add(question);
                 return answer;
-            }, () -> { }, () -> emptied = true);
+            }, () -> emptied = true);
             stage = new Stage();
             input = new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
