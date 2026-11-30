@@ -93,6 +93,7 @@ tasks.test {
 // Covers "run" and the task that IntelliJ creates to run or debug a main method.
 tasks.withType<JavaExec>().configureEach {
     jvmArgumentProviders.add(RuntimeArguments(javafx))
+    maxHeapSize = providers.gradleProperty("maxHeap").get()
 }
 
 tasks.register<JavaExec>("run") {
@@ -222,6 +223,7 @@ tasks.register<Exec>("packageDeb") {
         "--add-modules", providers.gradleProperty("runtimeModules").get(),
         // Keeps the license files of the runtime, which the defaults of jpackage also do.
         "--jlink-options", "--strip-native-commands --strip-debug --no-man-pages --no-header-files",
+        "--java-options", "-Xmx" + providers.gradleProperty("maxHeap").get(),
         "--java-options", "--enable-preview",
         "--java-options", "--module-path=\$APPDIR/javafx",
         "--java-options", "--add-modules=javafx.controls",

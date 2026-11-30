@@ -188,7 +188,7 @@ class VaultTest {
     /** These values must be refused before any memory is allocated. */
     @ParameterizedTest
     @ValueSource(strings = {
-            "memoryKib:2147483647", "memoryKib:1048577", "memoryKib:8", "memoryKib:-1", "iterations:1",
+            "memoryKib:2147483647", "memoryKib:524289", "memoryKib:8", "memoryKib:-1", "iterations:1",
             "iterations:11", "parallelism:0", "parallelism:5"})
     void refusesParametersOutOfRange(String change) throws Exception {
         vault.create(PASSWORD);
