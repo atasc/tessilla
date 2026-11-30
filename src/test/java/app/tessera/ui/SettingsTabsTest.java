@@ -1,5 +1,6 @@
 package app.tessera.ui;
 
+import app.tessera.backup.BackupService;
 import app.tessera.settings.Settings;
 import app.tessera.settings.Theme;
 import app.tessera.testing.Fx;
@@ -38,6 +39,7 @@ class SettingsTabsTest {
     private final Themes themes = new Themes();
     private Vault vault;
     private CredentialsPane credentials;
+    private BackupPane backup;
     private SettingsTabs tabs;
     private Stage stage;
     private IsolatedInput input;
@@ -54,7 +56,9 @@ class SettingsTabsTest {
         vault.lock();
         run(() -> {
             credentials = new CredentialsPane(vault, _ -> List.of(), "anna", _ -> Optional.empty(), _ -> true);
-            tabs = new SettingsTabs(new SettingsPane(Settings.DEFAULT, List.of(), _ -> { }, () -> { }), credentials);
+            backup = new BackupPane(new BackupService(null, vault), vault, _ -> Optional.empty(), Optional::empty);
+            tabs = new SettingsTabs(new SettingsPane(Settings.DEFAULT, List.of(), _ -> { }, () -> { }), credentials,
+                    backup);
             stage = new Stage();
             input = new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
@@ -67,6 +71,7 @@ class SettingsTabsTest {
     void close() throws Exception {
         run(() -> {
             credentials.close();
+            backup.close();
             stage.close();
         });
     }

@@ -1,5 +1,7 @@
 package app.tessera;
 
+import app.tessera.backup.Backup;
+import app.tessera.backup.BackupService;
 import app.tessera.profile.KeyFolder;
 import app.tessera.files.PartialFiles;
 import app.tessera.files.Places;
@@ -13,6 +15,7 @@ import app.tessera.ssh.SshEnvironment;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
 import app.tessera.ui.AppIcon;
+import app.tessera.ui.BackupPane;
 import app.tessera.ui.CredentialsPane;
 import app.tessera.ui.FileTools;
 import app.tessera.ui.HostsPane;
@@ -79,8 +82,12 @@ public final class TesseraApp extends Application {
     private Settings settings = Settings.DEFAULT;
     private Stage settingsWindow;
     private Stage hostsWindow;
+    /** Content of the hosts window and its data, while it is open. */
+    private HostsPane hostsPane;
+    private ProfileStore hostsStore;
     /** Content of the settings window, while it is open. */
     private SettingsTabs settingsTabs;
+    private SettingsPane preferencesPane;
     private final List<MainWindow> mainWindows = new ArrayList<>();
     private final FileTools fileTools = new FileTools(new WindowFileDialogs(() -> current().stage(), themes),
             new PartialFiles(PartialFiles.defaultFile()), new Places(Places.defaultFile()));
@@ -246,7 +253,13 @@ public final class TesseraApp extends Application {
         window.initOwner(owner);
         window.setTitle("Host SSH - Tessera");
         window.setScene(themes.install(new Scene(hosts, 620, 560)));
-        window.setOnHidden(_ -> hostsWindow = null);
+        hostsPane = hosts;
+        hostsStore = store;
+        window.setOnHidden(_ -> {
+            hostsWindow = null;
+            hostsPane = null;
+            hostsStore = null;
+        });
         prepare(window);
         window.show();
     }
@@ -269,29 +282,67 @@ public final class TesseraApp extends Application {
         }
         var window = new Stage();
         settingsWindow = window;
-        var preferences = new SettingsPane(settings, Appearance.fixedWidthFonts(), changed -> {
-            settingsStore.save(changed);
-            settings = changed;
-            themes.set(settings.theme());
-            mainWindows.forEach(open -> open.workspace().apply(settings));
-            autoLock.setLimit(lockAfter(settings));
-            saveLayout();
-        }, window::close);
+        var preferences = new SettingsPane(settings, Appearance.fixedWidthFonts(), this::applySettings,
+                window::close);
         var credentials = new CredentialsPane(vault,
                 id -> ProfileStore.open(ProfileStore.defaultFile()).usersOf(id),
                 System.getProperty("user.name"), current -> chooseKey(window, current),
                 question -> confirm(window, question, "Elimina"));
-        settingsTabs = new SettingsTabs(preferences, credentials);
+        var backup = new BackupPane(new BackupService(new BackupData(), vault), vault,
+                name -> chooseBackupTarget(window, name), () -> chooseBackup(window));
+        preferencesPane = preferences;
+        settingsTabs = new SettingsTabs(preferences, credentials, backup);
         window.initOwner(owner);
         window.setTitle("Impostazioni - Tessera");
         window.setScene(themes.install(new Scene(settingsTabs, 620, 660)));
         window.setOnHidden(_ -> {
             credentials.close();
+            backup.close();
             settingsWindow = null;
             settingsTabs = null;
+            preferencesPane = null;
         });
         prepare(window);
         window.show();
+    }
+
+    private void applySettings(Settings changed) throws IOException {
+        settingsStore.save(changed);
+        settings = changed;
+        themes.set(settings.theme());
+        mainWindows.forEach(open -> open.workspace().apply(settings));
+        autoLock.setLimit(lockAfter(settings));
+        saveLayout();
+    }
+
+    /** Keeps the open windows up to date, or they would save the old data again. */
+    private final class BackupData implements BackupService.Data {
+
+        @Override
+        public Settings settings() throws IOException {
+            return settingsStore.load();
+        }
+
+        @Override
+        public void apply(Settings imported) throws IOException {
+            applySettings(imported);
+            // The settings window may have been closed, or opened again, during the import.
+            if (preferencesPane != null) {
+                preferencesPane.show(imported);
+            }
+        }
+
+        @Override
+        public ProfileStore hosts() throws IOException {
+            return hostsStore != null ? hostsStore : ProfileStore.open(ProfileStore.defaultFile());
+        }
+
+        @Override
+        public void hostsChanged() {
+            if (hostsPane != null) {
+                hostsPane.reload();
+            }
+        }
     }
 
     /** Opens the windows of the previous session, or a window with a new tab. */
@@ -382,6 +433,25 @@ public final class TesseraApp extends Application {
                 new FileChooser.ExtensionFilter("Configurazione di Tabby", "*.yaml", "*.yml"),
                 new FileChooser.ExtensionFilter("Tutti i file", "*"));
         return Optional.ofNullable(chooser.showOpenDialog(owner)).map(File::toPath);
+    }
+
+    private static Optional<Path> chooseBackupTarget(Stage owner, String name) {
+        var chooser = backupChooser("Esporta i dati di Tessera");
+        chooser.setInitialFileName(name);
+        return Optional.ofNullable(chooser.showSaveDialog(owner)).map(File::toPath);
+    }
+
+    private static Optional<Path> chooseBackup(Stage owner) {
+        return Optional.ofNullable(backupChooser("Scegli il backup").showOpenDialog(owner)).map(File::toPath);
+    }
+
+    private static FileChooser backupChooser(String title) {
+        var chooser = new FileChooser();
+        chooser.setTitle(title);
+        chooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("Backup di Tessera", "*" + Backup.EXTENSION),
+                new FileChooser.ExtensionFilter("Tutti i file", "*"));
+        return chooser;
     }
 
     private static Optional<Path> chooseKey(Stage owner, String current) {

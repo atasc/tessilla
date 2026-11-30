@@ -12,7 +12,8 @@ trasferimenti, modificare testi e permessi sul server, e confrontare e sincroniz
 iniziale per il terminale e, con SCP, la shell che gestisce i file: per esempio `sudo su -`.
 
 Gli host SSH si possono salvare, oppure importare da `~/.ssh/config` e da Tabby. Password e passphrase stanno in un vault cifrato, protetto da una password
-principale che non si può recuperare. Scorciatoie e prossime tappe sono nel
+principale che non si può recuperare. Preferenze, host e vault si possono esportare in un solo file e
+importare su un altro computer. Scorciatoie e prossime tappe sono nel
 [piano di sviluppo](docs/PIANO.md).
 
 ## Requisiti

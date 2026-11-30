@@ -152,6 +152,11 @@ public final class HostsPane extends BorderPane {
         showList(null);
     }
 
+    /** Shows the hosts again, after something else changed them in the store. */
+    public void reload() {
+        refresh(null);
+    }
+
     private void showList(HostProfile toSelect) {
         notice.setText("");
         error.setText("");

@@ -36,7 +36,7 @@ public final class ProfileStore {
     private record Contents(int version, List<HostProfile> hosts) {
     }
 
-    private final JsonMapper json = JsonMapper.builder()
+    private static final JsonMapper JSON = JsonMapper.builder()
             .enable(SerializationFeature.INDENT_OUTPUT)
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -83,6 +83,36 @@ public final class ProfileStore {
         replace(changed);
     }
 
+    /**
+     * Adds hosts that keep their IDs, or none of them if the result is not valid.
+     *
+     * @param replace whether to replace the saved hosts with the same IDs, instead of keeping them
+     * @return how many hosts were added or replaced
+     */
+    public int merge(List<HostProfile> profiles, boolean replace) throws IOException {
+        var chosen = toMerge(profiles, replace);
+        if (!chosen.isEmpty()) {
+            replace(merged(chosen));
+        }
+        return chosen.size();
+    }
+
+    /** Fails if {@link #merge} would, without changing anything. */
+    public void checkMerge(List<HostProfile> profiles, boolean replace) {
+        validate(merged(toMerge(profiles, replace)));
+    }
+
+    private List<HostProfile> toMerge(List<HostProfile> profiles, boolean replace) {
+        return profiles.stream().filter(profile -> replace || find(profile.id()).isEmpty()).toList();
+    }
+
+    private List<HostProfile> merged(List<HostProfile> chosen) {
+        var ids = chosen.stream().map(HostProfile::id).collect(Collectors.toSet());
+        var result = new ArrayList<>(chosen);
+        hosts.stream().filter(host -> !ids.contains(host.id())).forEach(result::add);
+        return result;
+    }
+
     /** Returns a copy of a host with a name that is not used yet. The copy is not saved. */
     public HostProfile duplicate(HostProfile profile) {
         var names = hosts.stream().map(host -> host.name().toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
@@ -113,8 +143,13 @@ public final class ProfileStore {
     private void replace(List<HostProfile> changed) throws IOException {
         var sorted = changed.stream().sorted(ORDER).toList();
         validate(sorted);
-        PrivateFile.replace(file, json.writeValueAsBytes(new Contents(VERSION, sorted)));
+        PrivateFile.replace(file, format(sorted));
         hosts = sorted;
+    }
+
+    /** The hosts as they are saved. */
+    public static byte[] format(List<HostProfile> hosts) {
+        return JSON.writeValueAsBytes(new Contents(VERSION, hosts));
     }
 
     private static void validate(List<HostProfile> hosts) {
@@ -139,15 +174,20 @@ public final class ProfileStore {
         if (!Files.exists(file)) {
             return List.of();
         }
+        return parse(Files.readAllBytes(file), file);
+    }
+
+    /** @param source file that contains the hosts, for the messages */
+    public static List<HostProfile> parse(byte[] text, Path source) throws IOException {
         try {
-            var contents = json.readValue(Files.readAllBytes(file), Contents.class);
+            var contents = JSON.readValue(text, Contents.class);
             if (contents == null || contents.version() != VERSION || contents.hosts() == null) {
-                throw new IOException("Versione o formato del file non supportati: " + file);
+                throw new IOException("Versione o formato del file non supportati: " + source);
             }
             validate(contents.hosts());
             return contents.hosts().stream().sorted(ORDER).toList();
         } catch (JacksonException | IllegalArgumentException | NullPointerException e) {
-            throw new IOException("Il file dei profili non è valido: " + file, e);
+            throw new IOException("Il file dei profili non è valido: " + source, e);
         }
     }
 }

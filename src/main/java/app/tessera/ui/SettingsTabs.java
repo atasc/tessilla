@@ -5,18 +5,18 @@ import javafx.scene.Node;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 
-/** The content of the settings window: the preferences and the credentials. */
+/** The content of the settings window: the preferences, the credentials and the backups. */
 public final class SettingsTabs extends TabPane {
 
     private final CredentialsPane credentials;
     private final Tab preferencesTab;
     private final Tab credentialsTab;
 
-    public SettingsTabs(SettingsPane preferences, CredentialsPane credentials) {
+    public SettingsTabs(SettingsPane preferences, CredentialsPane credentials, BackupPane backup) {
         this.credentials = credentials;
         preferencesTab = new Tab("Preferenze", preferences);
         credentialsTab = new Tab("Credenziali", credentials);
-        getTabs().addAll(preferencesTab, credentialsTab);
+        getTabs().addAll(preferencesTab, credentialsTab, new Tab("Backup", backup));
         setTabClosingPolicy(TabClosingPolicy.UNAVAILABLE);
     }
 

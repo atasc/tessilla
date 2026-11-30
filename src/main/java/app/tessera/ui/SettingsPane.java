@@ -125,7 +125,8 @@ public final class SettingsPane extends BorderPane {
         show(current);
     }
 
-    private void show(Settings settings) {
+    /** Shows other preferences, without saving them. */
+    public void show(Settings settings) {
         error.setText("");
         theme.setValue(settings.theme());
         if (!settings.fontFamily().isEmpty() && !font.getItems().contains(settings.fontFamily())) {
