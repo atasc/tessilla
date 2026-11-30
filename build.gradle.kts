@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "app.tessera"
-version = "0.8.1-SNAPSHOT"
+version = "0.8.2-SNAPSHOT"
 
 /** The version shown to the user. */
 val packageVersion = version.toString().removeSuffix("-SNAPSHOT")
