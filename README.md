@@ -24,3 +24,10 @@ SSH si possono salvare; password e passphrase per ora si inseriscono a ogni conn
 
 La cartella `tabby/` contiene i sorgenti di Tabby, solo per consultazione: non fa parte della build
 ed è esclusa da Git.
+
+## Licenza
+
+Copyright 2026 Andrea Tasca.
+
+Tessera è distribuito con licenza [Apache 2.0](LICENSE); vedi anche [NOTICE](NOTICE). Le librerie
+usate mantengono le proprie licenze.
