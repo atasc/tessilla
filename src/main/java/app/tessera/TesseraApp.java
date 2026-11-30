@@ -12,6 +12,7 @@ import app.tessera.settings.Command;
 import app.tessera.settings.Settings;
 import app.tessera.settings.SettingsStore;
 import app.tessera.ssh.SshEnvironment;
+import app.tessera.storage.DocumentsFolder;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
 import app.tessera.ui.AppIcon;
@@ -437,6 +438,8 @@ public final class TesseraApp extends Application {
 
     private static Optional<Path> chooseBackupTarget(Stage owner, String name) {
         var chooser = backupChooser("Esporta i dati di Tessera");
+        chooser.setInitialDirectory(
+                DocumentsFolder.find(System.getenv(), Path.of(System.getProperty("user.home"))).toFile());
         chooser.setInitialFileName(name);
         return Optional.ofNullable(chooser.showSaveDialog(owner)).map(File::toPath);
     }

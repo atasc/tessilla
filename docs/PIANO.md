@@ -355,6 +355,8 @@ e dopo una sospensione.
   - Le parti hanno lo stesso formato dei loro file. Il vault resta cifrato, quindi esportarlo non
     richiede la password e per importarlo serve quella che aveva al momento dell'esportazione.
     Preferenze e host non sono cifrati. Le chiavi SSH, il layout e `known_hosts` non sono compresi.
+  - Per esportare si parte dalla cartella Documenti: `XDG_DOCUMENTS_DIR` nell'ambiente, oppure in
+    `user-dirs.dirs`. Se non esiste, si parte dalla home.
   - Il file ha permessi `0600`. L'esportazione sostituisce solo altri backup leggibili.
   - L'importazione non elimina host né credenziali. Quelli con lo stesso ID restano come sono, oppure
     vengono sostituiti se l'utente lo chiede. Le preferenze importate sostituiscono quelle attuali.
@@ -419,8 +421,12 @@ conferma, la cartella del terminale e file grandi su una rete lenta o interrotta
 - **Port forwarding** locale, remoto e dinamico (SOCKS). Le porte si salvano nell'host, dove si aprono
   alla connessione, oppure si gestiscono dal pannello **Porte inoltrate** (`Ctrl+Shift+G`). Se una porta
   non si apre, un avviso lo segnala e il terminale funziona lo stesso.
-- **Selezione multipla** degli host, con `Ctrl`, `Maiusc` o `Ctrl+A`: **Connetti** (o Invio) apre un tab
-  per ognuno e mostra il primo. Con più di 5 host chiede conferma. Le altre azioni valgono per un host.
+- **Selezione multipla** degli host, con le caselle, **Seleziona tutti**, `Ctrl`, `Maiusc` o `Ctrl+A`:
+  **Connetti** (o Invio) apre un tab per ognuno e mostra il primo. Con più di 5 host chiede conferma.
+  **Modifica**, **Duplica** e **File** valgono per un solo host.
+- **Elimina** vale per tutti gli host selezionati, dopo una conferma, e non tocca le credenziali.
+  **Seleziona tutti** riguarda solo gli host mostrati dalla ricerca. Un jump host si può eliminare solo
+  insieme agli host che lo usano; altrimenti non viene eliminato nessun host.
 - **Duplica**, nella finestra degli host, apre il modulo con tutte le impostazioni dell'host scelto e un
   nome nuovo. La copia ha un proprio ID e si crea solo con **Salva**.
 - **Importazione** dalla finestra degli host (**Importa…**): si vede l'elenco e si scelgono gli host. I
