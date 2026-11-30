@@ -313,6 +313,13 @@ final class FilesPane extends VBox implements AutoCloseable {
                 "Ci sono trasferimenti in corso. Chiudendo i file verranno annullati.", "Chiudi e annulla"));
     }
 
+    /** Like {@link #confirmClose}, before ending the connection with {@code close(true)}. */
+    boolean confirmDisconnect() {
+        return confirmLosingText() && (!transfers.isBusy() || dialogs.confirm(
+                "Ci sono trasferimenti in corso. Verranno interrotti. Quelli dei file da almeno 1 MB "
+                        + "potranno riprendere dopo la riconnessione.", "Interrompi"));
+    }
+
     /** Returns whether the text being edited, if any, can be thrown away. */
     boolean confirmLosingText() {
         return editor == null || editor.confirmLosingText();

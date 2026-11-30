@@ -284,6 +284,10 @@ processi attivi.
   a un altro lo mette sempre a destra del pannello attivo di destinazione.
 - **Tasto destro nel terminale:** Copia, Incolla, Nuovo terminale, Chiudi e Dividi (quattro direzioni). Se
   il programma usa il mouse, il clic va al programma e il menu si apre con `Maiusc` + tasto destro.
+  - Solo per SSH, anche **Disconnetti** e **Riconnetti**. Disconnetti lascia aperti il pannello e il suo
+    testo, anche se il server non risponde più, oppure annulla la connessione in corso. Riconnetti
+    sostituisce anche una sessione attiva. Entrambi chiedono conferma solo se interrompono un
+    trasferimento o fanno perdere testo non salvato.
 - **Chiudere i menu:** un clic fuori dal menu o `Esc` lo chiude e basta. Nessuna parte di quel clic o
   di quel tasto arriva ai programmi, agli altri pannelli o ai tab.
 - **Copia e incolla:** restano anche `Ctrl+C` (copia solo se c'è una selezione, altrimenti interrompe il

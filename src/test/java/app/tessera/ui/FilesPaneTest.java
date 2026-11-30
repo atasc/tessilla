@@ -12,6 +12,8 @@ import app.tessera.ssh.SshHost;
 import app.tessera.ssh.SshRoute;
 import app.tessera.ssh.SshTerminal;
 import app.tessera.terminal.Appearance;
+import app.tessera.terminal.TerminalSession;
+import app.tessera.terminal.UserPrompts;
 import app.tessera.testing.FakePrompts;
 import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
@@ -143,9 +145,17 @@ class FilesPaneTest {
                 new KnownHosts(directory.resolve("known_hosts"), List.of()), Optional.empty(), List.of());
         var ssh = SshTerminal.factory(_ -> ConnectionSpec.separate(SshRoute.direct(host)), environment, "prova", "");
         run(() -> {
-            view = new WorkspaceView((columns, rows, _) ->
-                    ssh.open(columns, rows, FakePrompts.answering("segreta")),
-                    Appearance.defaults(), _ -> true, () -> { });
+            view = new WorkspaceView(new TerminalSession.Factory() {
+                @Override
+                public TerminalSession open(int columns, int rows, UserPrompts prompts) throws Exception {
+                    return ssh.open(columns, rows, FakePrompts.answering("segreta"));
+                }
+
+                @Override
+                public boolean reconnects() {
+                    return true;
+                }
+            }, Appearance.defaults(), _ -> true, () -> { });
             view.setFileTools(tools);
             stage = new Stage();
             input = new IsolatedInput(stage);
@@ -432,6 +442,37 @@ class FilesPaneTest {
 
     private TextArea text() {
         return (TextArea) terminal().lookup("#editor-text");
+    }
+
+    @Test
+    void disconnectingAsksBeforeItInterruptsTransfers() throws Exception {
+        openFiles();
+        var huge = local.resolve("disco.img");
+        try (var file = new RandomAccessFile(huge.toFile(), "rw")) {
+            file.setLength(20L * 1024 * 1024 * 1024);
+        }
+        answers.files = List.of(huge);
+        press("files-upload");
+        awaitDetails(0, " di 20");
+        run(() -> terminal().disconnect());
+        run(() -> terminal().reconnect());
+        assertEquals(2, answers.questions.size(), "" + answers.questions);
+        assertTrue(answers.questions.stream().allMatch(text -> text.contains("potranno riprendere")));
+        assertTrue(get(() -> terminal().canDisconnect()), "a refusal must keep the connection");
+        assertTrue(get(() -> terminal().lookup(".files-pane") != null), "a refusal must keep the pane");
+
+        answers.confirmed = true;
+        run(() -> terminal().disconnect());
+        assertFalse(get(() -> terminal().canDisconnect()));
+        assertTrue(get(() -> terminal().lookup(".files-pane") == null));
+        assertTrue(get(() -> Focus.isInside(terminal().view())));
+        await("still connected", () -> server.server.getActiveSessions().isEmpty());
+        // Kept on purpose, to resume.
+        try (var files = Files.list(remote)) {
+            var parts = files.filter(file -> file.toString().endsWith(".part")).toList();
+            assertEquals(1, parts.size());
+            Files.delete(parts.getFirst());
+        }
     }
 
     @Test
