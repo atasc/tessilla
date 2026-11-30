@@ -373,7 +373,7 @@ e dopo una sospensione.
   terminali né segreti. Le shell locali ripartono da capo; SSH chiede conferma. Massimo 10 finestre, con
   50 pannelli ciascuna (da M7).
   Solo la prima istanza di Tessera usa il file. Disattivando il ripristino, il file viene eliminato.
-- **Pacchetto:** `./gradlew packageDeb` crea `build/distributions/tessera_0.7.0_amd64.deb`, con runtime
+- **Pacchetto:** `./gradlew packageDeb` crea `build/distributions/tessera_0.8.0_amd64.deb`, con runtime
   Java e JavaFX nel module path. `-PruntimeJdk=/percorso` sceglie il JDK 27 da includere.
 - **Icona:** disegno originale in `packaging/icons`, usato da finestre, barra delle applicazioni e
   pacchetto. `render.sh` ricrea i PNG. Con X11 JavaFX passa al desktop solo quella da 128 pixel, che il
