@@ -52,6 +52,7 @@ class CredentialsPaneTest {
     private CredentialsPane pane;
     private final Themes themes = new Themes();
     private Stage stage;
+    private String browsedFrom;
 
     @BeforeAll
     static void startToolkit() throws Exception {
@@ -63,7 +64,10 @@ class CredentialsPaneTest {
         vault = TestVaults.at(directory.resolve("vault.json"));
         run(() -> {
             pane = new CredentialsPane(vault, _ -> users, "anna",
-                    () -> Optional.of(Path.of("/tmp/chiave")), _ -> answer);
+                    current -> {
+                        browsedFrom = current;
+                        return Optional.of(Path.of("/tmp/chiave"));
+                    }, _ -> answer);
             stage = new Stage();
             new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
@@ -187,9 +191,11 @@ class CredentialsPaneTest {
 
         // The key can be chosen whether or not it has a passphrase.
         assertFalse(get(() -> ((CheckBox) pane.lookup("#credential-no-passphrase")).isSelected()));
+        write("credential-key", "~/chiavi/server.pem");
         run(() -> field("credential-key").getParent().getChildrenUnmodifiable().stream()
                 .filter(Button.class::isInstance).map(Button.class::cast).findFirst().orElseThrow().fire());
         assertEquals("/tmp/chiave", get(() -> field("credential-key").getText()));
+        assertEquals("~/chiavi/server.pem", browsedFrom);
         Fx.save(Fx.snapshot(pane), "vault-6-key");
         run(() -> themes.set(Theme.DARK));
         Thread.sleep(300);
@@ -259,7 +265,7 @@ class CredentialsPaneTest {
         var host = new HostProfile(UUID.randomUUID(), "web", "", "web.test", 22, "", AuthMethod.AUTO, "",
                 null, saved.id());
         vault.lock();
-        var editor = get(() -> new HostEditor(host, List.of(host), "anna", Optional::empty,
+        var editor = get(() -> new HostEditor(host, List.of(host), "anna", _ -> Optional.empty(),
                 vault::credentials, () -> { }));
         run(() -> stage.setScene(themes.install(new Scene(editor, 620, 520))));
         var combo = get(() -> (ComboBox<?>) editor.lookup("#host-credential"));

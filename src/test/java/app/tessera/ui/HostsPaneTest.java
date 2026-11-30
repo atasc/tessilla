@@ -58,6 +58,7 @@ class HostsPaneTest {
     private HostsPane pane;
     private final Themes themes = new Themes();
     private Stage stage;
+    private String browsedFrom;
     private IsolatedInput input;
 
     @BeforeAll
@@ -70,7 +71,10 @@ class HostsPaneTest {
         store = ProfileStore.open(directory.resolve("profiles.json"));
         vault = TestVaults.at(directory.resolve("vault.json"));
         run(() -> {
-            pane = new HostsPane(store, "anna", () -> Optional.of(Path.of("/tmp/chiave")),
+            pane = new HostsPane(store, "anna", current -> {
+                        browsedFrom = current;
+                        return Optional.of(Path.of("/tmp/chiave"));
+                    },
                     () -> tabbyFile, vault, directory, () -> { }, _ -> answer,
                     opened::add, quick::add);
             stage = new Stage();
@@ -155,8 +159,10 @@ class HostsPaneTest {
         });
         press("save-button");
         assertEquals("Scegli il file della chiave privata", error());
+        write("host-key", "/srv/chiavi/web.pem");
         run(() -> pane.lookupAll(".host-editor .button").stream().map(Button.class::cast)
                 .filter(button -> button.getText().startsWith("Sfoglia")).findFirst().orElseThrow().fire());
+        assertEquals("/srv/chiavi/web.pem", browsedFrom);
         Fx.save(Fx.snapshot(pane), "hosts-editor");
         press("save-button");
         assertEquals("", error());

@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -48,7 +49,7 @@ public final class HostsPane extends BorderPane {
 
     private final ProfileStore store;
     private final String defaultUser;
-    private final Supplier<Optional<Path>> keyChooser;
+    private final Function<String, Optional<Path>> keyChooser;
     private final Supplier<Optional<Path>> tabbyChooser;
     private final Vault vault;
     private final Path home;
@@ -72,7 +73,7 @@ public final class HostsPane extends BorderPane {
      * @param onConnect      opens a saved host
      * @param onQuickConnect opens a host that is not saved
      */
-    public HostsPane(ProfileStore store, String defaultUser, Supplier<Optional<Path>> keyChooser,
+    public HostsPane(ProfileStore store, String defaultUser, Function<String, Optional<Path>> keyChooser,
                      Supplier<Optional<Path>> tabbyChooser, Vault vault, Path home, Runnable onCredentials,
                      Predicate<String> confirmation, Consumer<HostProfile> onConnect,
                      Consumer<SshHost> onQuickConnect) {

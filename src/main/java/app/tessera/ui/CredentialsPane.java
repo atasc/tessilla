@@ -23,8 +23,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /** Creates, unlocks and edits the vault. Locking it closes any form and forgets what was typed. */
@@ -45,7 +45,7 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
     private final Vault vault;
     private final HostLookup hosts;
     private final String defaultUser;
-    private final Supplier<Optional<Path>> keyChooser;
+    private final Function<String, Optional<Path>> keyChooser;
     private final Predicate<String> confirmation;
     private final Vault.Subscription subscription;
 
@@ -57,7 +57,8 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
     /** Forgets what was typed in the current page. */
     private Runnable clearPage = () -> { };
 
-    public CredentialsPane(Vault vault, HostLookup hosts, String defaultUser, Supplier<Optional<Path>> keyChooser,
+    public CredentialsPane(Vault vault, HostLookup hosts, String defaultUser,
+                           Function<String, Optional<Path>> keyChooser,
                            Predicate<String> confirmation) {
         this.vault = vault;
         this.hosts = hosts;

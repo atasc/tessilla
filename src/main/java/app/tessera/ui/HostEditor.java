@@ -62,12 +62,12 @@ final class HostEditor extends GridPane {
     /**
      * @param existing   the host to change, or null to create one
      * @param hosts      all the saved hosts
-     * @param keyChooser lets the user pick a private key
+     * @param keyChooser lets the user pick a private key, starting from the one in the form
      * @param credentials   credentials to choose from, or empty while the vault is locked
      * @param onCredentials opens the window that manages the credentials
      */
     HostEditor(HostProfile existing, List<HostProfile> hosts, String defaultUser,
-               Supplier<Optional<Path>> keyChooser, Supplier<Optional<List<Credential>>> credentials,
+               Function<String, Optional<Path>> keyChooser, Supplier<Optional<List<Credential>>> credentials,
                Runnable onCredentials) {
         this.credentials = credentials;
         id = existing == null ? UUID.randomUUID() : existing.id();
@@ -88,7 +88,8 @@ final class HostEditor extends GridPane {
 
         var browse = new Button("Sfoglia…");
         browse.setMinWidth(USE_PREF_SIZE);
-        browse.setOnAction(_ -> keyChooser.get().ifPresent(path -> keyFile.setText(path.toString())));
+        browse.setOnAction(_ -> keyChooser.apply(keyFile.getText())
+                .ifPresent(path -> keyFile.setText(path.toString())));
         HBox.setHgrow(keyFile, Priority.ALWAYS);
         var key = new HBox(8, keyFile, browse);
 

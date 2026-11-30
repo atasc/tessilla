@@ -1,5 +1,6 @@
 package app.tessera;
 
+import app.tessera.profile.KeyFolder;
 import app.tessera.profile.ProfileStore;
 import app.tessera.profile.RouteResolver;
 import app.tessera.profile.SessionCatalog;
@@ -43,7 +44,6 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.InstantSource;
@@ -233,7 +233,7 @@ public final class TesseraApp extends Application {
         }
         var window = new Stage();
         hostsWindow = window;
-        var hosts = new HostsPane(store, System.getProperty("user.name"), () -> chooseKey(window),
+        var hosts = new HostsPane(store, System.getProperty("user.name"), current -> chooseKey(window, current),
                 () -> chooseTabbyFile(window), vault, Path.of(System.getProperty("user.home")),
                 () -> showCredentials(owner),
                 question -> confirm(window, question, "Elimina"),
@@ -257,7 +257,7 @@ public final class TesseraApp extends Application {
         credentialsWindow = window;
         var credentials = new CredentialsPane(vault,
                 id -> ProfileStore.open(ProfileStore.defaultFile()).usersOf(id),
-                System.getProperty("user.name"), () -> chooseKey(window),
+                System.getProperty("user.name"), current -> chooseKey(window, current),
                 question -> confirm(window, question, "Elimina"));
         window.initOwner(owner);
         window.setTitle("Credenziali - Tessera");
@@ -398,13 +398,11 @@ public final class TesseraApp extends Application {
         return Optional.ofNullable(chooser.showOpenDialog(owner)).map(File::toPath);
     }
 
-    private static Optional<Path> chooseKey(Stage owner) {
+    private static Optional<Path> chooseKey(Stage owner, String current) {
         var chooser = new FileChooser();
         chooser.setTitle("Scegli la chiave privata");
-        var directory = Path.of(System.getProperty("user.home"), ".ssh");
-        if (Files.isDirectory(directory)) {
-            chooser.setInitialDirectory(directory.toFile());
-        }
+        KeyFolder.of(current, Path.of(System.getProperty("user.home")))
+                .ifPresent(folder -> chooser.setInitialDirectory(folder.toFile()));
         return Optional.ofNullable(chooser.showOpenDialog(owner)).map(File::toPath);
     }
 
