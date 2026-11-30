@@ -5,16 +5,20 @@ import app.tessera.layout.Side;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
 import app.tessera.terminal.TerminalSession;
+import app.tessera.settings.Theme;
 import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
+import app.tessera.testing.Menus;
 import app.tessera.workspace.TabId;
 import app.tessera.workspace.Workspace;
+import javafx.application.Platform;
 import javafx.event.EventType;
 import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -49,6 +53,7 @@ class WorkspaceViewTest {
     private boolean answer = true;
     private boolean emptied;
     private WorkspaceView view;
+    private final Themes themes = new Themes();
     private Stage stage;
     private IsolatedInput input;
 
@@ -67,7 +72,7 @@ class WorkspaceViewTest {
             stage = new Stage();
             input = new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
-            stage.setScene(new Scene(view, 1100, 720));
+            stage.setScene(themes.install(new Scene(view, 1100, 720)));
             stage.show();
             view.newTab();
             return null;
@@ -292,6 +297,56 @@ class WorkspaceViewTest {
         sendLine(panes.get(0), "exit 0");
         assertTrue(Fx.waitUntil(() -> get(() -> view.frame(panes.get(0)).lookup(".session-ended") != null), 5_000));
         assertFocused(panes.get(1));
+    }
+
+    @Test
+    void menusAreReadableInBothThemes() throws Exception {
+        split(Side.RIGHT);
+        var pane = focused();
+        var tab = tabHeader(tabOf(pane));
+        var button = Fx.call(() -> view.addMenu("Tema", () -> themes.menu(themes::set)));
+        for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
+            run(() -> themes.set(theme));
+            layout();
+            Menus.assertReadable(() -> view.frame(pane).menuButton().fire(), theme, "menu-button");
+            Menus.assertReadable(() -> Menus.request(input, view.frame(pane).header()), theme, "menu-pane");
+            Menus.assertReadable(() -> Menus.request(input, tab), theme, "menu-tab");
+            Menus.assertReadable(button::fire, theme, "menu-theme");
+        }
+    }
+
+    @Test
+    void themeChangesOpenTerminalsAndTheOnesOpenedLater() throws Exception {
+        split(Side.RIGHT);
+        for (var theme : List.of(Theme.LIGHT, Theme.DARK, Theme.LIGHT)) {
+            run(() -> themes.set(theme));
+            split(Side.BOTTOM);
+            layout();
+            save("theme-" + theme);
+            var expected = theme == Theme.DARK ? Appearance.defaults().dark() : Appearance.defaults().light();
+            for (var pane : Fx.call(() -> view.workspace().panes().toList())) {
+                assertEquals(expected.background(),
+                        Fx.call(() -> view.frame(pane).terminal().view().getTheme().background()));
+            }
+        }
+    }
+
+    @Test
+    void themeMenuSelectsTheCurrentThemeAndChangesIt() throws Exception {
+        for (var theme : Theme.values()) {
+            choose(() -> themes.menu(themes::set).getItems(), theme.label());
+            assertEquals(theme, Fx.call(themes::get));
+            assertEquals(List.of(theme.label()), Fx.call(() -> themes.menu(themes::set).getItems().stream()
+                    .filter(item -> ((RadioMenuItem) item).isSelected()).map(MenuItem::getText).toList()));
+        }
+    }
+
+    @Test
+    void systemThemeFollowsTheDesktop() throws Exception {
+        run(() -> themes.set(Theme.DARK));
+        run(() -> themes.set(Theme.SYSTEM));
+        assertEquals(Fx.call(() -> Platform.getPreferences().getColorScheme()),
+                Fx.call(() -> stage.getScene().getPreferences().getColorScheme()));
     }
 
     @Test

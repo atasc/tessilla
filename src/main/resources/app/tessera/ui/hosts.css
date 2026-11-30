@@ -1,10 +1,15 @@
 .hosts-pane {
-    -fx-background-color: #14181f;
+    -fx-background-color: -tessera-surface;
     -fx-padding: 16;
 }
 
 .hosts-pane .label {
-    -fx-text-fill: #d5dbe5;
+    -fx-text-fill: -tessera-text;
+}
+
+/* The menus of the text fields have their own background. */
+.hosts-pane .context-menu .label {
+    -fx-text-fill: -fx-text-background-color;
 }
 
 .hosts-pane .page-title {
@@ -14,31 +19,31 @@
 
 .hosts-pane .form-error {
     -fx-padding: 10 0 0 0;
-    -fx-text-fill: #f28c95;
+    -fx-text-fill: -tessera-error-text;
 }
 
 .hosts-pane .list-view {
-    -fx-background-color: #566173, #1b212b;
+    -fx-background-color: -tessera-border, -tessera-header;
     -fx-background-insets: 0, 1;
     -fx-padding: 1;
 }
 
 .hosts-pane .list-view .list-cell {
-    -fx-background-color: #1b212b;
+    -fx-background-color: -tessera-header;
     -fx-padding: 6 10 6 18;
-    -fx-text-fill: #d5dbe5;
+    -fx-text-fill: -tessera-text;
 }
 
 .hosts-pane .list-view .list-cell:filled:selected {
-    -fx-background-color: #34455e;
+    -fx-background-color: -tessera-selection;
 }
 
 .hosts-pane .list-view .group-row,
 .hosts-pane .list-view .group-row:filled:selected {
-    -fx-background-color: #232a35;
+    -fx-background-color: -tessera-raised;
     -fx-font-weight: bold;
     -fx-padding: 6 10 6 10;
-    -fx-text-fill: #a6b0c0;
+    -fx-text-fill: -tessera-text-muted;
 }
 
 .form {

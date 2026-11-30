@@ -49,7 +49,7 @@ Versioni lette dai repository Maven e Gradle il 30/11/2026.
 | PTY locale | pty4j 0.14.0 | Provato con un test automatico |
 | SSH | Apache MINA SSHD 2.20.1 (la 3.0 è ancora milestone) | Provato in M3, anche con OpenSSH 9.6 e `ssh-agent` |
 | Ed25519 e Argon2id | Bouncy Castle 1.87 (`bcprov`) | Ed25519 provato in M3; Argon2id in M4, con il vettore dell'RFC 9106 |
-| Tema | CSS e `TerminalTheme` propri | Fatto per il terminale; AtlantaFX 3.0.0 da valutare in M5 per i controlli |
+| Tema | CSS e `TerminalTheme` propri, con `ColorScheme` e `@media` di JavaFX | Temi chiaro e scuro fatti, anche per i controlli, senza AtlantaFX |
 
 **Perché GhosttyFX.** Usa `InputStream`, `OutputStream` e `resize()`, quindi la stessa interfaccia
 vale per PTY e SSH. Offre ricerca, link, temi e integrazione con la shell. È però un progetto
@@ -144,6 +144,11 @@ record Child(LayoutNode node, double weight) {}
   semplici si usa `Alert`.
 - Colori, spaziature e temi stanno nei file CSS, non nel codice. I colori dentro il terminale si
   impostano con `TerminalTheme` di GhosttyFX.
+- I colori dei due temi sono tutti in `theme.css`; gli altri CSS ne usano solo i nomi. Ogni nuova
+  finestra, `Alert` compresi, va passata a `Themes.install`. La scelta (Sistema, Chiaro o Scuro) sta
+  in `settings.json`, nella cartella di configurazione. I terminali seguono il tema della finestra.
+- **Limite:** ai programmi che chiedono al terminale se il tema è chiaro o scuro, GhosttyFX risponde
+  sempre con quello del sistema, anche se in Tessera se ne sceglie un altro.
 
 ### Thread
 

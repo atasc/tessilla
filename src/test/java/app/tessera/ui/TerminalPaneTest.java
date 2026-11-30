@@ -37,6 +37,7 @@ class TerminalPaneTest {
 
     private final AtomicReference<LocalTerminal> terminal = new AtomicReference<>();
     private TerminalPane pane;
+    private final Themes themes = new Themes();
     private Stage stage;
     private IsolatedInput input;
 
@@ -192,7 +193,7 @@ class TerminalPaneTest {
             stage = new Stage();
             input = new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
-            stage.setScene(new Scene(pane, 1000, 640));
+            stage.setScene(themes.install(new Scene(pane, 1000, 640)));
             stage.show();
             pane.requestFocus();
             return null;

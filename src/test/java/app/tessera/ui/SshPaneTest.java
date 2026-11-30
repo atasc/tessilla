@@ -84,7 +84,7 @@ class SshPaneTest {
             stage = new Stage();
             input = new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
-            stage.setScene(new Scene(view, 1000, 640));
+            stage.setScene(new Themes().install(new Scene(view, 1000, 640)));
             stage.show();
         });
     }
@@ -299,7 +299,7 @@ class SshPaneTest {
         var answer = new AtomicReference<CompletableFuture<Optional<List<String>>>>();
         var pane = get(() -> new TerminalPane(waitingFactory(start, answer), Appearance.defaults(), () -> { }));
         var scene = get(() -> {
-            var created = new Scene(pane, 800, 500);
+            var created = new Themes().install(new Scene(pane, 800, 500));
             new Stage().setScene(created);
             pane.requestFocus();
             return created;
