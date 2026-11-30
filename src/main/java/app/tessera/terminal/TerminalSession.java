@@ -1,0 +1,36 @@
+package app.tessera.terminal;
+
+import io.github.vlaaad.ghosttyfx.Terminal;
+
+import java.util.OptionalInt;
+
+/** A terminal backend, local or remote. Closing it must be idempotent and must not block. */
+public interface TerminalSession extends Terminal {
+
+    /** Exit code of the attached program, or empty while it runs or when it is unknown. */
+    OptionalInt exitCode();
+
+    /** Whether closing the session now would interrupt a program started by the user. */
+    boolean busy();
+
+    @Override
+    void close();
+
+    /** Opens sessions of one kind. */
+    @FunctionalInterface
+    interface Factory {
+
+        /** Called on a background thread, so it may block. It is interrupted when the pane closes. */
+        TerminalSession open(int columns, int rows, UserPrompts prompts) throws Exception;
+
+        /** Title shown until the program sets one, or an empty string. */
+        default String title() {
+            return "";
+        }
+
+        /** Name of the action that opens a new session after this one ends. */
+        default String restartLabel() {
+            return "Riavvia";
+        }
+    }
+}

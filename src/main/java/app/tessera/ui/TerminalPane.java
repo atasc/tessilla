@@ -1,0 +1,279 @@
+package app.tessera.ui;
+
+import app.tessera.terminal.Appearance;
+import app.tessera.terminal.TerminalSession;
+import app.tessera.terminal.UserPrompts.Prompt;
+import io.github.vlaaad.ghosttyfx.Terminal;
+import io.github.vlaaad.ghosttyfx.TerminalState;
+import io.github.vlaaad.ghosttyfx.TerminalView;
+import javafx.application.Platform;
+import javafx.beans.property.ReadOnlyStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * One terminal and its session. It can be moved to another parent without affecting the session,
+ * which ends only with its program or with {@link #close()}. Use on the JavaFX thread only.
+ */
+public final class TerminalPane extends BorderPane implements AutoCloseable {
+
+    private static final Logger LOG = LoggerFactory.getLogger(TerminalPane.class);
+
+    private final TerminalSession.Factory factory;
+    private final Appearance appearance;
+    private final Runnable onCloseRequest;
+    private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper("");
+
+    private final StackPane content = new StackPane();
+    private final Label opening = new Label();
+
+    private Run run;
+    private PromptForm prompt;
+    private boolean closed;
+
+    public TerminalPane(TerminalSession.Factory factory, Appearance appearance, Runnable onCloseRequest) {
+        this.factory = factory;
+        this.appearance = appearance;
+        this.onCloseRequest = onCloseRequest;
+        getStyleClass().add("terminal-pane");
+        content.setMinSize(0, 0);
+        opening.getStyleClass().add("session-opening");
+        opening.setMouseTransparent(true);
+        setCenter(content);
+        getStylesheets().add(TerminalPane.class.getResource("terminal-pane.css").toExternalForm());
+        start();
+    }
+
+    public TerminalView view() {
+        return run.view;
+    }
+
+    /** Title set by the running program, or an empty string. */
+    public ReadOnlyStringProperty titleProperty() {
+        return title.getReadOnlyProperty();
+    }
+
+    /** Whether closing the pane now would interrupt a program. */
+    public boolean busy() {
+        return run.busy();
+    }
+
+    /** Replaces the current session with a new one from the same factory. */
+    public void restart() {
+        if (closed) {
+            return;
+        }
+        run.close();
+        setBottom(null);
+        start();
+        requestFocus();
+    }
+
+    @Override
+    public void requestFocus() {
+        if (prompt != null) {
+            prompt.focusFirst();
+        } else {
+            run.view.requestFocus();
+        }
+    }
+
+    @Override
+    public void close() {
+        closed = true;
+        run.close();
+    }
+
+    private void start() {
+        var current = new Run();
+        run = current;
+        current.view.setFont(appearance.font());
+        current.view.setTheme(appearance.theme());
+        current.view.terminalStateProperty().subscribe(state -> onState(current, state));
+        // Until the program sets a title, GhosttyFX shows a generic one.
+        var generic = current.view.getTitle();
+        current.view.titleProperty().subscribe(text -> {
+            if (current == run) {
+                title.set(text == null || text.isBlank() || text.equals(generic) ? factory.title() : text.strip());
+            }
+        });
+        content.getChildren().setAll(current.view);
+    }
+
+    private void onState(Run source, TerminalState state) {
+        if (closed || source != run) {
+            return;
+        }
+        switch (state) {
+            case TerminalState.Failed(var error) -> {
+                LOG.warn("Terminal session failed", error);
+                showEnded("Sessione non riuscita: " + describe(error), true);
+            }
+            case TerminalState.Closed() -> {
+                var code = source.exitCode();
+                showEnded(code < 0 ? "Sessione terminata" : "Sessione terminata (codice " + code + ")", code > 0);
+            }
+            case null, default -> setBottom(null);
+        }
+        if (state instanceof TerminalState.Failed || state instanceof TerminalState.Closed) {
+            content.getChildren().remove(opening);
+        }
+    }
+
+    private void showEnded(String text, boolean problem) {
+        boolean hadFocus = Focus.isInside(this);
+        var message = new Label(text);
+        message.setWrapText(true);
+        message.setMinHeight(USE_PREF_SIZE);
+        message.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(message, Priority.ALWAYS);
+        var restart = new Button(factory.restartLabel());
+        restart.setMinWidth(USE_PREF_SIZE);
+        restart.setOnAction(_ -> restart());
+        var close = new Button("Chiudi");
+        close.setMinWidth(USE_PREF_SIZE);
+        close.setOnAction(_ -> onCloseRequest.run());
+
+        var bar = new HBox(message, restart, close);
+        bar.setAlignment(Pos.CENTER_LEFT);
+        bar.getStyleClass().add("session-ended");
+        if (problem) {
+            bar.getStyleClass().add("problem");
+        }
+        setBottom(bar);
+        // A session ending in the background must not steal the keyboard from another pane.
+        if (hadFocus) {
+            restart.requestFocus();
+        }
+    }
+
+    private void showOpening(Run source, boolean visible) {
+        content.getChildren().remove(opening);
+        if (visible && !closed && source == run && !factory.title().isEmpty()) {
+            opening.setText("Connessione a " + factory.title() + "…");
+            content.getChildren().add(1, opening);
+        }
+    }
+
+    private void showPrompt(Run source, Prompt request, CompletableFuture<Optional<List<String>>> result) {
+        if (closed || source != run) {
+            result.cancel(false);
+        }
+        if (result.isDone()) {
+            return;
+        }
+        // Only the pane in use may take the keyboard: a password being typed elsewhere must not end up here.
+        boolean hadFocus = Focus.isInside(this);
+        var form = new PromptForm(request, result);
+        prompt = form;
+        content.getChildren().add(form);
+        if (hadFocus) {
+            form.focusFirst();
+        }
+        result.whenComplete((_, _) -> runOnFxThread(() -> {
+            boolean formHadFocus = Focus.isInside(form);
+            form.clear();
+            content.getChildren().remove(form);
+            if (prompt == form) {
+                prompt = null;
+                if (formHadFocus) {
+                    run.view.requestFocus();
+                }
+            }
+        }));
+    }
+
+    private static void runOnFxThread(Runnable action) {
+        if (Platform.isFxApplicationThread()) {
+            action.run();
+        } else {
+            Platform.runLater(action);
+        }
+    }
+
+    private static String describe(Exception error) {
+        var message = error.getMessage();
+        return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
+    }
+
+    /** A view bound to a single session. Also covers closing while the session is still opening. */
+    private final class Run implements AutoCloseable {
+
+        private final Set<CompletableFuture<?>> prompts = new HashSet<>();
+        private TerminalSession session;
+        private boolean cancelled;
+        /** Must stay last: creating it calls {@link #open} on another thread, which uses the other fields. */
+        private final TerminalView view = new TerminalView(this::open);
+
+        private Terminal open(int columns, int rows) throws Exception {
+            Platform.runLater(() -> showOpening(this, true));
+            TerminalSession opened;
+            try {
+                opened = factory.open(columns, rows, this::ask);
+            } finally {
+                Platform.runLater(() -> showOpening(this, false));
+            }
+            synchronized (this) {
+                session = opened;
+                if (cancelled) {
+                    opened.close();
+                }
+            }
+            return opened;
+        }
+
+        private CompletableFuture<Optional<List<String>>> ask(Prompt request) {
+            var result = new CompletableFuture<Optional<List<String>>>();
+            synchronized (this) {
+                if (cancelled) {
+                    result.cancel(false);
+                    return result;
+                }
+                prompts.add(result);
+            }
+            result.whenComplete((_, _) -> {
+                synchronized (this) {
+                    prompts.remove(result);
+                }
+            });
+            Platform.runLater(() -> showPrompt(this, request, result));
+            return result;
+        }
+
+        private synchronized boolean busy() {
+            return session != null && session.busy();
+        }
+
+        private synchronized int exitCode() {
+            return session == null ? -1 : session.exitCode().orElse(-1);
+        }
+
+        @Override
+        public void close() {
+            List<CompletableFuture<?>> pending;
+            synchronized (this) {
+                cancelled = true;
+                pending = List.copyOf(prompts);
+                if (session != null) {
+                    session.close();
+                }
+            }
+            pending.forEach(result -> result.cancel(false));
+            view.close();
+        }
+    }
+}

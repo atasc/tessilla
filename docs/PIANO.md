@@ -1,0 +1,411 @@
+# Tessera: piano di sviluppo
+
+**Nome.** Una tessera è il pezzo di un mosaico (i pannelli affiancati) e anche ciò che dà accesso
+(le credenziali). Esistono altri software chiamati Tessera: prima di una distribuzione pubblica va
+fatta una verifica su marchio e dominio. Anche `app.tessera` è un package provvisorio.
+
+## 1. Obiettivo della prima versione
+
+1. Terminali locali e SSH.
+2. Gestione di host e credenziali, con segreti cifrati.
+3. Tab, split annidati e spostamento dei pannelli, **senza interrompere le sessioni**.
+
+Tabby è il riferimento per le funzionalità. Tessera è un'implementazione nuova, con architettura,
+codice, aspetto e icone propri. La cartella `tabby/` serve solo da consultazione ed è esclusa da
+Git. Se in futuro si riutilizzasse codice di Tabby (licenza MIT), andrebbe mantenuta la sua nota di
+copyright.
+
+Fuori dalla prima versione: SFTP, port forwarding, X11, seriale, telnet, plugin, sincronizzazione,
+importazione da Tabby, login script e macro.
+
+## 2. Cosa abbiamo imparato da Tabby
+
+| Tema | Comportamento osservato | Scelta per Tessera |
+|---|---|---|
+| Tab | Ogni tab di primo livello contiene un albero di split, anche con un solo pannello | Stesso concetto: un workspace per tab |
+| Split | Contenitori orizzontali o verticali, con proporzioni normalizzate | Albero immutabile, separato dalla UI e testabile senza JavaFX |
+| Spostamento | Zone di rilascio sui bordi; `Ctrl+Shift` mostra le maniglie dei pannelli | Cinque zone per pannello (quattro bordi e centro, che scambia) e rilascio sulla barra dei tab |
+| Altre operazioni | Dividere un tab in più tab, riunire i tab, massimizzare, navigare per direzione | Massimizzazione e navigazione in M2; riunire e separare i tab dopo la prima versione |
+| SSH | Prova più metodi di autenticazione e gestisce il successo parziale (MFA) | Stessa capacità, con l'autenticazione di Apache MINA SSHD |
+| Riuso SSH | Più shell sulla stessa connessione, distinta anche per proxy e jump host | Dopo la prima versione; `SshConnection` e `SshTerminal` sono separati fin da subito |
+| Chiavi degli host | Archivio proprio, per host, porta e tipo di chiave | File `known_hosts` di OpenSSH; una chiave cambiata **blocca** la connessione |
+| Vault | PBKDF2-SHA512 (100.000 iterazioni) e AES-256-CBC, senza autenticazione del contenuto | Argon2id e AES-256-GCM, che rileva le manomissioni |
+| Password senza vault | Portachiavi del sistema | Opzione successiva (Secret Service) |
+
+## 3. Librerie
+
+Versioni lette dai repository Maven e Gradle il 30/11/2026.
+
+| Componente | Scelta | Stato |
+|---|---|---|
+| JDK | Oracle JDK 27.0.1 (già installato) | Provato |
+| Build | Gradle 9.9.3, Kotlin DSL, tramite wrapper | Provato su JDK 27 (il Gradle 7.2 di sistema non va usato) |
+| Struttura dell'app | `Application` JavaFX, servizi collegati nei costruttori, nessun framework | Provato |
+| Log | SLF4J 2.0.20 con `java.util.logging` | Provato |
+| Profili in JSON | Jackson 3.3.0 | Provato in M3 |
+| Test | JUnit 6.1.3 | Provato |
+| UI | JavaFX 27.0.1 (richiede JDK 25 o successivo) | Provato su Linux/X11 |
+| Emulatore | GhosttyFX 0.1.237 (MIT, motore nativo di Ghostty) | Provato in M1: spostamenti, input, `htop`, `less`, ridimensionamento. Limiti nella sezione 8 |
+| PTY locale | pty4j 0.14.0 | Provato con un test automatico |
+| SSH | Apache MINA SSHD 2.20.1 (la 3.0 è ancora milestone) | Provato in M3, anche con OpenSSH 9.6 e `ssh-agent` |
+| Ed25519 e Argon2id | Bouncy Castle 1.87 (`bcprov`) | Ed25519 provato in M3; Argon2id da provare in M4 |
+| Tema | CSS e `TerminalTheme` propri | Fatto per il terminale; AtlantaFX 3.0.0 da valutare in M5 per i controlli |
+
+**Perché GhosttyFX.** Usa `InputStream`, `OutputStream` e `resize()`, quindi la stessa interfaccia
+vale per PTY e SSH. Offre ricerca, link, temi e integrazione con la shell. È però un progetto
+giovane, con versione 0.1 e pochi utilizzatori: il suo uso resta confinato nel package
+`app.tessera.terminal` e nella classe che crea le viste.
+
+**Alternative scartate.**
+- JediTermFX 1.1.0: Canvas JavaFX, ma l'ultima versione è di febbraio 2025. È il **piano B**.
+- JediTerm 3.76: mantenuto, ma basato su Swing.
+- TerminalFX: basato su WebView.
+- sshj 0.41.2 e mwiede/jsch 2.28.8: entrambi aggiornati a ottobre 2026. MINA SSHD è la prima scelta
+  perché include anche un server, utile per i test. Se la prova in M3 fallisce, sshj è il piano B.
+
+**Perché non Quarkus.** La prima versione provata usava Quarkus 4.0.1 e quarkus-fx 0.12.0, e
+funzionava. Lo abbiamo tolto perché un'app desktop senza API né database ne sfrutta poco le
+funzioni, mentre aggiunge vincoli su versioni di Java e JavaFX e sulla creazione del pacchetto. Se
+servirà sincronizzare i profili, Quarkus potrà stare in un server separato. `layout`, `ssh` e
+`vault` restano indipendenti da qualunque framework.
+
+**Librerie native e Gradle.** JavaFX e GhosttyFX scelgono l'artefatto nativo con profili Maven, che
+Gradle non applica. `build.gradle.kts` dichiara quindi quelli per Linux x86_64.
+
+## 4. Java 27
+
+JDK 27 non rende definitiva alcuna nuova funzionalità del *linguaggio*: le novità utili a noi sono
+in preview. Il progetto usa `--enable-preview` in compilazione, test ed esecuzione. Le classi
+compilate così funzionano **solo** con JDK 27, quindi ogni passaggio di versione richiede una
+revisione. L'app distribuita dovrà includere il proprio runtime.
+
+| Funzionalità | Stato in 27 | Uso previsto |
+|---|---|---|
+| Lazy Constants (JEP 531) | Terza preview | Già in `LocalTerminal` |
+| Structured Concurrency (JEP 533) | Settima preview | Non usata in M3: interruzione e timeout di MINA bastano. Da valutare dove serviranno attività parallele |
+| Pattern sui tipi primitivi (JEP 532) | Quinta preview | Solo dove migliora la leggibilità |
+| PEM (JEP 538) | Terza preview | Solo chiavi PEM standard; quelle in formato OpenSSH le legge MINA SSHD |
+| Compact Object Headers (JEP 534) | Attivo per default | Nessun codice necessario |
+| Virtual thread, record, sealed, pattern matching, `_` | Definitivi | Base del codice |
+
+Vector API (JEP 537) non porta vantaggi a questo progetto.
+
+## 5. Architettura
+
+Un solo modulo Gradle, diviso in package. JavaFX si carica dal **module path**, la configurazione
+supportata. L'app e le altre librerie restano nel classpath: GhosttyFX e pty4j non sono moduli, e
+dal nome del JAR nativo di GhosttyFX non si ricava un nome di modulo valido. `jpackage` (M5) dovrà
+mantenere questa separazione.
+
+`TesseraApp` crea i servizi e li passa nei costruttori. Ogni pannello gestisce la propria sessione.
+
+```
+app.tessera
+├── layout      albero degli split e operazioni (Java puro)
+├── workspace   tab, pannelli, focus, proprietà delle sessioni
+├── ui          finestra, barra dei tab, pannelli, drag & drop, dialoghi
+├── terminal    adattatori Terminal: LocalTerminal, SshTerminal
+├── ssh         connessione, autenticazione, known_hosts, jump host
+├── profile     profili locali e SSH, gruppi, salvataggio
+└── vault       cifratura, blocco e sblocco, segreti
+```
+
+### Layout
+
+```java
+sealed interface LayoutNode permits Leaf, Split {}
+record Leaf(PaneId pane) implements LayoutNode {}
+record Split(Axis axis, List<Child> children) implements LayoutNode {}
+record Child(LayoutNode node, double weight) {}
+```
+
+- Operazioni pure: `insert`, `remove`, `swap`, `resize`, `neighbor`. Uno spostamento fra tab è una
+  sola operazione che aggiorna entrambi gli alberi, oppure nessuno dei due.
+- Invarianti: ogni `PaneId` compare una volta sola, la somma dei pesi è 1, ogni split ha almeno due
+  figli e uno split non contiene direttamente un altro split con lo stesso asse.
+- `Workspace` contiene tutti i tab ed è immutabile: ogni operazione restituisce un nuovo stato
+  completo. `WorkspaceView` lo mostra e possiede i terminali, che chiude solo quando il loro pannello
+  esce dallo stato o quando si chiude la finestra.
+- Le viste di tutti i tab stanno in **un'unica area** (`LayoutArea`). Uno spostamento cambia solo
+  posizione e visibilità: la vista non cambia contenitore e la sessione non viene toccata.
+- Ogni pannello ha una piccola intestazione da trascinare, perché nell'area del terminale il mouse
+  serve per la selezione e per le applicazioni.
+- Il trascinamento (`DragGesture`) usa i normali eventi del mouse, non il drag & drop di sistema: gli
+  spostamenti restano nella finestra. Fino al rilascio lo stato non cambia. Anche il tab aperto
+  fermandosi sulla sua intestazione è solo un'anteprima, quindi annullare non richiede ripristini.
+
+### Interfaccia
+
+- Tutta la UI è scritta **in Java**, senza FXML né `javafx-fxml`: tab, split e terminali cambiano
+  durante l'uso, i moduli previsti sono pochi e il compilatore controlla i riferimenti.
+- Ogni schermata è una classe che riceve i servizi nel costruttore. La logica (validazione,
+  salvataggio) resta fuori dalle classi della UI, così si può testare senza aprire finestre.
+- I campi dei moduli (etichetta, controllo, errore) usano pochi componenti comuni. Per le conferme
+  semplici si usa `Alert`.
+- Colori, spaziature e temi stanno nei file CSS, non nel codice. I colori dentro il terminale si
+  impostano con `TerminalTheme` di GhosttyFX.
+
+### Thread
+
+- La UI si modifica solo sul thread JavaFX.
+- GhosttyFX apre il terminale su un thread in background e lo interrompe se il pannello si chiude.
+  La connessione SSH parte da lì. Le richieste compaiono nel pannello (`UserPrompts`), sul thread
+  JavaFX, e si possono annullare.
+- Solo il pannello in uso può dare il focus a una richiesta. Per saperlo si usa il `focusOwner`
+  della scena: `isFocusWithin()` diventa falso quando è attiva un'altra finestra.
+- Chiudere un pannello durante la connessione annulla l'operazione e libera ogni risorsa.
+
+### Profili e credenziali
+
+- `Credential` è separata da `HostProfile`: più host possono usare la stessa credenziale.
+- `sealed interface Credential permits PasswordCredential, KeyCredential, AgentCredential`.
+- I profili (host, porta, utente, gruppo, jump host e, da M4, ID della credenziale) stanno in
+  `~/.config/tessera/profiles.json`, senza segreti.
+- I segreti stanno in `~/.local/share/tessera/vault.json`. Si rispettano `XDG_CONFIG_HOME` e
+  `XDG_DATA_HOME`.
+- Per le chiavi private salviamo di norma il percorso e, se serve, la passphrase nel vault.
+  Importare la chiave stessa nel vault sarà facoltativo.
+
+### Vault
+
+- La password principale genera con Argon2id una chiave che cifra una chiave dati casuale. Cambiare
+  la password non richiede quindi di cifrare di nuovo tutto. Se però la vecchia password è
+  compromessa, va rigenerata anche la chiave dati.
+- AES-256-GCM con un nonce nuovo a ogni salvataggio. L'intestazione (versione, salt e parametri) è
+  autenticata come AAD. Parametri iniziali da misurare: 64 MiB, 3 passaggi, parallelismo 1. In
+  lettura si accettano solo valori entro limiti massimi prefissati.
+- Salvataggio atomico (file temporaneo, `fsync`, rinomina), con permessi `0600` e cartella `0700`.
+- Blocco manuale e per inattività. Le sessioni già aperte restano attive.
+- Nessun recupero se si perde la password principale.
+- I segreti non finiscono mai in log, eccezioni o `toString()`. Azzerare gli array riduce
+  l'esposizione, ma la JVM e le librerie possono tenerne copie: il vault protegge i **dati su
+  disco**, non da un processo ostile che gira con lo stesso utente.
+
+### SSH
+
+- Ordine in modalità automatica: agent, chiave, keyboard-interactive, password, secondo i metodi
+  ammessi dal server. Se l'utente sceglie un metodo, si usa solo quello.
+- Host sconosciuto: si mostra l'impronta SHA-256 e si chiede conferma. Chiave cambiata o revocata:
+  connessione bloccata, senza un pulsante per ignorare il problema.
+- Password e chiavi non vengono mai inviate prima di aver verificato l'host. Con un jump host si
+  verificano entrambe le chiavi e le credenziali di un host non vengono mai provate sull'altro.
+- Canale shell con PTY `xterm-256color`, ridimensionamento, keepalive e timeout. Alla disconnessione
+  il pannello resta aperto e propone di riconnettersi.
+- L'inoltro dell'agent resta disattivato.
+- Ogni host della catena ha un proprio client MINA. Per il jump host si apre una porta su
+  `127.0.0.1`, attiva fino alla fine della connessione. Altri utenti del computer potrebbero
+  raggiungere il server SSH di destinazione tramite quella porta, ma dovrebbero comunque autenticarsi.
+- Se un host è noto, anche una chiave di un tipo nuovo conta come cambiata. Al server si chiede una
+  chiave di un tipo già noto; questo non limita le chiavi dell'utente. I certificati degli host non
+  sono supportati.
+- L'agent si usa con i socket Unix di Java, senza librerie native. Il file di chiave si legge solo se
+  l'agent non basta. In automatico si provano anche le chiavi predefinite non cifrate.
+- Il server ha 30 secondi per rispondere, esclusi i tempi di risposta dell'utente.
+- Nei testi inviati dal server per l'accesso interattivo si tolgono i caratteri di controllo.
+- `~/.ssh/config` non viene letto.
+
+## 6. Tappe
+
+Ogni tappa termina con un'app utilizzabile e con i test superati. Le stime, in giornate di lavoro,
+sono indicative.
+
+### M0 · Fondamenta (fatta)
+Progetto, build e terminale locale in una finestra. Vedi la sezione 8.
+
+### M1 · Terminale solido e prova di spostamento (codice e test automatici fatti)
+- **Decisione:** le viste si spostano direttamente da un contenitore all'altro. Il piano B non serve.
+- `TerminalPane` contiene vista e sessione, mostra uscita ed errori e permette di riavviare.
+- `TerminalSession` è l'interfaccia comune: la userà anche `SshTerminal` in M3.
+- Chiusura locale: `SIGHUP`, poi `SIGKILL` alla shell se dopo un secondo è ancora attiva. I processi
+  staccati apposta (per esempio con `nohup` o `setsid`) non vengono cercati né terminati.
+- `Appearance` definisce font e tema.
+
+**Criterio raggiunto:** dopo 20 spostamenti il PID non cambia, e i test di chiusura non lasciano
+processi attivi.
+
+**Da provare a mano:** tasti morti e AltGr con una tastiera vera, mouse, selezione, copia e incolla,
+`vim` e `tmux` (non installati sul computer di sviluppo).
+
+### M2 · Tab, split e spostamenti (codice e test automatici fatti)
+- Tab: nuovo, chiudi, rinomina, riordina. Split nelle quattro direzioni, divisori trascinabili, focus
+  per direzione, ingrandimento.
+- Trascinamento: pannello accanto a un altro o scambiato con esso, su un altro tab, in un nuovo tab;
+  tab riordinato o unito a un altro. `Esc` annulla.
+- Ogni tipo di spostamento è disponibile anche da menu. Da menu, spostare un pannello o unire un tab
+  a un altro lo mette sempre a destra del pannello attivo di destinazione.
+- Conferma prima di chiudere un pannello, un tab o la finestra con programmi in esecuzione. Il
+  controllo cerca processi figli della shell, anche in background. Non rileva i programmi avviati
+  con `exec`, che sostituiscono la shell.
+
+| Scorciatoia | Azione |
+|---|---|
+| `Ctrl+Shift+T` / `Ctrl+Shift+W` | Nuovo tab / chiudi pannello |
+| `Ctrl+Shift+E` / `Ctrl+Shift+O` | Dividi a destra / sotto |
+| `Alt+frecce` / `Alt+Shift+frecce` | Cambia pannello / scambia con il vicino |
+| `Ctrl+Shift+M` | Ingrandisci o ripristina |
+| `Ctrl+Shift+N` | Sposta il pannello in un nuovo tab |
+| `Ctrl+PagSu` / `Ctrl+PagGiù` | Tab precedente / successivo |
+| `Ctrl+Shift+PagSu` / `Ctrl+Shift+PagGiù` | Sposta il tab a sinistra / a destra |
+| `Ctrl+Shift+R` | Rinomina il tab |
+
+Queste combinazioni non arrivano ai programmi nel terminale. In M5 saranno configurabili.
+
+**Criterio raggiunto nei test:** gli spostamenti conservano sessione, testo e focus, e un rilascio
+annullato non cambia nulla.
+
+**Da provare a mano:** trascinamento con un mouse vero, scorciatoie con una tastiera vera, uso con
+molti tab (oltre la larghezza della finestra non c'è ancora lo scorrimento).
+
+### M3 · SSH (codice e test automatici fatti)
+- Terminali SSH con agent, chiavi, accesso interattivo (MFA) e password; `known_hosts`; un jump host;
+  riconnessione.
+- Host salvati con gruppi e ricerca, e connessione rapida (`utente@host:porta`). Si aprono con **Host
+  SSH** o `Ctrl+Shift+H`.
+- `profiles.json` non contiene password e si salva in un solo passaggio. Se non è leggibile, l'app non
+  lo sovrascrive.
+- Le credenziali si inseriscono al momento e **non vengono salvate**.
+- Un terminale SSH aperto conta sempre come attivo, quindi prima di chiuderlo si chiede conferma.
+
+**Criterio raggiunto nei test:** coperti i metodi di autenticazione, host sconosciuto, chiave
+cambiata, jump host, annullamento e ridimensionamento.
+
+**Da provare a mano:** i tuoi server, MFA reale, la finestra degli host e la scelta del file.
+
+### M4 · Vault e gestione delle credenziali (5-6 giorni)
+- Vault come descritto sopra, con schermate per creare, modificare, eliminare e associare
+  credenziali e per cambiare la password principale.
+- Eliminare una credenziale in uso mostra prima gli host collegati.
+- Test: password errata, file alterato o troncato, parametri fuori limite, salvataggio interrotto,
+  nessun segreto nei log e nei profili.
+
+**Completata quando:** dopo il riavvio ci si connette sbloccando il vault, e nessun segreto di prova
+compare in chiaro nei file o nei log.
+
+### M5 · Rifinitura e distribuzione (4-5 giorni)
+- Ripristino del layout: i terminali locali ripartono con una **nuova** shell, quelli SSH chiedono
+  prima di riconnettersi. I processi terminati con l'app non si possono recuperare.
+- Impostazioni e scorciatoie configurabili, controllo dei conflitti con quelle del terminale.
+- Pacchetto `.deb` con `jpackage` e runtime incluso; avviso con le licenze di terze parti.
+
+**Totale indicativo dopo M0:** 24-31 giornate.
+
+### Dopo la prima versione
+SFTP, port forwarding, riuso delle connessioni SSH, importazione da `~/.ssh/config` e da Tabby,
+Secret Service, finestre multiple, Windows e macOS.
+
+## 7. Rischi
+
+| Rischio | Come lo affrontiamo |
+|---|---|
+| JavaFX non disegna le emoji su questo sistema | Da valutare dopo M2: font monocromatico incluso nell'app o supporto futuro in JavaFX |
+| La cronologia di GhosttyFX è fissa (10 MB) | Da proporre al progetto GhosttyFX; non modifichiamo le sue parti interne |
+| GhosttyFX è giovane e usa codice nativo (un errore può chiudere l'app) | Versione fissata, prove di carico, uso confinato, JediTermFX come piano B |
+| Le API in preview cambiano in JDK 28 | Pochi punti di utilizzo e JDK fissato |
+| Formati delle chiavi non gestiti | Ed25519, ECDSA e RSA cifrate in formato OpenSSH provate; sshj come piano B |
+| Wayland | Finora provato solo su X11 |
+
+## 8. Verifiche già fatte
+
+- `./gradlew build` riesce con JDK 27, Gradle 9.9.3 e le preview attive.
+- Il test esegue un comando su un PTY reale e ne controlla dimensioni e output UTF-8.
+- `./gradlew run` apre l'app e mostra il prompt della shell, senza avvisi sulla configurazione di
+  JavaFX.
+- Chiudendo la finestra terminano sia l'app sia la shell, con codice di uscita 0.
+- **pty4j:** imposta le dimensioni subito *dopo* l'avvio del processo. Un comando molto rapido può
+  leggere `0 0`; quando `open()` ritorna, la dimensione è corretta.
+
+### Risultati di M1
+
+11 test automatici, eseguiti cinque volte di seguito senza errori. Quelli della UI richiedono un
+display e aprono brevemente alcune finestre. Le immagini finiscono in `build/snapshots`.
+
+- **Spostamenti:** 20, fra due split e due tab, con `top` attivo. Ogni volta: stesso PID, una sola
+  sessione, dimensioni del PTY uguali a quelle della vista, nuovo output, vista non vuota e focus
+  mantenuto. Alcune immagini sono state controllate a occhio. Fra lo spostamento e il nuovo disegno
+  del programma può vedersi per un attimo il contenuto con la vecchia larghezza.
+- **Chiusura:** terminano una bash interattiva con i suoi processi, un programma che ignora `SIGHUP`
+  e `SIGTERM`, e una sessione chiusa mentre si sta aprendo.
+- **Tastiera:** lettere accentate, `@ # € { ~`, testo composto, `Ctrl+C` e freccia in su arrivano
+  corretti. Sono eventi JavaFX simulati e non sostituiscono la prova con una tastiera vera.
+- **Output:** 200.000 righe ricevute fino alla fine in circa 0,1 secondi (una misura). Corretti
+  anche grassetto, corsivo, truecolor, caratteri giapponesi e bordi.
+
+**Limiti trovati:**
+- **Emoji:** occupano lo spazio giusto ma non si vedono. Su questo sistema non le disegna neanche un
+  semplice testo JavaFX, e JavaFX non elenca il font Noto Color Emoji, che pure è installato.
+- **Cronologia:** GhosttyFX la limita a 10 MB e `TerminalView` non permette di cambiarla. Nella
+  prova con righe molto corte ne sono rimaste circa 8.700; il numero varia con il contenuto.
+
+### Risultati di M2
+
+49 test in tutto, compresi quelli di M1, eseguiti cinque volte di seguito senza errori.
+
+- **Modello:** 30 test. Dieci sequenze casuali, 20.000 operazioni in tutto: dopo ognuna non mancano
+  pannelli, non ce ne sono di doppi e lo spazio è tutto occupato.
+- **Interfaccia:** 8 test con shell vere, con eventi simulati inviati solo alla finestra di prova.
+  Sette spostamenti di fila con quattro shell: stessi PID, nessuna sessione riaperta, focus giusto,
+  dimensioni del PTY del pannello attivo uguali alla vista. Alla fine il testo è ancora presente.
+- **Annullamento:** `Esc` durante l'anteprima, rilascio fuori dalla finestra o sul pannello stesso,
+  movimento troppo breve e rilascio perso lasciano lo stato invariato.
+- **App vera:** chiusura normale senza processi rimasti. Con un programma attivo compare la conferma;
+  annullando, app e programma restano attivi. Il pulsante **Chiudi** della finestra di conferma non è
+  stato premuto: nei test la risposta è simulata.
+- **Corretto da M1:** una sessione che termina in secondo piano non prende più il focus.
+
+Per leggere il testo del terminale, i test usano un metodo interno di GhosttyFX: aggiornando la
+libreria potrebbe servire adattarli. Il codice dell'app usa solo le API pubbliche.
+
+### Risultati di M3
+
+88 test in tutto, nessuno saltato. La suite finale è passata in quindici esecuzioni consecutive.
+
+- **Librerie:** senza Bouncy Castle MINA non gestisce Ed25519; basta `bcprov`. L'agent funziona senza
+  `tomcat-apr`.
+- **Connessioni:** 18 test su SSH e `known_hosts`. Usano server, chiavi e agent temporanei, non i file
+  in `~/.ssh`. La prova con OpenSSH copre chiave, shell, ridimensionamento e codice di uscita. Password,
+  MFA e jump host sono provati con il server incluso in MINA.
+- **Sicurezza:** se l'host non è confermato o la sua chiave è cambiata, il server non riceve password.
+  Con il jump host, ogni server riceve solo la propria.
+- **Interfaccia:** conferma dell'host, password errata e poi corretta, scrittura, spostamento, seconda
+  connessione con uno split, caduta del server e riconnessione.
+- **Profili:** provati anche file danneggiati, salvataggi non riusciti e link simbolici.
+
+**Errori trovati e corretti prima della consegna:**
+- GhosttyFX non chiama `flush()`: i tasti non arrivavano al server.
+- Il tipo di chiave noto dell'host limitava anche le chiavi dell'utente, dalla seconda connessione.
+- Un thread poteva usare un pannello prima che fosse pronto, e la richiesta non compariva.
+- Una richiesta comparsa mentre era attiva un'altra finestra non riceveva il focus.
+
+**Test instabili:** durante il lavoro alcune esecuzioni sono fallite. Le cause individuate: il focus
+della finestra, una corsa nel test di M1 e il gestore delle finestre, che a volte non attivava la
+seconda. Per i trascinamenti simulati, la spiegazione più probabile è il mouse reale. Ora le finestre
+di test ignorano mouse e tastiera reali (`IsolatedInput`): un'esecuzione con 72 eventi reali bloccati,
+tra cui 14 movimenti del mouse, è passata.
+
+**Non ancora verificati:** le prove manuali di M1, M2 e M3, Argon2id, Wayland e `jpackage`. I tempi
+di timeout e keepalive sono impostati, ma non provati con una rete che smette di rispondere.
+
+## 9. Decisioni confermate il 30/11/2026
+
+| # | Domanda | Decisione |
+|---|---|---|
+| 1 | Va bene il nome Tessera? | Sì |
+| 2 | Quali sistemi nella prima versione? | Solo Linux x86_64 |
+| 3 | Va bene usare le preview, che legano l'app a JDK 27? | Sì, in pochi punti |
+| 4 | Dove salvare i segreti? | Vault con password principale; portachiavi di sistema più avanti |
+| 5 | "Spostare le finestre" include il distacco in un'altra finestra del desktop? | No: solo fra split e tab della stessa finestra |
+| 6 | Uno split apre una nuova sessione o duplica quella attuale? | Nuova sessione con lo stesso profilo; per SSH una nuova connessione |
+| 7 | Servono subito SFTP, port forwarding o l'importazione da Tabby? | No |
+
+## Fonti
+
+- Tabby: `HACKING.md` e i sorgenti in `tabby/` (`splitTab.component.ts`, `app.service.ts`,
+  `vault.service.ts`, `tabby-ssh/src`, `tabby-local/src/session.ts`)
+- [Quarkus FX](https://docs.quarkiverse.io/quarkus-fx/dev/index.html) (valutato e non usato)
+- [Compatibilità di Gradle](https://docs.gradle.org/9.9.0/userguide/compatibility.html)
+- [Java 27 su InfoQ](https://www.infoq.com/news/2026/09/java27-released/)
+- [Note di JavaFX 27](https://github.com/openjdk/jfx/blob/jfx27/doc-files/release-notes-27.md)
+- [GhosttyFX](https://github.com/vlaaad/ghosttyfx)
+- [JediTermFX](https://github.com/techsenger/jeditermfx)
+- [pty4j](https://github.com/JetBrains/pty4j)
+- [Apache MINA SSHD](https://github.com/apache/mina-sshd)
