@@ -4,12 +4,14 @@ import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
 import app.tessera.ssh.SshHost;
 import app.tessera.vault.Vault;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
@@ -28,15 +30,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /** Lists, edits and opens the saved hosts, and connects to hosts that are not saved. */
 public final class HostsPane extends BorderPane {
 
+    /** Opening more hosts than this needs a confirmation. */
+    private static final int MAX_UNCONFIRMED = 5;
     private static final Logger LOG = LoggerFactory.getLogger(HostsPane.class);
 
     private sealed interface Row {
@@ -55,8 +59,8 @@ public final class HostsPane extends BorderPane {
     private final Vault vault;
     private final Path home;
     private final Runnable onCredentials;
-    private final Predicate<String> confirmation;
-    private final Consumer<HostProfile> onConnect;
+    private final BiPredicate<String, String> confirmation;
+    private final Consumer<List<HostProfile>> onConnect;
     private final Consumer<SshHost> onQuickConnect;
 
     private final TextField quick = new TextField();
@@ -70,14 +74,14 @@ public final class HostsPane extends BorderPane {
      * @param tabbyChooser   lets the user pick a configuration of Tabby
      * @param home           home folder, where the hosts to import usually are
      * @param onCredentials  opens the window that manages the credentials
-     * @param confirmation asks the user a question and returns whether to go on
-     * @param onConnect      opens a saved host
+     * @param confirmation   asks the user a question, given the name of the action, and returns whether to go on
+     * @param onConnect      opens one or more saved hosts, in the order of the list
      * @param onFiles        opens a saved host and its files
      * @param onQuickConnect opens a host that is not saved
      */
     public HostsPane(ProfileStore store, String defaultUser, Function<String, Optional<Path>> keyChooser,
                      Supplier<Optional<Path>> tabbyChooser, Vault vault, Path home, Runnable onCredentials,
-                     Predicate<String> confirmation, Consumer<HostProfile> onConnect,
+                     BiPredicate<String, String> confirmation, Consumer<List<HostProfile>> onConnect,
                      Consumer<HostProfile> onFiles, Consumer<SshHost> onQuickConnect) {
         this.store = store;
         this.defaultUser = defaultUser;
@@ -97,12 +101,13 @@ public final class HostsPane extends BorderPane {
         search.setPromptText("Cerca per nome, gruppo, host o utente");
         search.textProperty().subscribe((_, _) -> refresh(null));
         list.setId("host-list");
+        list.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         list.setCellFactory(_ -> new Cell());
         list.setPlaceholder(new Label("Nessun host"));
         list.setOnKeyPressed(event -> {
             if (event.getCode() == KeyCode.ENTER) {
                 event.consume();
-                selected().ifPresent(this::connect);
+                connect(selectedHosts());
             }
         });
         VBox.setVgrow(list, Priority.ALWAYS);
@@ -113,15 +118,21 @@ public final class HostsPane extends BorderPane {
         var duplicate = button("Duplica", "duplicate-button", () -> selected().ifPresent(this::duplicate));
         duplicate.setTooltip(new Tooltip("Crea un nuovo host con le stesse impostazioni"));
         var delete = button("Elimina", "delete-button", () -> selected().ifPresent(this::delete));
-        var connect = button("Connetti", "connect-button", () -> selected().ifPresent(this::connect));
+        var connect = button("Connetti", "connect-button", () -> connect(selectedHosts()));
+        connect.setTooltip(new Tooltip("Apre un tab per ogni host selezionato. "
+                + "Per sceglierne più di uno usa Ctrl o Maiusc"));
         var files = button("File", "files-button", () -> selected().ifPresent(onFiles));
         files.setTooltip(new Tooltip("Apre l'host con il gestore file"));
-        var noHost = list.getSelectionModel().selectedItemProperty().map(row -> !(row instanceof HostRow)).orElse(true);
-        edit.disableProperty().bind(noHost);
-        duplicate.disableProperty().bind(noHost);
-        delete.disableProperty().bind(noHost);
-        connect.disableProperty().bind(noHost);
-        files.disableProperty().bind(noHost);
+        var count = Bindings.createIntegerBinding(() -> selectedHosts().size(),
+                list.getSelectionModel().getSelectedItems());
+        var notOne = count.isNotEqualTo(1);
+        connect.textProperty().bind(Bindings.createStringBinding(
+                () -> count.get() > 1 ? "Connetti (" + count.get() + ")" : "Connetti", count));
+        edit.disableProperty().bind(notOne);
+        duplicate.disableProperty().bind(notOne);
+        delete.disableProperty().bind(notOne);
+        connect.disableProperty().bind(count.isEqualTo(0));
+        files.disableProperty().bind(notOne);
         var buttons = new HBox(8, button("Nuovo", "new-button", () -> showEditor("Nuovo host", null, null)), edit,
                 duplicate, delete,
                 button("Importa…", "import-button", this::importHosts), spacer(), files, connect);
@@ -149,7 +160,7 @@ public final class HostsPane extends BorderPane {
     }
 
     private void refresh(HostProfile toSelect) {
-        var wanted = toSelect != null ? Optional.of(toSelect) : selected();
+        var wanted = toSelect != null ? List.of(toSelect) : selectedHosts();
         var words = search.getText().toLowerCase(Locale.ROOT).strip().split("\\s+");
         var rows = new ArrayList<Row>();
         String group = "";
@@ -163,10 +174,9 @@ public final class HostsPane extends BorderPane {
             }
             rows.add(new HostRow(profile));
         }
+        list.getSelectionModel().clearSelection();
         list.getItems().setAll(rows);
-        wanted.map(HostRow::new).filter(rows::contains).ifPresentOrElse(
-                row -> list.getSelectionModel().select(row),
-                () -> list.getSelectionModel().clearSelection());
+        wanted.stream().map(HostRow::new).filter(rows::contains).forEach(list.getSelectionModel()::select);
     }
 
     private static boolean matches(HostProfile profile, String[] words) {
@@ -175,14 +185,24 @@ public final class HostsPane extends BorderPane {
         return Stream.of(words).allMatch(text::contains);
     }
 
+    /** The selected host, if there is only one. */
     private Optional<HostProfile> selected() {
-        return list.getSelectionModel().getSelectedItem() instanceof HostRow(var profile)
-                ? Optional.of(profile)
-                : Optional.empty();
+        var hosts = selectedHosts();
+        return hosts.size() == 1 ? Optional.of(hosts.getFirst()) : Optional.empty();
     }
 
-    private void connect(HostProfile profile) {
-        onConnect.accept(profile);
+    /** The selected hosts, in the order of the list. A selection can also contain the names of groups. */
+    private List<HostProfile> selectedHosts() {
+        return list.getSelectionModel().getSelectedItems().stream()
+                .filter(HostRow.class::isInstance).map(row -> ((HostRow) row).profile())
+                .toList();
+    }
+
+    private void connect(List<HostProfile> hosts) {
+        if (!hosts.isEmpty() && (hosts.size() <= MAX_UNCONFIRMED || confirmation.test(
+                "Connettersi a " + hosts.size() + " host? Ognuno si apre in un nuovo tab.", "Connetti"))) {
+            onConnect.accept(hosts);
+        }
     }
 
     private void quickConnect() {
@@ -237,7 +257,7 @@ public final class HostsPane extends BorderPane {
     }
 
     private void delete(HostProfile profile) {
-        if (confirmation.test("Eliminare l'host \"" + profile.name() + "\"? Non si può annullare.")) {
+        if (confirmation.test("Eliminare l'host \"" + profile.name() + "\"? Non si può annullare.", "Elimina")) {
             attempt(() -> {
                 store.delete(profile.id());
                 showList(null);
@@ -281,8 +301,10 @@ public final class HostsPane extends BorderPane {
             setAlignment(Pos.CENTER_LEFT);
             setOnMouseClicked(event -> {
                 if (event.getButton() == MouseButton.PRIMARY && event.getClickCount() == 2
+                        // These keys change the selection, also with quick clicks.
+                        && !event.isShortcutDown() && !event.isShiftDown()
                         && getItem() instanceof HostRow(var profile)) {
-                    connect(profile);
+                    connect(List.of(profile));
                 }
             });
         }
