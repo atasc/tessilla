@@ -16,7 +16,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.util.Optional;
+import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -27,10 +28,13 @@ import java.util.Set;
 public final class LayoutStore implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(LayoutStore.class);
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
+    private static final int SINGLE_WINDOW_VERSION = 1;
+    static final int MAX_WINDOWS = 10;
     private static final long MAX_FILE_BYTES = 1024 * 1024;
 
-    private record Contents(int version, SavedWorkspace workspace) {
+    /** @param workspace the only window, in files of version 1 */
+    private record Contents(int version, SavedWorkspace workspace, List<SavedWorkspace> windows) {
     }
 
     private final JsonMapper json = JsonMapper.builder()
@@ -56,31 +60,38 @@ public final class LayoutStore implements AutoCloseable {
         return lock != null;
     }
 
-    public Optional<SavedWorkspace> load() {
+    /** The saved windows, or an empty list. */
+    public List<SavedWorkspace> load() {
         if (!isOwner() || !Files.exists(file)) {
-            return Optional.empty();
+            return List.of();
         }
         try {
             if (Files.size(file) > MAX_FILE_BYTES) {
                 throw new IOException("File too large");
             }
             var contents = json.readValue(Files.readAllBytes(file), Contents.class);
-            if (contents == null || contents.version() != VERSION) {
-                throw new IOException("Unsupported version");
+            if (contents != null && contents.version() == SINGLE_WINDOW_VERSION && contents.workspace() != null) {
+                return List.of(contents.workspace());
             }
-            return Optional.ofNullable(contents.workspace());
+            if (contents == null || contents.version() != VERSION || contents.windows() == null
+                    || contents.windows().stream().anyMatch(Objects::isNull) || contents.windows().size() > MAX_WINDOWS) {
+                throw new IOException("Unsupported version or contents");
+            }
+            return contents.windows();
         } catch (IOException | JacksonException e) {
             LOG.warn("Ignoring the saved layout: {}", e.getClass().getSimpleName());
-            return Optional.empty();
+            return List.of();
         }
     }
 
-    public void save(SavedWorkspace workspace) {
+    /** Saves the first windows, up to the greatest number that can be loaded. */
+    public void save(List<SavedWorkspace> windows) {
         if (!isOwner()) {
             return;
         }
         try {
-            PrivateFile.replace(file, json.writeValueAsBytes(new Contents(VERSION, workspace)));
+            PrivateFile.replace(file, json.writeValueAsBytes(new Contents(VERSION, null,
+                    windows.stream().limit(MAX_WINDOWS).toList())));
         } catch (IOException | JacksonException e) {
             LOG.warn("Could not save the layout", e);
         }

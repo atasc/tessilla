@@ -15,8 +15,8 @@ codice, aspetto e icone propri. La cartella `tabby/` serve solo da consultazione
 Git. Se in futuro si riutilizzasse codice di Tabby (licenza MIT), andrebbe mantenuta la sua nota di
 copyright.
 
-Fuori dalla prima versione: SFTP, port forwarding, X11, seriale, telnet, plugin, sincronizzazione,
-importazione da Tabby, login script e macro.
+Fuori dalla prima versione: X11, seriale, telnet, plugin, sincronizzazione, login script e macro. SFTP
+è stato aggiunto in M6; port forwarding, riuso delle connessioni, importazione e più finestre in M7.
 
 ## 2. Cosa abbiamo imparato da Tabby
 
@@ -27,7 +27,7 @@ importazione da Tabby, login script e macro.
 | Spostamento | Zone di rilascio sui bordi; `Ctrl+Shift` mostra le maniglie dei pannelli | Cinque zone per pannello (quattro bordi e centro, che scambia) e rilascio sulla barra dei tab |
 | Altre operazioni | Dividere un tab in più tab, riunire i tab, massimizzare, navigare per direzione | Massimizzazione e navigazione in M2; riunire e separare i tab dopo la prima versione |
 | SSH | Prova più metodi di autenticazione e gestisce il successo parziale (MFA) | Stessa capacità, con l'autenticazione di Apache MINA SSHD |
-| Riuso SSH | Più shell sulla stessa connessione, distinta anche per proxy e jump host | Dopo la prima versione; `SshConnection` e `SshTerminal` sono separati fin da subito |
+| Riuso SSH | Più shell sulla stessa connessione, distinta anche per proxy e jump host | Fatto in M7: si condividono solo connessioni con percorso, accesso e porte uguali |
 | Chiavi degli host | Archivio proprio, per host, porta e tipo di chiave | File `known_hosts` di OpenSSH; una chiave cambiata **blocca** la connessione |
 | Vault | PBKDF2-SHA512 (100.000 iterazioni) e AES-256-CBC, senza autenticazione del contenuto | Argon2id e AES-256-GCM, che rileva le manomissioni |
 | Password senza vault | Portachiavi del sistema | Opzione successiva (Secret Service) |
@@ -43,6 +43,7 @@ Versioni lette dai repository Maven e Gradle il 30/11/2026.
 | Struttura dell'app | `Application` JavaFX, servizi collegati nei costruttori, nessun framework | Provato |
 | Log | SLF4J 2.0.20 con `java.util.logging` | Provato |
 | Profili in JSON | Jackson 3.3.0 | Provato in M3 |
+| Configurazione di Tabby (YAML) | `snakeyaml-engine` 3.2, solo in lettura | Provato in M7 |
 | Test | JUnit 6.1.3 | Provato |
 | UI | JavaFX 27.0.1 (richiede JDK 25 o successivo) | Provato su Linux/X11 |
 | Emulatore | GhosttyFX 0.1.237 (MIT, motore nativo di Ghostty) | Provato in M1: spostamenti, input, `htop`, `less`, ridimensionamento. Limiti nella sezione 8 |
@@ -106,6 +107,8 @@ app.tessera
 ├── ui          finestra, barra dei tab, pannelli, drag & drop, dialoghi
 ├── terminal    adattatori Terminal: LocalTerminal, SshTerminal
 ├── ssh         connessione, autenticazione, known_hosts, jump host
+├── files       file remoti e trasferimenti SFTP
+├── importing   lettura di ~/.ssh/config e della configurazione di Tabby
 ├── profile     profili locali e SSH, gruppi, salvataggio
 └── vault       cifratura, blocco e sblocco, segreti
 ```
@@ -124,14 +127,16 @@ record Child(LayoutNode node, double weight) {}
 - Invarianti: ogni `PaneId` compare una volta sola, la somma dei pesi è 1, ogni split ha almeno due
   figli e uno split non contiene direttamente un altro split con lo stesso asse.
 - `Workspace` contiene tutti i tab ed è immutabile: ogni operazione restituisce un nuovo stato
-  completo. `WorkspaceView` lo mostra e possiede i terminali, che chiude solo quando il loro pannello
-  esce dallo stato o quando si chiude la finestra.
+  completo. `WorkspaceView` lo mostra e possiede i terminali, che chiude quando il loro pannello viene
+  chiuso o quando si chiude la finestra.
+- Ogni finestra ha il proprio `WorkspaceView`. Gli ID sono unici in tutta l'app: un tab passa a
+  un'altra finestra con la stessa disposizione, e solo lì la vista del terminale cambia contenitore.
 - Le viste di tutti i tab stanno in **un'unica area** (`LayoutArea`). Uno spostamento cambia solo
   posizione e visibilità: la vista non cambia contenitore e la sessione non viene toccata.
 - Ogni pannello ha una piccola intestazione da trascinare, perché nell'area del terminale il mouse
   serve per la selezione e per le applicazioni.
-- Il trascinamento (`DragGesture`) usa i normali eventi del mouse, non il drag & drop di sistema: gli
-  spostamenti restano nella finestra. Fino al rilascio lo stato non cambia. Anche il tab aperto
+- Il trascinamento (`DragGesture`) usa i normali eventi del mouse, non il drag & drop di sistema:
+  trascinando si resta nella finestra; per passare a un'altra si usa il menu. Fino al rilascio lo stato non cambia. Anche il tab aperto
   fermandosi sulla sua intestazione è solo un'anteprima, quindi annullare non richiede ripristini.
 
 ### Interfaccia
@@ -211,7 +216,12 @@ record Child(LayoutNode node, double weight) {}
   l'agent non basta. In automatico si provano anche le chiavi predefinite non cifrate.
 - Il server ha 30 secondi per rispondere, esclusi i tempi di risposta dell'utente.
 - Nei testi inviati dal server per l'accesso interattivo si tolgono i caratteri di controllo.
-- `~/.ssh/config` non viene letto.
+- **Connessioni condivise** (`ConnectionPool`): si riusa una connessione solo se percorso, accesso e porte
+  sono uguali. Terminali aperti insieme aspettano lo stesso accesso. Se il server rifiuta un'altra
+  shell, si apre una nuova connessione. L'ultimo terminale chiuso la termina.
+- **Porte inoltrate:** per default ascoltano solo su `127.0.0.1`. Dal server si accettano solo le
+  connessioni per le porte remote attive (`IncomingFilter`); ogni altra richiesta viene rifiutata.
+- `~/.ssh/config` si legge solo per importare gli host, non durante la connessione.
 
 ## 6. Tappe
 
@@ -256,9 +266,14 @@ processi attivi.
 | `Ctrl+PagSu` / `Ctrl+PagGiù` | Tab precedente / successivo |
 | `Ctrl+Shift+PagSu` / `Ctrl+Shift+PagGiù` | Sposta il tab a sinistra / a destra |
 | `Ctrl+Shift+R` | Rinomina il tab |
+| `Ctrl+Shift+S` / `Ctrl+Shift+G` | Mostra o nasconde i file remoti / le porte inoltrate |
+| `Ctrl+Shift+I` | Nuova finestra |
+| `Ctrl+Shift+J` | Sposta il pannello in una nuova finestra |
+| `Ctrl+Shift+Q` | Esci da Tessera, chiudendo tutte le finestre |
 
 Queste sono le combinazioni predefinite e non arrivano ai programmi nel terminale. Si cambiano nelle
-impostazioni (`Ctrl+Shift+P`).
+impostazioni (`Ctrl+Shift+P`). Se una combinazione scelta dall'utente è uguale a quella predefinita di
+un altro comando, vale la scelta dell'utente e l'altro comando resta senza scorciatoia.
 
 **Criterio raggiunto nei test:** gli spostamenti conservano sessione, testo e focus, e un rilascio
 annullato non cambia nulla.
@@ -303,7 +318,8 @@ e dopo una sospensione.
   test le confronta con quelle di GhosttyFX. I conflitti con il desktop non si possono rilevare.
 - **Layout** (`~/.local/state/tessera/layout.json`): contiene disposizione, nomi dei tab e tipo di
   sessione, con l'ID dell'host salvato o l'indirizzo della connessione rapida. Non contiene testo dei
-  terminali né segreti. Le shell locali ripartono da capo; SSH chiede conferma. Massimo 50 pannelli.
+  terminali né segreti. Le shell locali ripartono da capo; SSH chiede conferma. Massimo 10 finestre, con
+  50 pannelli ciascuna (da M7).
   Solo la prima istanza di Tessera usa il file. Disattivando il ripristino, il file viene eliminato.
 - **Pacchetto:** `./gradlew packageDeb` crea `build/distributions/tessera_0.1.0_amd64.deb`, con runtime
   Java e JavaFX nel module path. `-PruntimeJdk=/percorso` sceglie il JDK 27 da includere.
@@ -325,11 +341,61 @@ e dopo una sospensione.
   nomi recenti (per esempio `libasound2t64`): il pacchetto è per Linux Mint 22 e Ubuntu 24.04, altri
   sistemi sono da verificare.
 
+### M6 · File remoti con SFTP (codice e test automatici fatti)
+- **Pannello** accanto al terminale SSH: navigazione, filtro, creazione, rinomina, eliminazione e
+  passaggio alla cartella del terminale, se la shell la comunica. Si apre dal menu del pannello o con
+  `Ctrl+Shift+S` e usa la connessione del terminale (`sshd-sftp`), senza un altro accesso.
+- **Trasferimenti** di file e cartelle, anche trascinando i file dal desktop: uno alla volta, con
+  avanzamento, velocità e annullamento. Per i file già presenti si sceglie se sostituire o saltare.
+- **File completi:** si scrive in un file temporaneo, rinominato solo alla fine. Un file remoto si
+  sostituisce solo con la rinomina atomica (`posix-rename`); se manca, non viene modificato. Si
+  mantengono i permessi, ma il proprietario può cambiare.
+- **Annullamento:** ogni trasferimento ha il proprio canale, chiuso per annullare anche se il server
+  non risponde. Un altro canale elimina il file temporaneo; se la connessione è caduta, può restare.
+- **Sicurezza:** i nomi del server non possono uscire dalla cartella scelta. I link dentro le cartelle
+  non si seguono. Nei download non si scrive attraverso i link locali. Limiti: 100 livelli e 100.000
+  elementi per trasferimento.
+
+**Limiti:** non si può trascinare un file dal pannello al desktop, riprendere un trasferimento o
+cambiare i permessi. Terminando la shell (`exit`) si interrompono i trasferimenti. I nomi remoti che
+non sono in UTF-8 potrebbero non funzionare.
+
+**Da provare a mano:** un server reale, il trascinamento con un mouse vero, le finestre di scelta e
+conferma, la cartella del terminale e file grandi su una rete lenta o interrotta.
+
+### M7 · Connessioni, porte, importazione e finestre (codice e test automatici fatti)
+- **Riuso delle connessioni:** uno split o un altro terminale sullo stesso host non chiede un nuovo
+  accesso. Si può disattivare per ogni host. Se cade la connessione, cadono tutti i suoi terminali.
+- **Port forwarding** locale, remoto e dinamico (SOCKS). Le porte si salvano nell'host, dove si aprono
+  alla connessione, oppure si gestiscono dal pannello **Porte inoltrate** (`Ctrl+Shift+G`). Se una porta
+  non si apre, un avviso lo segnala e il terminale funziona lo stesso.
+- **Importazione** dalla finestra degli host (**Importa…**): si vede l'elenco e si scelgono gli host. I
+  file di origine non vengono modificati.
+  - **`~/.ssh/config`:** alias, modelli, `Include` e `Match all`, con le precedenze di OpenSSH. Non si
+    esegue **mai** un comando. Si escludono gli host con `ProxyCommand`, con più di un jump host o con
+    jump host in ciclo.
+  - **Tabby:** profili SSH, gruppi, valori predefiniti, porte e jump host, anche da una configurazione
+    cifrata. Le password del vault di Tabby si importano solo se richiesto, nel vault di Tessera. Non si
+    importano le passphrase delle chiavi né gli host che usano un proxy.
+- **Più finestre:** pannelli e tab passano a un'altra finestra, nuova o già aperta, **senza interrompere
+  la sessione**. Si usano il menu del pannello o del tab e, per una nuova finestra, `Ctrl+Shift+J`.
+  - Vault, impostazioni, connessioni e layout sono comuni. Gli host si aprono nella finestra principale
+    usata per ultima.
+  - Il vault si blocca quando si chiude l'ultima finestra.
+  - Chiudendo una finestra alla volta, al riavvio si riapre **solo l'ultima**. Per ritrovarle tutte si
+    esce con `Ctrl+Shift+Q`.
+
+**Limiti:** non si può trascinare un pannello da una finestra all'altra. Le finestre non ricordano
+posizione e dimensioni. Chiudere la finestra da cui sono stati aperti host, credenziali o impostazioni
+chiude anche quella finestra secondaria, e le modifiche non salvate si perdono.
+
+**Da provare a mano:** un server reale con più terminali e porte, l'importazione dei tuoi file e lo
+spostamento fra finestre su più schermi.
+
 **Totale indicativo dopo M0:** 24-31 giornate.
 
 ### Dopo la prima versione
-SFTP, port forwarding, riuso delle connessioni SSH, importazione da `~/.ssh/config` e da Tabby,
-Secret Service, finestre multiple, Windows e macOS.
+Secret Service, trascinamento fra finestre, Windows e macOS.
 
 ## 7. Rischi
 
@@ -455,6 +521,41 @@ vecchio codice entrambi i test falliscono nel punto previsto.
 - **Trovati controllando il pacchetto:** mancavano il modulo `jdk.jfr`, richiesto da JavaFX, e le
   dipendenze GTK 3, OpenGL, Xxf86vm e Fontconfig, che `jpackage` non vede dentro i JAR.
 
+### Risultati di M6
+
+216 test in tutto, nessuno saltato. La suite finale è passata in dieci esecuzioni consecutive.
+
+- **Trasferimenti e navigazione:** provati con il server di MINA e con OpenSSH. Coprono cartelle, nomi
+  con accenti ed emoji, permessi, link ciclici o interrotti e conflitti.
+- **Casi di errore:** server bloccato, annullamento di un file da 20 GB, connessione persa, cartella
+  locale non scrivibile e server senza rinomina atomica. Il file esistente resta intatto e, se la
+  connessione è attiva, non rimangono file temporanei.
+- **Interfaccia:** provata accanto a un terminale SSH collegato al server di MINA, con un solo accesso.
+  Le finestre di scelta e il trascinamento dal desktop sono simulati.
+- **Pacchetto:** ricreato con `sshd-sftp` e la sua licenza, ma riavviato solo in M7.
+
+### Risultati di M7
+
+261 test in tutto, nessuno saltato. La suite è stata ripetuta dieci volte: **nove riuscite, una
+fallita**. Durante quella fallita il computer aveva esaurito memoria e swap, e il kernel ha chiuso altri
+programmi: l'esecuzione è durata 7 minuti invece di circa 40 secondi e il thread di JavaFX non ha
+risposto in tempo. Le otto ripetizioni successive sono riuscite. Dopo l'ultima modifica (finestre
+sfalsate) la suite è stata eseguita una sola volta, con esito positivo.
+
+- **Connessioni e porte:** accessi contemporanei, server che rifiuta altre shell e porte già occupate.
+  Un server ostile non può aprire canali non richiesti.
+- **Importazione:** i risultati di `~/.ssh/config` sono confrontati con `ssh -G`. Vault e configurazione
+  cifrata di Tabby sono provati con file creati apposta, con dati inventati; mai con file reali.
+- **Finestre:** sette spostamenti fra due finestre con una shell vera, con stesso PID, testo, focus e
+  dimensioni. Provati anche un tab ingrandito con tre pannelli, la chiusura di una finestra rimasta
+  vuota e un menu che indica una finestra già chiusa.
+- **Impostazioni (corretto):** una scorciatoia scelta dall'utente, uguale a quella di un comando nuovo,
+  rendeva illeggibile tutto il file.
+- **Pacchetto:** estratto e avviato senza installarlo, con cartelle temporanee. Legge il vecchio formato
+  del layout e apre due finestre. Nella copia precedente all'ultima modifica, chiudendone una terminano
+  solo le sue shell; con l'ultima si chiude l'app. Non sono stati provati `Ctrl+Shift+Q` e, nel
+  pacchetto, l'importazione e SSH.
+
 **Non ancora verificati:** le prove manuali indicate nelle tappe, l'installazione reale e Wayland. I tempi di
 timeout e keepalive sono impostati, ma non provati con una rete che smette di rispondere.
 
@@ -466,9 +567,9 @@ timeout e keepalive sono impostati, ma non provati con una rete che smette di ri
 | 2 | Quali sistemi nella prima versione? | Solo Linux x86_64 |
 | 3 | Va bene usare le preview, che legano l'app a JDK 27? | Sì, in pochi punti |
 | 4 | Dove salvare i segreti? | Vault con password principale; portachiavi di sistema più avanti |
-| 5 | "Spostare le finestre" include il distacco in un'altra finestra del desktop? | No: solo fra split e tab della stessa finestra |
-| 6 | Uno split apre una nuova sessione o duplica quella attuale? | Nuova sessione con lo stesso profilo; per SSH una nuova connessione |
-| 7 | Servono subito SFTP, port forwarding o l'importazione da Tabby? | No |
+| 5 | "Spostare le finestre" include il distacco in un'altra finestra del desktop? | All'inizio no; richiesto dopo M6 (vedi M7) |
+| 6 | Uno split apre una nuova sessione o duplica quella attuale? | Nuova sessione con lo stesso profilo; per SSH si riusa la connessione, se possibile (da M7) |
+| 7 | Servono subito SFTP, port forwarding o l'importazione da Tabby? | No; richiesti in seguito (vedi M6 e M7) |
 
 ## Fonti
 

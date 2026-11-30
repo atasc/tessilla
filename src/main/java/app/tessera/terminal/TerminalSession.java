@@ -1,7 +1,10 @@
 package app.tessera.terminal;
 
+import app.tessera.files.FileSource;
+import app.tessera.ssh.PortForwards;
 import io.github.vlaaad.ghosttyfx.Terminal;
 
+import java.util.Optional;
 import java.util.OptionalInt;
 
 /** A terminal backend, local or remote. Closing it must be idempotent and must not block. */
@@ -12,6 +15,16 @@ public interface TerminalSession extends Terminal {
 
     /** Whether closing the session now would interrupt a program started by the user. */
     boolean busy();
+
+    /** Access to the files of the remote host, or empty for local sessions. */
+    default Optional<FileSource> files() {
+        return Optional.empty();
+    }
+
+    /** Ports forwarded by the connection, or empty for local sessions. */
+    default Optional<PortForwards> forwards() {
+        return Optional.empty();
+    }
 
     @Override
     void close();

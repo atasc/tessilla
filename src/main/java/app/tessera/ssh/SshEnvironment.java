@@ -9,9 +9,15 @@ import java.util.stream.Stream;
  * Local resources shared by SSH connections.
  *
  * @param agentSocket socket of a running agent
+ * @param connections connections that terminals can share
  * @param defaultKeys keys tried in automatic mode; the ones protected by a passphrase are skipped
  */
-public record SshEnvironment(KnownHosts knownHosts, Optional<Path> agentSocket, List<Path> defaultKeys) {
+public record SshEnvironment(KnownHosts knownHosts, Optional<Path> agentSocket, List<Path> defaultKeys,
+                             ConnectionPool connections) {
+
+    public SshEnvironment(KnownHosts knownHosts, Optional<Path> agentSocket, List<Path> defaultKeys) {
+        this(knownHosts, agentSocket, defaultKeys, new ConnectionPool());
+    }
 
     /** Uses the same files and agent as OpenSSH. */
     public static SshEnvironment ofUser() {

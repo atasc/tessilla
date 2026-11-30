@@ -1,12 +1,15 @@
 package app.tessera.profile;
 
 import app.tessera.ssh.AuthMethod;
+import app.tessera.ssh.PortForward;
 import app.tessera.ssh.SshHost;
 import app.tessera.vault.Credential;
 import app.tessera.vault.Credential.KeyCredential;
 import app.tessera.vault.Credential.PasswordCredential;
 
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -16,11 +19,20 @@ import java.util.UUID;
  * @param group   name of the group, or an empty string
  * @param keyFile path of the private key, or an empty string; it can start with {@code ~/}
  * @param jump    profile of the host to go through, or null
+ * @param forwards   ports opened with the connection
+ * @param reuse      whether terminals can share the connection; never null
  * @param credential credential in the vault, or null. When present, it replaces {@code user},
  *                   {@code auth} and {@code keyFile}, which are not used
  */
 public record HostProfile(UUID id, String name, String group, String host, int port, String user,
-                          AuthMethod auth, String keyFile, UUID jump, UUID credential) {
+                          AuthMethod auth, String keyFile, UUID jump, UUID credential,
+                          List<PortForward> forwards, Boolean reuse) {
+
+    /** A host without forwarded ports, whose terminals share their connection. */
+    public HostProfile(UUID id, String name, String group, String host, int port, String user,
+                       AuthMethod auth, String keyFile, UUID jump, UUID credential) {
+        this(id, name, group, host, port, user, auth, keyFile, jump, credential, List.of(), true);
+    }
 
     public HostProfile {
         if (id == null || auth == null) {
@@ -31,6 +43,12 @@ public record HostProfile(UUID id, String name, String group, String host, int p
         host = text(host);
         user = text(user);
         keyFile = text(keyFile);
+        // Both are missing in files saved by older versions.
+        forwards = forwards == null ? List.of() : List.copyOf(forwards);
+        reuse = reuse == null || reuse;
+        if (new HashSet<>(forwards).size() < forwards.size()) {
+            throw new IllegalArgumentException("La stessa porta compare più volte");
+        }
         if (name.isEmpty()) {
             throw new IllegalArgumentException("Scrivi un nome per l'host");
         }

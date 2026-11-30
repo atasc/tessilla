@@ -69,6 +69,7 @@ final class SshHop implements AutoCloseable {
     private final SshEnvironment environment;
     private final PromptGate prompts;
     private final SshClient client = SshClient.setUpDefaultClient();
+    private final IncomingFilter incoming = new IncomingFilter();
 
     private ClientSession session;
     /** The first problem found by a callback. It explains more than the error SSHD reports later. */
@@ -102,6 +103,10 @@ final class SshHop implements AutoCloseable {
         return session;
     }
 
+    IncomingFilter incoming() {
+        return incoming;
+    }
+
     @Override
     public void close() {
         if (session != null) {
@@ -113,6 +118,7 @@ final class SshHop implements AutoCloseable {
     private void connect(String address, int port) throws IOException {
         // Never read ~/.ssh/config or the default keys behind our back.
         client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
+        client.setForwardingFilter(incoming);
         client.setServerKeyVerifier((current, _, key) -> {
             boolean accepted = verify(key);
             if (!accepted) {

@@ -13,6 +13,7 @@ val pty4jVersion = providers.gradleProperty("pty4jVersion").get()
 val sshdVersion = providers.gradleProperty("sshdVersion").get()
 val bouncyCastleVersion = providers.gradleProperty("bouncyCastleVersion").get()
 val jacksonVersion = providers.gradleProperty("jacksonVersion").get()
+val snakeyamlVersion = providers.gradleProperty("snakeyamlVersion").get()
 val slf4jVersion = providers.gradleProperty("slf4jVersion").get()
 val junitVersion = providers.gradleProperty("junitVersion").get()
 
@@ -47,9 +48,12 @@ dependencies {
     implementation("io.github.vlaaad:ghosttyfx-$ghosttyPlatform:$ghosttyfxVersion")
     implementation("org.jetbrains.pty4j:pty4j:$pty4jVersion")
     implementation("org.apache.sshd:sshd-core:$sshdVersion")
+    implementation("org.apache.sshd:sshd-sftp:$sshdVersion")
     // Required by SSHD for Ed25519 keys.
     implementation("org.bouncycastle:bcprov-jdk18on:$bouncyCastleVersion")
     implementation("tools.jackson.core:jackson-databind:$jacksonVersion")
+    // Reads the configuration of Tabby.
+    implementation("org.snakeyaml:snakeyaml-engine:$snakeyamlVersion")
     implementation("org.slf4j:slf4j-api:$slf4jVersion")
     runtimeOnly("org.slf4j:slf4j-jdk14:$slf4jVersion")
 

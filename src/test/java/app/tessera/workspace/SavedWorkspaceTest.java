@@ -57,10 +57,10 @@ class SavedWorkspaceTest {
         var file = directory.resolve("state/layout.json");
         try (var store = new LayoutStore(file)) {
             assertTrue(store.load().isEmpty());
-            store.save(SavedWorkspace.of(workspace, pane -> "session-" + pane.value()));
+            store.save(List.of(SavedWorkspace.of(workspace, pane -> "session-" + pane.value())));
             assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
 
-            var restored = store.load().orElseThrow().restore(panes);
+            var restored = store.load().getFirst().restore(panes);
             assertEquals(List.of("session-1", "session-2", "session-3", "session-4"), sessions);
             var first = restored.selectedTab().orElseThrow();
             assertEquals("server", first.name());
@@ -69,8 +69,8 @@ class SavedWorkspaceTest {
             assertEquals(areas(workspace.tabs().getFirst()), areas(first));
             assertEquals(2, restored.tabs().size());
 
-            store.save(SavedWorkspace.of(Workspace.EMPTY, _ -> ""));
-            assertEquals(Workspace.EMPTY, store.load().orElseThrow().restore(panes));
+            store.save(List.of(SavedWorkspace.of(Workspace.EMPTY, _ -> "")));
+            assertEquals(Workspace.EMPTY, store.load().getFirst().restore(panes));
             store.clear();
             assertFalse(Files.exists(file));
         }
@@ -82,19 +82,37 @@ class SavedWorkspaceTest {
     }
 
     @Test
+    void keepsEveryWindowAndReadsFilesWithOnlyOne() throws Exception {
+        var file = directory.resolve("layout.json");
+        var first = SavedWorkspace.of(workspace, _ -> "local");
+        var second = SavedWorkspace.of(Workspace.EMPTY.addTab(new TabId(9), new PaneId(9)), _ -> "other");
+        try (var store = new LayoutStore(file)) {
+            store.save(List.of(first, second));
+            assertEquals(List.of(first, second), store.load());
+
+            store.save(java.util.Collections.nCopies(LayoutStore.MAX_WINDOWS + 1, second));
+            assertEquals(LayoutStore.MAX_WINDOWS, store.load().size());
+
+            Files.writeString(file, "{\"version\":1,\"workspace\":{\"tabs\":[{\"name\":\"\","
+                    + "\"root\":{\"session\":\"other\"},\"focused\":0}],\"selected\":0}}");
+            assertEquals(List.of(second), store.load());
+        }
+    }
+
+    @Test
     void onlyTheFirstInstanceUsesTheFile() throws Exception {
         var file = directory.resolve("layout.json");
         var saved = SavedWorkspace.of(workspace, _ -> "local");
         try (var first = new LayoutStore(file)) {
-            first.save(saved);
+            first.save(List.of(saved));
             try (var second = new LayoutStore(file)) {
                 assertFalse(second.isOwner());
                 assertTrue(second.load().isEmpty());
-                second.save(SavedWorkspace.of(Workspace.EMPTY, _ -> ""));
+                second.save(List.of(SavedWorkspace.of(Workspace.EMPTY, _ -> "")));
                 second.clear();
             }
             assertTrue(first.isOwner());
-            assertEquals(saved, first.load().orElseThrow());
+            assertEquals(List.of(saved), first.load());
         }
         try (var next = new LayoutStore(file)) {
             assertTrue(next.isOwner());
@@ -102,13 +120,14 @@ class SavedWorkspaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "{", "null", "{\"version\":2}", "{\"version\":1,\"other\":1}"})
+    @ValueSource(strings = {"", "{", "null", "{\"version\":1}", "{\"version\":2}", "{\"version\":3}",
+            "{\"version\":2,\"windows\":[null]}", "{\"version\":1,\"other\":1}"})
     void ignoresFilesThatCannotBeRead(String contents) throws Exception {
         var file = Files.writeString(directory.resolve("layout.json"), contents);
         try (var store = new LayoutStore(file)) {
             assertTrue(store.load().isEmpty());
-            store.save(SavedWorkspace.of(workspace, _ -> "local"));
-            assertTrue(store.load().isPresent());
+            store.save(List.of(SavedWorkspace.of(workspace, _ -> "local")));
+            assertEquals(1, store.load().size());
         }
     }
 
@@ -132,7 +151,7 @@ class SavedWorkspaceTest {
         try (var store = new LayoutStore(file)) {
             var saved = store.load();
             assertTrue(saved.isEmpty() || assertThrows(IllegalArgumentException.class,
-                    () -> saved.get().restore(panes)) != null);
+                    () -> saved.getFirst().restore(panes)) != null);
         }
     }
 

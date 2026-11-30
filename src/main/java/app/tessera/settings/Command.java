@@ -7,6 +7,8 @@ public enum Command {
     SPLIT_RIGHT("Dividi a destra", "Ctrl+Shift+E"),
     SPLIT_BELOW("Dividi sotto", "Ctrl+Shift+O"),
     MAXIMIZE("Ingrandisci o ripristina", "Ctrl+Shift+M"),
+    NEW_WINDOW("Nuova finestra", "Ctrl+Shift+I"),
+    MOVE_TO_NEW_WINDOW("Sposta il pannello in una nuova finestra", "Ctrl+Shift+J"),
     MOVE_TO_NEW_TAB("Sposta il pannello in un nuovo tab", "Ctrl+Shift+N"),
     RENAME_TAB("Rinomina il tab", "Ctrl+Shift+R"),
     PREVIOUS_TAB("Tab precedente", "Ctrl+PAGE_UP"),
@@ -21,10 +23,13 @@ public enum Command {
     SWAP_RIGHT("Scambia con il pannello a destra", "Alt+Shift+RIGHT"),
     SWAP_UP("Scambia con il pannello sopra", "Alt+Shift+UP"),
     SWAP_DOWN("Scambia con il pannello sotto", "Alt+Shift+DOWN"),
+    FILES("File remoti", "Ctrl+Shift+S"),
+    FORWARDS("Porte inoltrate", "Ctrl+Shift+G"),
     HOSTS("Host SSH", "Ctrl+Shift+H"),
     CREDENTIALS("Credenziali", "Ctrl+Shift+K"),
     LOCK_VAULT("Blocca vault", "Ctrl+Shift+L"),
-    SETTINGS("Impostazioni", "Ctrl+Shift+P");
+    SETTINGS("Impostazioni", "Ctrl+Shift+P"),
+    QUIT("Esci da Tessera", "Ctrl+Shift+Q");
 
     private final String label;
     private final Shortcut defaultShortcut;
