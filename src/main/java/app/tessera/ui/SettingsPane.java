@@ -49,6 +49,8 @@ public final class SettingsPane extends BorderPane {
     private final Map<Command, TextField> shortcutFields = new EnumMap<>(Command.class);
     private final Map<Command, Shortcut> shortcuts = new EnumMap<>(Command.class);
     private final Label error = new Label();
+    /** What the form shows if nothing has been changed. */
+    private Settings shown;
 
     /**
      * @param fonts   fixed-width fonts to choose from
@@ -125,11 +127,27 @@ public final class SettingsPane extends BorderPane {
         fontSize.setId("settings-font-size");
         lockMinutes.setId("settings-lock");
         restoreLayout.setId("settings-restore");
-        show(current);
+        load(current);
+    }
+
+    /** Shows preferences saved by something else. */
+    public void load(Settings saved) {
+        show(saved);
+        shown = saved;
+    }
+
+    /** Whether the form has changes that are not saved. */
+    public boolean isEditing() {
+        try {
+            return !read().equals(shown);
+        } catch (IllegalArgumentException e) {
+            // Some text is not valid yet.
+            return true;
+        }
     }
 
     /** Shows other preferences, without saving them. */
-    public void show(Settings settings) {
+    private void show(Settings settings) {
         error.setText("");
         theme.setValue(settings.theme());
         if (!settings.fontFamily().isEmpty() && !font.getItems().contains(settings.fontFamily())) {
@@ -181,11 +199,9 @@ public final class SettingsPane extends BorderPane {
     private boolean save(SaveAction action) {
         error.setText("");
         try {
-            action.save(new Settings(
-                    font.getValue().equals(AUTOMATIC) ? "" : font.getValue(),
-                    number(fontSize, "La dimensione del font"),
-                    number(lockMinutes, "Il tempo di blocco del vault"),
-                    restoreLayout.isSelected(), theme.getValue(), shortcuts));
+            var edited = read();
+            action.save(edited);
+            shown = edited;
             return true;
         } catch (IllegalArgumentException e) {
             error.setText(e.getMessage());
@@ -194,6 +210,14 @@ public final class SettingsPane extends BorderPane {
             error.setText("Salvataggio non riuscito: " + e.getMessage());
         }
         return false;
+    }
+
+    private Settings read() {
+        return new Settings(
+                font.getValue().equals(AUTOMATIC) ? "" : font.getValue(),
+                number(fontSize, "La dimensione del font"),
+                number(lockMinutes, "Il tempo di blocco del vault"),
+                restoreLayout.isSelected(), theme.getValue(), shortcuts);
     }
 
     private static int number(TextField field, String name) {

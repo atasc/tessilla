@@ -69,6 +69,29 @@ class SettingsPaneTest {
         run(stage::close);
     }
 
+    /** Otherwise the synchronization could replace what the user is writing. */
+    @Test
+    void knowsWhetherThereAreUnsavedChanges() throws Exception {
+        var size = Fx.call(() -> (TextField) pane.lookup("#settings-font-size"));
+        assertFalse(Fx.call(pane::isEditing));
+        for (var text : List.of("20", "")) {
+            run(() -> size.setText(text));
+            assertTrue(Fx.call(pane::isEditing), text);
+        }
+        run(() -> size.setText("14"));
+        assertFalse(Fx.call(pane::isEditing));
+        run(() -> size.setText("20"));
+        run(() -> ((Button) pane.lookup("#default-settings")).fire());
+        assertFalse(Fx.call(pane::isEditing));
+        var other = new Settings("", 22, 15, true, Theme.DARK, Settings.defaultShortcuts());
+        run(() -> pane.load(other));
+        assertFalse(Fx.call(pane::isEditing));
+        run(() -> ((Button) pane.lookup("#default-settings")).fire());
+        assertTrue(Fx.call(pane::isEditing), "the default values are not saved yet");
+        run(() -> ((Button) pane.lookup("#save-settings")).fire());
+        assertFalse(Fx.call(pane::isEditing));
+    }
+
     @Test
     void changesShortcutsByPressingThem() throws Exception {
         Fx.save(Fx.snapshot(pane), "settings");

@@ -109,6 +109,7 @@ app.tessera
 ├── ssh         connessione, autenticazione, known_hosts, jump host
 ├── files       file locali e remoti, trasferimenti con SFTP e SCP
 ├── backup      esportazione e importazione dei dati di Tessera
+├── sync        sincronizzazione delle preferenze con WebDAV
 ├── importing   lettura di ~/.ssh/config e della configurazione di Tabby
 ├── profile     profili locali e SSH, gruppi, salvataggio
 └── vault       cifratura, blocco e sblocco, segreti
@@ -359,6 +360,19 @@ e dopo una sospensione.
   **Credenziali** e **Backup**. Le preferenze (`~/.config/tessera/settings.json`) sono tema, font,
   dimensione, blocco del vault, ripristino e scorciatoie. Valgono subito, anche per i terminali aperti. Un file non valido non viene
   sovrascritto.
+- **Cloud:** sincronizza **solo le preferenze**, con un file non cifrato su un server WebDAV. Host,
+  credenziali e vault non vengono inviati.
+  - Utente e password sono in una credenziale del vault: se è bloccato, la sincronizzazione aspetta.
+    `sync.json`, nella cartella di configurazione, contiene solo il suo identificativo.
+  - Serve HTTPS (HTTP solo su questo computer). I reindirizzamenti non vengono seguiti, quindi la password
+    non arriva ad altri server. Dopo un accesso rifiutato, la sincronizzazione automatica si ferma.
+  - Le preferenze qui e nel cloud si confrontano con le ultime uguali (`sync-state.json`, nella cartella di
+    stato). Se è cambiato un solo lato, si aggiorna l'altro. Se sono cambiati entrambi, o non si conoscono
+    le ultime uguali, **decide l'utente**.
+  - Prima di scrivere si rilegge il file e, se il server lo permette, si usa `If-Match`. Dopo si controlla
+    che sia stato salvato. Senza `ETag` resta un intervallo brevissimo in cui due computer possono scrivere.
+  - Prima di usare le preferenze del cloud si salvano quelle attuali in `settings-before-sync.json`. Non si
+    ricevono mentre la scheda Preferenze ha modifiche non salvate.
 - **Backup:** esporta in un solo file `.tessera-backup` le parti scelte tra preferenze, host e vault.
   - Le parti hanno lo stesso formato dei loro file. Il vault resta cifrato, quindi esportarlo non
     richiede la password e per importarlo serve quella che aveva al momento dell'esportazione.
