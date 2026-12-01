@@ -1099,6 +1099,39 @@ class FilesPaneTest {
     }
 
     @Test
+    void showsTheTimeOfATransfer() throws Exception {
+        var times = new java.util.LinkedHashMap<Long, String>();
+        times.put(0L, "meno di 1 s");
+        times.put(999L, "meno di 1 s");
+        times.put(1_000L, "1 s");
+        times.put(59_999L, "59 s");
+        times.put(60_000L, "1 min 00 s");
+        times.put(3_599_000L, "59 min 59 s");
+        times.put(3_600_000L, "1 h 00 min 00 s");
+        times.put(90_125_000L, "25 h 02 min 05 s");
+        times.forEach((millis, text) ->
+                assertEquals(text, TransferRow.time(java.time.Duration.ofMillis(millis))));
+
+        openFiles();
+        answers.files = List.of(Files.writeString(local.resolve("breve.txt"), "breve"));
+        press("files-upload");
+        awaitDetails(0, "Completato");
+        assertTrue(get(() -> details(0)).matches("Completato: 5 B, file: 1, tempo: .+ s"), get(() -> details(0)));
+        Fx.save(Fx.snapshot(view), "transfers-time");
+
+        var huge = local.resolve("lungo.img");
+        try (var file = new RandomAccessFile(huge.toFile(), "rw")) {
+            file.setLength(20L * 1024 * 1024 * 1024);
+        }
+        answers.files = List.of(huge);
+        press("files-upload");
+        awaitDetails(0, "/s · 1 s");
+        awaitDetails(0, "/s · 2 s");
+        run(() -> button(row(0), "Annulla").fire());
+        awaitDetails(0, "Annullato, tempo: ");
+    }
+
+    @Test
     void filesKeepTheirLinesWhenOthersEnd() throws Exception {
         run(() -> {
             var list = new ActiveFilesList();

@@ -536,6 +536,9 @@ non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniz
 - **Avanzamento:** sotto la barra totale c'è una barra per ogni file in corso, che mantiene la sua riga
   finché non finisce. Per un solo file basta la barra totale. Il riquadro cresce con il contenuto, fino a
   320 pixel o a metà del pannello.
+- **Tempo:** durante la copia si vede il tempo trascorso e alla fine quello totale, anche se il trasferimento
+  è in pausa, annullato o non riuscito. Comprende la preparazione e tutti i tentativi, ma non le pause né
+  l'attesa di altri trasferimenti.
 - **Trasferimenti:** i canali (6, se non si cambia l'impostazione) sono divisi tra più file e trasferimenti. Bastano due file per copiarli
   insieme. I file si prendono a turno dagli elementi scelti, così le cartelle avanzano insieme, e si
   vedono tutti quelli in corso. Un trasferimento cede i canali in più agli altri e li riprende quando si

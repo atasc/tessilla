@@ -5,6 +5,7 @@ import app.tessera.files.Transfer.Direction;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -65,6 +66,8 @@ final class TransferJob {
     private final Planner planner;
     private final Finish finish;
     private final Set<String> done = new HashSet<>();
+    /** Time taken by the attempts that have ended. */
+    private Duration elapsed = Duration.ZERO;
     private final List<PartialFiles.Partial> partials = new ArrayList<>();
 
     TransferJob(Direction direction, String name, Conflict conflict, Planner planner, Finish finish) {
@@ -93,6 +96,14 @@ final class TransferJob {
 
     Finish finish() {
         return finish;
+    }
+
+    synchronized Duration elapsed() {
+        return elapsed;
+    }
+
+    synchronized void addElapsed(Duration attempt) {
+        elapsed = elapsed.plus(attempt);
     }
 
     synchronized boolean isDone(Step step) {

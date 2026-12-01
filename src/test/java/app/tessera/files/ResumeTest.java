@@ -347,6 +347,46 @@ class ResumeTest {
         assertEquals(List.of(), transfer.progress().active());
     }
 
+    /** The pauses do not count, and neither does the time spent waiting for another transfer. */
+    @Test
+    void measuresOnlyTheTimeSpentCopying() throws Exception {
+        var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(), Integer.MAX_VALUE);
+        counter.onCreate = path -> {
+            try {
+                Thread.sleep(600);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory(), 1));
+        var first = queue.upload(List.of(tree("prima", 3)), remote.toString(), Conflict.SKIP);
+        var waiting = queue.upload(List.of(tree("seconda", 1)), remote.toString(), Conflict.SKIP);
+        var never = queue.upload(List.of(tree("terza", 1)), remote.toString(), Conflict.SKIP);
+        assertTrue(Fx.waitUntil(() -> first.progress().files() == 1, 5_000));
+        var during = first.progress().elapsed();
+        assertTrue(during.toMillis() >= 600, during.toString());
+        assertEquals(java.time.Duration.ZERO, waiting.progress().elapsed(), "it is only waiting");
+        queue.cancel(never);
+        assertEquals(java.time.Duration.ZERO, finished(never).elapsed());
+
+        queue.pause(first);
+        var paused = finished(first).elapsed();
+        assertTrue(paused.compareTo(during) >= 0);
+        var second = done(waiting).elapsed();
+        assertTrue(second.toMillis() >= 600 && second.toMillis() < 1_500, second.toString());
+        Thread.sleep(1_500);
+        assertEquals(paused, first.progress().elapsed(), "the time must stop with the transfer");
+
+        long start = System.nanoTime();
+        var resumed = queue.resume(first);
+        var total = done(resumed).elapsed();
+        long attempt = (System.nanoTime() - start) / 1_000_000;
+        assertTrue(total.compareTo(paused.plusMillis(600)) >= 0, paused + " then " + total);
+        assertTrue(total.toMillis() <= paused.toMillis() + attempt, "the pause was counted: " + total);
+        assertEquals(total, resumed.progress().elapsed());
+        assertEquals(paused, first.progress().elapsed());
+    }
+
     @Test
     void theLimitChangesWhileFilesAreCopied() throws Exception {
         var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(), Integer.MAX_VALUE);
