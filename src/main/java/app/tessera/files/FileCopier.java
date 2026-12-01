@@ -3,6 +3,7 @@ package app.tessera.files;
 import app.tessera.files.PartialFiles.Partial;
 import app.tessera.files.Transfer.Conflict;
 import app.tessera.files.Transfer.Direction;
+import app.tessera.files.Transfer.FileProgress;
 import app.tessera.files.Transfer.Stop;
 import app.tessera.files.TransferJob.Download;
 import app.tessera.files.TransferJob.Step;
@@ -68,14 +69,14 @@ final class FileCopier {
             case Download download -> download.source().name();
         };
         boolean copied;
-        transfer.fileStarted(name);
+        var progress = transfer.fileStarted(name, step.size());
         try {
             copied = switch (step) {
-                case Upload upload -> upload(remote, transfer, upload);
-                case Download download -> download(remote, transfer, download);
+                case Upload upload -> upload(remote, transfer, progress, upload);
+                case Download download -> download(remote, transfer, progress, download);
             };
         } finally {
-            transfer.fileEnded(name);
+            progress.end();
         }
         if (copied) {
             transfer.job().markDone(step);
@@ -117,7 +118,7 @@ final class FileCopier {
         }
     }
 
-    private boolean upload(RemoteFiles remote, Transfer transfer, Upload step) throws IOException {
+    private boolean upload(RemoteFiles remote, Transfer transfer, FileProgress progress, Upload step) throws IOException {
         var name = step.source().getFileName().toString();
         var existing = remote.find(step.target());
         if (!step.expected().allows(existing)
@@ -153,13 +154,13 @@ final class FileCopier {
             if (claim.found() && offset == 0 && remote.find(temporary).isPresent()) {
                 remote.remove(temporary);
             }
-            transfer.reused(offset);
+            progress.reused(offset);
             if (offset == 0 || offset < original.size()) {
                 try (var input = openLocal(step.source(), offset);
                      var output = offset == 0 ? remote.create(temporary, original.size())
                              : remote.append(temporary, offset, original.size() - offset)) {
                     created = true;
-                    copy(input, output, transfer);
+                    copy(input, output, transfer, progress);
                 }
             }
             var now = LocalFiles.find(step.source());
@@ -216,7 +217,7 @@ final class FileCopier {
         }
     }
 
-    private boolean download(RemoteFiles remote, Transfer transfer, Download step) throws IOException {
+    private boolean download(RemoteFiles remote, Transfer transfer, FileProgress progress, Download step) throws IOException {
         var target = step.target();
         var original = step.source();
         boolean exists = Files.exists(target, LinkOption.NOFOLLOW_LINKS);
@@ -239,12 +240,12 @@ final class FileCopier {
             if (offset == 0) {
                 Files.deleteIfExists(temporary);
             }
-            transfer.reused(offset);
+            progress.reused(offset);
             long copied = offset;
             if (offset == 0 || offset < original.size()) {
                 try (var input = offset == 0 ? remote.read(original.path()) : remote.read(original.path(), offset);
                      var output = createLocal(temporary, offset)) {
-                    copied += copy(input, output, transfer);
+                    copied += copy(input, output, transfer, progress);
                 }
             }
             // A file that only grew, like a log, is still good, unless it comes from two attempts.
@@ -379,14 +380,15 @@ final class FileCopier {
         }
     }
 
-    private static long copy(InputStream input, OutputStream output, Transfer transfer) throws IOException {
+    private static long copy(InputStream input, OutputStream output, Transfer transfer, FileProgress progress)
+            throws IOException {
         var buffer = new byte[BUFFER_BYTES];
         long copied = 0;
         for (int read = input.read(buffer); read >= 0; read = input.read(buffer)) {
             transfer.checkRunning();
             output.write(buffer, 0, read);
             copied += read;
-            transfer.advanced(read);
+            progress.advanced(read);
         }
         return copied;
     }

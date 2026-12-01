@@ -87,6 +87,31 @@ class SettingsTest {
     }
 
     @Test
+    void savesTheNumberOfFilesAndReadsFilesWithoutIt() throws Exception {
+        var file = Files.writeString(directory.resolve("settings.json"),
+                "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":20,\"lockMinutes\":7,\"restoreLayout\":false,"
+                        + "\"theme\":\"DARK\",\"shortcuts\":{}}");
+        var store = new SettingsStore(file);
+        var loaded = store.load();
+        assertEquals(6, loaded.transfers());
+        for (int transfers : new int[]{Settings.MIN_TRANSFERS, 3, Settings.MAX_TRANSFERS}) {
+            var changed = loaded.withTransfers(transfers);
+            store.save(changed);
+            assertEquals(changed, store.load());
+            assertEquals(transfers, changed.withColors(ColorSettings.DEFAULT).transfers(), "lost with the colors");
+        }
+        assertEquals(20, store.load().fontSize());
+        for (int transfers : new int[]{-1, 0, 9}) {
+            assertThrows(IllegalArgumentException.class, () -> loaded.withTransfers(transfers));
+        }
+        var text = Files.readString(file);
+        var invalid = text.replaceAll("\"transfers\" : \\d+", "\"transfers\" : 99");
+        assertFalse(text.equals(invalid));
+        Files.writeString(file, invalid);
+        assertThrows(IOException.class, store::load);
+    }
+
+    @Test
     void savesColorsAndReadsFilesWithoutThem() throws Exception {
         var file = Files.writeString(directory.resolve("settings.json"),
                 "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":20,\"lockMinutes\":7,\"restoreLayout\":false,"

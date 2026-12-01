@@ -121,6 +121,7 @@ public final class TesseraApp extends Application {
         startSynchronization();
         var settingsProblem = loadSettings();
         themes.set(settings.theme());
+        fileTools.transfers().set(settings.transfers());
         autoLock.setLimit(lockAfter(settings));
         loadSchemes();
         openLayout(stage);
@@ -366,6 +367,7 @@ public final class TesseraApp extends Application {
         settingsStore.save(changed);
         settings = changed;
         themes.set(settings.theme());
+        fileTools.transfers().set(settings.transfers());
         mainWindows.forEach(open -> open.workspace().apply(settings));
         autoLock.setLimit(lockAfter(settings));
         saveLayout();

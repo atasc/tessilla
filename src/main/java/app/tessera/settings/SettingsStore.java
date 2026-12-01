@@ -26,7 +26,7 @@ public final class SettingsStore {
 
     /** Only the shortcuts that differ from the default ones are saved, so new defaults take effect. */
     private record Contents(int version, String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
-                            Theme theme, ColorSettings colors, Map<String, String> shortcuts) {
+                            Theme theme, ColorSettings colors, Map<String, String> shortcuts, int transfers) {
     }
 
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -67,6 +67,9 @@ public final class SettingsStore {
                 if (!object.has("colors")) {
                     object.set("colors", JSON.valueToTree(ColorSettings.DEFAULT));
                 }
+                if (!object.has("transfers")) {
+                    object.put("transfers", Settings.DEFAULT_TRANSFERS);
+                }
             }
             var contents = JSON.treeToValue(tree, Contents.class);
             if (contents == null || contents.version() != VERSION) {
@@ -74,7 +77,7 @@ public final class SettingsStore {
             }
             return new Settings(contents.fontFamily(), contents.fontSize(), contents.lockMinutes(),
                     contents.restoreLayout(), contents.theme(),
-                    contents.colors(), readShortcuts(contents.shortcuts()));
+                    contents.colors(), readShortcuts(contents.shortcuts()), contents.transfers());
         } catch (JacksonException | IllegalArgumentException | NullPointerException e) {
             throw new IOException("Il file delle impostazioni non è valido: " + source, e);
         }
@@ -90,7 +93,7 @@ public final class SettingsStore {
     public static byte[] format(Settings settings) {
         return JSON.writeValueAsBytes(new Contents(VERSION, settings.fontFamily(),
                 settings.fontSize(), settings.lockMinutes(), settings.restoreLayout(), settings.theme(),
-                settings.colors(), writeShortcuts(settings.shortcuts())));
+                settings.colors(), writeShortcuts(settings.shortcuts()), settings.transfers()));
     }
 
     /**

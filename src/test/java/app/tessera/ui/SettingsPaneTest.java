@@ -70,6 +70,25 @@ class SettingsPaneTest {
         run(stage::close);
     }
 
+    @Test
+    void changesHowManyFilesAreCopiedTogether() throws Exception {
+        var transfers = Fx.call(() -> (TextField) pane.lookup("#settings-transfers"));
+        assertEquals("6", Fx.call(transfers::getText));
+        for (var wrong : List.of("", "due", "0", "9")) {
+            run(() -> transfers.setText(wrong));
+            run(() -> ((Button) pane.lookup("#save-settings")).fire());
+            assertFalse(Fx.call(() -> ((Label) pane.lookup("#settings-error")).getText().isEmpty()), wrong);
+        }
+        run(() -> pane.load(Settings.DEFAULT.withTransfers(3)));
+        assertEquals("3", Fx.call(transfers::getText));
+        assertFalse(Fx.call(pane::isEditing));
+        run(() -> transfers.setText(" 2 "));
+        assertTrue(Fx.call(pane::isEditing));
+        run(() -> ((Button) pane.lookup("#save-settings")).fire());
+        assertEquals("", Fx.call(() -> ((Label) pane.lookup("#settings-error")).getText()));
+        assertFalse(Fx.call(pane::isEditing));
+    }
+
     /** Otherwise the synchronization could replace what the user is writing. */
     @Test
     void knowsWhetherThereAreUnsavedChanges() throws Exception {

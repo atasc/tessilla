@@ -28,30 +28,25 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Runs transfers, in order. Up to {@link #MAX_CHANNELS} files are transferred at the same time, of
- * one transfer or of several. A transfer gives up its extra channels when another one waits, and
+ * Runs transfers, in order. Up to a limit, files are transferred at the same time, of one
+ * transfer or of several. Each file needs many answers from the server, so with a distant one the speed
+ * depends on how many files are copied together. A transfer gives up its extra channels when another one waits, and
  * takes them again when they are free.
  *
  * <p>Stopping a transfer closes its channels only, which also works when the server does not
  * answer, and leaves the terminal alone.
  */
 public final class TransferQueue implements AutoCloseable {
-
-    /**
-     * Each file needs many answers from the server, so with a distant one the speed depends on how many
-     * files are copied together. Servers usually allow ten channels for each connection: the others are
-     * left for the terminals and for the list of files.
-     */
-    static final int MAX_CHANNELS = 6;
 
     private static final Logger LOG = LoggerFactory.getLogger(TransferQueue.class);
     private static final int MAX_FILES = 100_000;
@@ -61,19 +56,89 @@ public final class TransferQueue implements AutoCloseable {
     private final PartialFiles partials;
     private final FileCopier copier;
     private final OperationLog log;
-    private final ExecutorService executor =
-            Executors.newFixedThreadPool(MAX_CHANNELS, Thread.ofVirtual().name("transfers-", 0).factory());
-    private final Semaphore channels = new Semaphore(MAX_CHANNELS, true);
+    /** As many threads as the limit, so waiting transfers start in order. */
+    private final ThreadPoolExecutor executor;
+    private final Places places;
+    private final Set<Crew> crews = ConcurrentHashMap.newKeySet();
+    private int limit;
     private final List<Transfer> pending = new ArrayList<>();
     /** The channels of the transfers that have started. */
     private final Map<Transfer, Set<RemoteFiles>> open = new HashMap<>();
 
-    /** A queue whose operations are not shown. */
-    public TransferQueue(FileSource source, PartialFiles partials) {
-        this(source, partials, new OperationLog());
+    /** The places for files that are transferred at the same time, whose number can change. */
+    private static final class Places {
+
+        private final Semaphore free;
+        /** Places in use that must not be used again, because the limit was lowered. */
+        private int surplus;
+
+        private Places(int count) {
+            free = new Semaphore(count, true);
+        }
+
+        private boolean tryTake() {
+            return free.tryAcquire();
+        }
+
+        private boolean tryTake(long millis) throws InterruptedException {
+            return free.tryAcquire(millis, TimeUnit.MILLISECONDS);
+        }
+
+        private boolean areWanted() {
+            return free.hasQueuedThreads();
+        }
+
+        private boolean areFree() {
+            return free.availablePermits() > 0;
+        }
+
+        private synchronized void giveBack() {
+            if (surplus > 0) {
+                surplus--;
+            } else {
+                free.release();
+            }
+        }
+
+        /**
+         * Gives up a place only if there are too many. Returns whether it did, and then the place must
+         * not be given back. Only as many as necessary are given up, even by files that end together.
+         */
+        private synchronized boolean giveUpSurplus() {
+            if (surplus == 0) {
+                return false;
+            }
+            surplus--;
+            return true;
+        }
+
+        private synchronized void add(int count) {
+            int kept = Math.min(count, surplus);
+            surplus -= kept;
+            free.release(count - kept);
+        }
+
+        /** Never waits for the places in use. */
+        private synchronized void remove(int count) {
+            int left = count;
+            while (left > 0 && free.tryAcquire()) {
+                left--;
+            }
+            surplus += left;
+        }
     }
 
-    public TransferQueue(FileSource source, PartialFiles partials, OperationLog log) {
+    /** A queue whose operations are not shown. */
+    public TransferQueue(FileSource source, PartialFiles partials, int limit) {
+        this(source, partials, limit, new OperationLog());
+    }
+
+    /** @param limit see {@link #setLimit} */
+    public TransferQueue(FileSource source, PartialFiles partials, int limit, OperationLog log) {
+        this.limit = limit;
+        places = new Places(limit);
+        executor = new ThreadPoolExecutor(limit, limit, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
+                Thread.ofVirtual().name("transfers-", 0).factory());
         this.log = log;
         this.source = source;
         this.partials = partials;
@@ -82,6 +147,27 @@ public final class TransferQueue implements AutoCloseable {
 
     OperationLog log() {
         return log;
+    }
+
+    /**
+     * Changes how many files are transferred at the same time, also now. With a lower limit, the files
+     * that have already started go on, but fewer follow them. Does not wait.
+     */
+    public synchronized void setLimit(int newLimit) {
+        int more = newLimit - limit;
+        limit = newLimit;
+        if (more > 0) {
+            // The greatest size can never be less than the usual one.
+            executor.setMaximumPoolSize(newLimit);
+            executor.setCorePoolSize(newLimit);
+            places.add(more);
+            // Otherwise they would only notice with their next file, which can take long.
+            crews.forEach(Crew::recruit);
+        } else if (more < 0) {
+            places.remove(-more);
+            executor.setCorePoolSize(newLimit);
+            executor.setMaximumPoolSize(newLimit);
+        }
     }
 
     /** Uploads files and folders into a remote folder. */
@@ -211,7 +297,7 @@ public final class TransferQueue implements AutoCloseable {
                 if (transfer.stop() != Stop.NONE) {
                     return;
                 }
-                allowed = channels.tryAcquire(CHANNEL_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+                allowed = places.tryTake(CHANNEL_WAIT_MILLIS);
             }
             // Until the end, because incomplete files are removed after the transfer stops.
             hold = source.hold();
@@ -223,7 +309,7 @@ public final class TransferQueue implements AutoCloseable {
                 transfer.started(0);
                 operation = log.start(describe(transfer), transfer.name());
             }
-            try (var main = new Channel(transfer)) {
+            try (var main = openMain(transfer)) {
                 var plan = transfer.job().planner().plan(main.files, transfer);
                 copyAll(main.files, transfer, plan);
                 transfer.checkRunning();
@@ -242,7 +328,7 @@ public final class TransferQueue implements AutoCloseable {
             finish(transfer, State.CANCELLED, "");
         } finally {
             if (allowed) {
-                channels.release();
+                places.giveBack();
             }
             synchronized (this) {
                 open.remove(transfer);
@@ -275,6 +361,30 @@ public final class TransferQueue implements AutoCloseable {
     /** A request to stop that arrives after this is too late: the files are already complete. */
     private synchronized void finish(Transfer transfer, State state, String message) {
         transfer.finished(state, message);
+    }
+
+    /**
+     * Opens the first channel. While other transfers have some, a refusal can mean that the server
+     * allows no more of them, so it tries again until they end.
+     */
+    private Channel openMain(Transfer transfer) throws IOException, InterruptedException {
+        while (true) {
+            // Asked before: after a refusal, the others may have just ended, and left a channel free.
+            boolean others = othersAreOpen(transfer);
+            try {
+                return new Channel(transfer);
+            } catch (IOException e) {
+                if (transfer.isStopping() || !others) {
+                    throw e;
+                }
+                LOG.debug("No channel for this transfer yet", e);
+            }
+            Thread.sleep(CHANNEL_WAIT_MILLIS);
+        }
+    }
+
+    private synchronized boolean othersAreOpen(Transfer transfer) {
+        return open.entrySet().stream().anyMatch(entry -> entry.getKey() != transfer && !entry.getValue().isEmpty());
     }
 
     /** A channel that is closed when its transfer stops. */
@@ -331,7 +441,13 @@ public final class TransferQueue implements AutoCloseable {
                 files.add(step);
             }
         }
-        new Crew(transfer, files).copyAll(main);
+        var crew = new Crew(transfer, files);
+        crews.add(crew);
+        try {
+            crew.copyAll(main);
+        } finally {
+            crews.remove(crew);
+        }
     }
 
     /** The channels that copy the files of one transfer together. */
@@ -346,6 +462,8 @@ public final class TransferQueue implements AutoCloseable {
         private final AtomicInteger starting = new AtomicInteger();
         /** Whether the server refused a channel. Asking again for each file would waste time. */
         private volatile boolean refused;
+        /** Set when there are no helpers left to wait for. After that, none can be added. */
+        private boolean ended;
 
         private Crew(Transfer transfer, Queue<Step> files) {
             this.transfer = transfer;
@@ -354,7 +472,7 @@ public final class TransferQueue implements AutoCloseable {
 
         private void copyAll(RemoteFiles main) throws IOException, InterruptedException {
             copy(main, false);
-            for (var helper = helpers.poll(); helper != null; helper = helpers.poll()) {
+            for (var helper = nextHelper(); helper != null; helper = nextHelper()) {
                 helper.join();
             }
             switch (problem.get()) {
@@ -365,35 +483,47 @@ public final class TransferQueue implements AutoCloseable {
             }
         }
 
-        /** Uses the free channels, if there are files for them. Other transfers can free some at any time. */
+        private synchronized Thread nextHelper() {
+            var helper = helpers.poll();
+            ended = helper == null;
+            return helper;
+        }
+
+        /** Uses the free channels, if there are files for them. Others can free some at any time. */
         private synchronized void recruit() {
-            while (!refused && !channels.hasQueuedThreads() && channels.availablePermits() > 0
-                    && files.size() > starting.get() && channels.tryAcquire()) {
+            while (!ended && !refused && !transfer.isStopping() && !places.areWanted() && places.areFree()
+                    && files.size() > starting.get() && places.tryTake()) {
                 starting.incrementAndGet();
                 helpers.add(Thread.ofVirtual().name("transfer-helper").start(() -> {
+                    boolean givenUp = false;
                     try {
-                        help();
+                        givenUp = help();
                     } finally {
-                        channels.release();
+                        if (!givenUp) {
+                            places.giveBack();
+                        }
                     }
                 }));
             }
         }
 
-        /** Copies files on one more channel. If the server refuses it, the others do all the work. */
-        private void help() {
+        /**
+         * Copies files on one more channel. If the server refuses it, the others do all the work. Returns
+         * whether it gave up its place, see {@link Places#giveUpSurplus}.
+         */
+        private boolean help() {
             Channel channel;
             try {
                 channel = new Channel(transfer);
             } catch (IOException | RuntimeException e) {
                 LOG.debug("No more channels for this transfer", e);
                 refused = true;
-                return;
+                return false;
             } finally {
                 starting.decrementAndGet();
             }
             try (channel) {
-                copy(channel.files, true);
+                return copy(channel.files, true);
             }
         }
 
@@ -419,15 +549,18 @@ public final class TransferQueue implements AutoCloseable {
             }
         }
 
-        /** Records the first problem, which also stops the other channels. */
-        private void copy(RemoteFiles remote, boolean extra) {
+        /** Records the first problem, which also stops the other channels. Returns the same as {@link #help}. */
+        private boolean copy(RemoteFiles remote, boolean extra) {
             try {
                 for (var step = files.poll(); step != null; step = files.poll()) {
                     transfer.checkRunning();
                     recruit();
                     copyFile(remote, step);
-                    if (extra && channels.hasQueuedThreads()) {
-                        return;
+                    if (extra && places.giveUpSurplus()) {
+                        return true;
+                    }
+                    if (extra && places.areWanted()) {
+                        return false;
                     }
                 }
             } catch (IOException | RuntimeException e) {
@@ -439,6 +572,7 @@ public final class TransferQueue implements AutoCloseable {
                 }
                 transfer.breakOff();
             }
+            return false;
         }
     }
 

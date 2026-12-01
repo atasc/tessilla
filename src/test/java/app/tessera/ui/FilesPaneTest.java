@@ -1051,6 +1051,128 @@ class FilesPaneTest {
     }
 
     @Test
+    void showsTheProgressOfEachFileAndFollowsTheLimit() throws Exception {
+        openFiles();
+        var huge = new ArrayList<Path>();
+        for (var name : List.of("uno.img", "due.img", "tre.img", "quattro.img")) {
+            var path = local.resolve(name);
+            try (var file = new RandomAccessFile(path.toFile(), "rw")) {
+                file.setLength(5L * 1024 * 1024 * 1024);
+            }
+            huge.add(path);
+        }
+        run(() -> tools.transfers().set(3));
+        answers.files = huge;
+        press("files-upload");
+        await("not three lines", () -> lines().size() == 3);
+        assertTrue(get(() -> details(0)).contains("3 file insieme"), get(() -> details(0)));
+        assertEquals(List.of("uno.img", "due.img", "tre.img"), get(() -> lines().stream()
+                .map(ActiveFilesList.Line::name).sorted(java.util.Comparator.comparing(
+                        List.of("uno.img", "due.img", "tre.img", "quattro.img")::indexOf)).toList()));
+        await("no progress", () -> lines().stream().allMatch(line -> line.progress() > 0 && line.progress() < 1));
+        var before = get(() -> lines().stream().map(ActiveFilesList.Line::name).toList());
+        await("some files cannot be seen without scrolling", this::allLinesAreVisible);
+
+        // A higher limit starts another file at once, and the others keep their lines.
+        run(() -> tools.transfers().set(6));
+        await("not four lines", () -> lines().size() == 4);
+        await("some files cannot be seen without scrolling", this::allLinesAreVisible);
+        Fx.save(Fx.snapshot(view), "transfers-each-file");
+        assertEquals(before, get(() -> lines().stream().map(ActiveFilesList.Line::name).toList()).subList(0, 3));
+        run(() -> tools.transfers().set(1));
+        Thread.sleep(600);
+        assertEquals(4, get(() -> lines().size()), "files that started must not be interrupted");
+
+        run(() -> button(row(0), "Annulla").fire());
+        awaitDetails(0, "Annullato");
+        assertEquals(0, get(() -> lines().size()));
+        assertFalse(get(() -> row(0).lookup("#transfer-active").isVisible()));
+
+        // For a single file, the main bar says the same.
+        answers.files = List.of(huge.getFirst());
+        press("files-upload");
+        awaitDetails(0, "uno.img");
+        Thread.sleep(600);
+        assertEquals(0, get(() -> lines().size()));
+        run(() -> button(row(0), "Annulla").fire());
+        awaitDetails(0, "Annullato");
+    }
+
+    @Test
+    void filesKeepTheirLinesWhenOthersEnd() throws Exception {
+        run(() -> {
+            var list = new ActiveFilesList();
+            list.show(List.of(active(1, "a", 0), active(2, "b", 50), active(3, "c", 100)));
+            assertEquals(List.of("a", "b", "c"), list.lines().stream().map(ActiveFilesList.Line::name).toList());
+            assertEquals(0.5, list.lines().get(1).progress());
+            // Nothing takes the line of the first file yet, but the others stay where they are.
+            list.show(List.of(active(3, "c", 100), active(2, "b", 60)));
+            assertEquals(3, list.getChildren().size());
+            assertEquals(List.of("b", "c"), list.lines().stream().map(ActiveFilesList.Line::name).toList());
+            assertFalse(list.getChildren().getFirst().isVisible());
+            // Another file, even with the same name, takes the free line.
+            list.show(List.of(active(2, "b", 70), active(3, "c", 100), active(4, "b", 10)));
+            assertEquals(List.of("b", "b", "c"), list.lines().stream().map(ActiveFilesList.Line::name).toList());
+            assertEquals(0.1, list.lines().getFirst().progress());
+            list.show(List.of(new app.tessera.files.Transfer.ActiveFile(5, "vuoto\u202E", 0, 0)));
+            assertEquals("vuoto\uFFFD", list.lines().getFirst().name());
+            assertEquals(0, list.lines().getFirst().progress());
+            list.clear();
+            assertFalse(list.isVisible());
+        });
+    }
+
+    private static app.tessera.files.Transfer.ActiveFile active(long id, String name, long bytes) {
+        return new app.tessera.files.Transfer.ActiveFile(id, name, bytes, 100);
+    }
+
+    private boolean allLinesAreVisible() {
+        var list = terminal().lookup("#files-transfers");
+        var area = list.localToScene(list.getBoundsInLocal());
+        return lines().stream().allMatch(line -> area.contains(line.localToScene(line.getLayoutBounds())));
+    }
+
+    /** Even the greatest number of files must fit, with room for them to be read. */
+    @Test
+    void theGreatestNumberOfFilesFitsInBothThemes() throws Exception {
+        for (var theme : List.of(app.tessera.settings.Theme.LIGHT, app.tessera.settings.Theme.DARK)) {
+            var themes = new Themes();
+            var list = get(ActiveFilesList::new);
+            run(() -> {
+                themes.set(theme);
+                var row = new javafx.scene.layout.VBox(list);
+                row.getStyleClass().add("transfer-row");
+                var root = new javafx.scene.layout.VBox(row);
+                root.getStyleClass().add("files-pane");
+                root.getStylesheets().add(
+                        TerminalPane.class.getResource("terminal-pane.css").toExternalForm());
+                themes.install(new Scene(root, 700, 260));
+                var files = new ArrayList<app.tessera.files.Transfer.ActiveFile>();
+                for (int i = 1; i <= app.tessera.settings.Settings.MAX_TRANSFERS; i++) {
+                    files.add(active(i, i == 2 ? "un nome molto lungo ".repeat(12) : "file-" + i + ".jar", i * 12L));
+                }
+                list.show(files);
+                root.applyCss();
+                root.layout();
+                assertTrue(list.getHeight() > 0 && list.getHeight() < 230, "height: " + list.getHeight());
+                for (var line : list.lines()) {
+                    assertTrue(line.getWidth() <= root.getWidth(), "too wide: " + line.name());
+                }
+                assertEquals(1, list.lines().stream().map(line -> line.lookup(".progress-bar"))
+                        .map(bar -> bar.getLayoutX() + " " + bar.getLayoutBounds().getWidth()).distinct().count(),
+                        "the bars are not in line");
+            });
+            Fx.save(Fx.snapshot(get(() -> list.getScene().getRoot())), "transfers-lines-" + theme);
+        }
+    }
+
+    /** The files shown under the newest transfer. */
+    private List<ActiveFilesList.Line> lines() {
+        return transferRows().isEmpty() ? List.of()
+                : ((ActiveFilesList) row(0).lookup("#transfer-active")).lines();
+    }
+
+    @Test
     void pausesAndResumesWithTheButtons() throws Exception {
         openFiles();
         var huge = local.resolve("disco.img");

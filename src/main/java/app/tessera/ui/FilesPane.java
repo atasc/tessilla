@@ -40,6 +40,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
+import javafx.util.Subscription;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,6 +72,10 @@ final class FilesPane extends VBox implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(FilesPane.class);
     private static final PseudoClass DROP_TARGET = PseudoClass.getPseudoClass("drop-target");
     private static final Duration UPDATE_INTERVAL = Duration.millis(250);
+    /** Enough for a transfer of as many files as possible. With more, the list scrolls. */
+    private static final double MAX_TRANSFERS_HEIGHT = 320;
+    /** Space around the transfers, inside their list. */
+    private static final double TRANSFERS_BORDER = 4;
     private static final int MAX_NAMES_SHOWN = 5;
     /** Marks remote files dragged inside the pane. Only their table knows which ones they are. */
     private static final DataFormat REMOTE_FILES = new DataFormat("application/x-tessera-remote-files");
@@ -87,6 +92,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     private final FileDialogs dialogs;
     private final String host;
     private final TransferQueue transfers;
+    private final Subscription transferLimit;
     private final OperationLog log;
     private final OperationLogPane logPane;
     /** One thread, so the requests share a channel and run in order. */
@@ -136,7 +142,9 @@ final class FilesPane extends VBox implements AutoCloseable {
         this.log = log;
         logPane = new OperationLogPane(log, () -> showLog(false));
         dialogs = tools.dialogs();
-        transfers = new TransferQueue(source, tools.partials(), log);
+        transfers = new TransferQueue(source, tools.partials(), tools.transfers().get(), log);
+        // Ends with the pane, because the property lasts as long as Tessera.
+        transferLimit = tools.transfers().subscribe((_, limit) -> transfers.setLimit(limit.intValue()));
 
         path.setId("files-path");
         path.setAccessibleText("Cartella remota");
@@ -197,8 +205,13 @@ final class FilesPane extends VBox implements AutoCloseable {
         showWhen(message, message.textProperty().isNotEmpty());
         var transferList = new ScrollPane(rows);
         transferList.setFitToWidth(true);
-        transferList.setMaxHeight(190);
-        transferList.setMinHeight(0);
+        transferList.setId("files-transfers");
+        // By itself it would always have the same height, and hide most of the files being copied.
+        transferList.prefViewportHeightProperty().bind(rows.heightProperty());
+        transferList.setMaxHeight(MAX_TRANSFERS_HEIGHT);
+        // When space is short, both lists would become smaller. Half of the pane is left for the files.
+        transferList.minHeightProperty().bind(Bindings.min(MAX_TRANSFERS_HEIGHT,
+                Bindings.min(rows.heightProperty().add(TRANSFERS_BORDER), heightProperty().divide(2))));
         var hasTransfers = Bindings.isNotEmpty(rows.getChildren());
         transferList.visibleProperty().bind(hasTransfers);
         transferList.managedProperty().bind(hasTransfers);
@@ -358,6 +371,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         }
         closed = true;
         updates.stop();
+        transferLimit.unsubscribe();
         logPane.setActive(false);
         if (resumable) {
             transfers.closeKeepingFiles();

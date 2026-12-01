@@ -2,6 +2,7 @@ package app.tessera.files;
 
 import app.tessera.files.Transfer.Conflict;
 import app.tessera.files.Transfer.State;
+import app.tessera.settings.Settings;
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.ConnectionSpec;
 import app.tessera.ssh.KnownHosts;
@@ -92,7 +93,7 @@ class ShellFilesTest {
             assertEquals("a.txt", file.name());
             assertEquals(System.getProperty("user.name"), file.owner());
 
-            var queue = register(new TransferQueue(session.files().orElseThrow(), PartialFiles.inMemory()));
+            var queue = register(new TransferQueue(session.files().orElseThrow(), PartialFiles.inMemory(), Settings.DEFAULT_TRANSFERS));
             done(queue.download(List.of(file), local, Conflict.SKIP));
             assertEquals("dal server", Files.readString(local.resolve("a.txt")));
             done(queue.upload(List.of(Files.writeString(local.resolve("b.txt"), "da qui")),
@@ -112,7 +113,7 @@ class ShellFilesTest {
             Files.writeString(tree.resolve(name), name);
         }
         var session = connect("", "");
-        var queue = register(new TransferQueue(session.files().orElseThrow(), PartialFiles.inMemory()));
+        var queue = register(new TransferQueue(session.files().orElseThrow(), PartialFiles.inMemory(), Settings.DEFAULT_TRANSFERS));
         done(queue.upload(List.of(tree), remote.toString(), Conflict.SKIP));
         var sent = remote.resolve("strani");
         for (var name : names) {
