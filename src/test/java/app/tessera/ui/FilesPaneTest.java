@@ -253,6 +253,53 @@ class FilesPaneTest {
     }
 
     @Test
+    void makesFilesOnBothSides() throws Exception {
+        openManager();
+        run(() -> field("files-filter").setText("leggimi"));
+        awaitNames("leggimi");
+        answers.name = Optional.of("appunti.txt");
+        press("files-new-file");
+        // The filter would hide it.
+        awaitNames("documenti", "appunti.txt", "leggimi");
+        assertEquals("", Files.readString(remote.resolve("appunti.txt")));
+        assertEquals(List.of("appunti.txt"), get(() -> table().selected().stream()
+                .map(app.tessera.files.RemoteFile::name).toList()));
+        Fx.save(Fx.snapshot(view), "files-new-file");
+
+        answers.name = Optional.of("leggimi");
+        shiftF4(table());
+        await("no error", () -> message().equals("File non creato. Esiste già: /leggimi"));
+        assertEquals("ciao", Files.readString(remote.resolve("leggimi")));
+        answers.name = Optional.of("../fuori");
+        shiftF4(table());
+        await("no error", () -> message().startsWith("File non creato. Nome non valido"));
+        assertFalse(Files.exists(directory.resolve("fuori")));
+
+        answers.name = Optional.of("da-menu.txt");
+        run(() -> table().getContextMenu().getItems().stream()
+                .filter(item -> "files-menu-new-file".equals(item.getId())).findFirst().orElseThrow().fire());
+        awaitNames("documenti", "appunti.txt", "da-menu.txt", "leggimi");
+
+        // On this computer.
+        answers.name = Optional.of("locale.txt");
+        press("local-new-file");
+        await("no local file", () -> localNamesNow().contains("locale.txt"));
+        assertEquals("", Files.readString(local.resolve("locale.txt")));
+        assertEquals(List.of("locale.txt"), get(() -> localTable().selected().stream()
+                .map(app.tessera.files.LocalFile::name).toList()));
+        Files.writeString(local.resolve("locale.txt"), "contenuto");
+        shiftF4(localTable());
+        await("no error", () -> message().startsWith("File non creato. Esiste già"));
+        assertEquals("contenuto", Files.readString(local.resolve("locale.txt")));
+        assertFalse(Files.exists(remote.resolve("locale.txt")));
+    }
+
+    private void shiftF4(Node target) throws Exception {
+        run(() -> input.send(target,
+                new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.F4, true, false, false, false)));
+    }
+
+    @Test
     void saysClearlyThatAFolderWasNotCreated() throws Exception {
         openFiles();
         press("files-wide");

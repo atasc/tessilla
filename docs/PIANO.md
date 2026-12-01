@@ -581,7 +581,9 @@ non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniz
   - Prima di ogni azione si ricontrolla il file: se è cambiato dopo l'anteprima, si salta. Link, file
     speciali e ciò che ha lo stesso nome sull'altro lato non si toccano.
   - Se una cartella non si può leggere, il confronto fallisce: non viene mai considerata vuota.
-- `F7` crea una cartella.
+- `F7` crea una cartella e `Shift+F4` un file vuoto, nell'elenco in uso. Ci sono anche i pulsanti e, per il
+  server, il menu del tasto destro. Non si sostituisce mai nulla che esiste già, e il nuovo elemento viene
+  selezionato.
 
 **Sicurezza (corretto):** con SCP, se `scp` si chiudeva di colpo durante un caricamento, la shell poteva
 **eseguire come comandi** i dati rimasti, anche come root. Riguarda le versioni con SCP fino alla 0.3.0

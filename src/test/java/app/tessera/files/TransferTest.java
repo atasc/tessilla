@@ -412,6 +412,41 @@ class TransferTest {
         assertFalse(Files.exists(folder.resolve("colpito")));
     }
 
+    @ParameterizedTest
+    @EnumSource
+    void makesEmptyFilesWithoutReplacingAnything(Kind kind) throws Exception {
+        var base = kind == Kind.MINA ? "/" : remote + "/";
+        var outside = Files.writeString(directory.resolve("fuori"), "non toccare");
+        Files.writeString(remote.resolve("esiste"), "contenuto");
+        Files.createDirectory(remote.resolve("cartella"));
+        Files.createSymbolicLink(remote.resolve("link"), outside);
+        Files.createSymbolicLink(remote.resolve("rotto"), Path.of("manca"));
+        // Opening it would wait forever.
+        assertEquals(0, new ProcessBuilder("mkfifo", remote.resolve("pipe").toString()).start().waitFor());
+        try (var files = open(kind).files().orElseThrow().open()) {
+            for (var name : List.of("-n", "l'apice $(touch colpito)", "città 🚀.txt")) {
+                files.makeFile(base + name);
+                assertEquals(0, Files.size(remote.resolve(name)));
+                var found = files.find(base + name).orElseThrow();
+                assertTrue(found.regular() && !found.link());
+            }
+            // Not private like the temporary ones. The rest depends on the settings of the server.
+            var permissions = permissions(remote.resolve("città 🚀.txt"));
+            assertTrue(permissions.matches("rw-r[w-]-r--"), permissions);
+            for (var name : List.of("esiste", "cartella", "link", "rotto", "pipe")) {
+                var error = assertThrows(FilesException.class, () -> files.makeFile(base + name));
+                assertTrue(error.getMessage().startsWith("Esiste già"), name + ": " + error.getMessage());
+            }
+            assertThrows(FilesException.class, () -> files.makeFile(base + "manca/file"));
+            // The channel still works.
+            assertTrue(files.find(base + "esiste").isPresent());
+        }
+        assertEquals("contenuto", Files.readString(remote.resolve("esiste")));
+        assertEquals("non toccare", Files.readString(outside));
+        assertFalse(Files.exists(remote.resolve("manca"), LinkOption.NOFOLLOW_LINKS));
+        assertFalse(Files.exists(remote.resolve("colpito")));
+    }
+
     /** With one answer at a time, 31 files would take more than 3 seconds. */
     @ParameterizedTest
     @EnumSource
