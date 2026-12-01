@@ -18,6 +18,53 @@ public final class Transfer {
     enum Stop { NONE, PAUSE, CANCEL }
 
     /**
+     * One of the files being transferred.
+     *
+     * @param id    different for each file of a transfer, because files can have the same name
+     * @param bytes part already transferred, also by earlier attempts
+     * @param total size when the file started, which can change in the meantime
+     */
+    public record ActiveFile(long id, String name, long bytes, long total) {
+    }
+
+    /** Counts what is transferred of one file. */
+    final class FileProgress {
+
+        private final long id;
+        private final String name;
+        private final long total;
+        private long bytes;
+
+        private FileProgress(long id, String name, long total) {
+            this.id = id;
+            this.name = name;
+            this.total = total;
+        }
+
+        void advanced(long count) {
+            synchronized (Transfer.this) {
+                bytes += count;
+                update(progress.file, count, 0, 0, 0);
+            }
+        }
+
+        /** Counts what an earlier attempt had transferred. */
+        void reused(long count) {
+            synchronized (Transfer.this) {
+                bytes += count;
+                update(progress.file, count, count, 0, 0);
+            }
+        }
+
+        /** Must always be called, whatever happened to the file. */
+        void end() {
+            synchronized (Transfer.this) {
+                active.remove(this);
+            }
+        }
+    }
+
+    /**
      * @param file    the last file that started, or an empty string
      * @param active  all the files being transferred now
      * @param total   bytes known when the transfer started; files can change in the meantime
@@ -25,7 +72,7 @@ public final class Transfer {
      * @param skipped files left out because they exist, have changed, or are links or special files
      * @param message problem to show, or an empty string
      */
-    public record Progress(State state, String file, List<String> active, long bytes, long total, long reused,
+    public record Progress(State state, String file, List<ActiveFile> active, long bytes, long total, long reused,
                            int files, int skipped, String message) {
 
         public boolean finished() {
@@ -41,7 +88,9 @@ public final class Transfer {
     private Stop stop = Stop.NONE;
     /** Set when one of the files fails, so that those copied at the same time stop too. */
     private boolean broken;
-    private final List<String> active = new ArrayList<>();
+    private final List<FileProgress> active = new ArrayList<>();
+    private long lastId;
+    /** Without the active files, which are added only when someone asks. */
     private Progress progress = new Progress(State.WAITING, "", List.of(), 0, 0, 0, 0, 0, "");
 
     Transfer(TransferJob job) {
@@ -62,7 +111,14 @@ public final class Transfer {
     }
 
     public synchronized Progress progress() {
-        return progress;
+        var now = progress;
+        if (now.finished() || active.isEmpty()) {
+            return now;
+        }
+        var files = active.stream()
+                .map(one -> new ActiveFile(one.id, one.name, one.bytes, one.total)).toList();
+        return new Progress(now.state, now.file, files, now.bytes, now.total, now.reused, now.files, now.skipped,
+                now.message);
     }
 
     synchronized Stop stop() {
@@ -97,24 +153,14 @@ public final class Transfer {
         progress = new Progress(State.RUNNING, "", List.of(), 0, total, 0, 0, 0, "");
     }
 
-    synchronized void fileStarted(String file) {
-        active.add(file);
+    synchronized FileProgress fileStarted(String file, long size) {
+        var started = new FileProgress(++lastId, file, size);
+        active.add(started);
         update(file, 0, 0, 0, 0);
+        return started;
     }
 
-    /** Must follow each {@link #fileStarted}, whatever happened to the file. */
-    synchronized void fileEnded(String file) {
-        // Files in different folders can have the same name.
-        active.remove(file);
-        if (!progress.finished()) {
-            update(progress.file, 0, 0, 0, 0);
-        }
-    }
-
-    synchronized void advanced(long bytes) {
-        update(progress.file, bytes, 0, 0, 0);
-    }
-
+    /** Counts a whole file that an earlier attempt had transferred. */
     synchronized void reused(long bytes) {
         update(progress.file, bytes, bytes, 0, 0);
     }
@@ -129,7 +175,7 @@ public final class Transfer {
 
     private void update(String file, long bytes, long reused, int files, int skipped) {
         var now = progress;
-        progress = new Progress(now.state, file, List.copyOf(active), now.bytes + bytes, now.total, now.reused + reused,
+        progress = new Progress(now.state, file, List.of(), now.bytes + bytes, now.total, now.reused + reused,
                 now.files + files, now.skipped + skipped, "");
     }
 

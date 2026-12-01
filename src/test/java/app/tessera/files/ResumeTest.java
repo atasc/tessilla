@@ -3,6 +3,7 @@ package app.tessera.files;
 import app.tessera.files.Transfer.Conflict;
 import app.tessera.files.Transfer.Progress;
 import app.tessera.files.Transfer.State;
+import app.tessera.settings.Settings;
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.ConnectionSpec;
 import app.tessera.ssh.KnownHosts;
@@ -236,7 +237,7 @@ class ResumeTest {
     @EnumSource(FileAccess.Protocol.class)
     void copiesSeveralFilesTogetherWithinTheLimit(FileAccess.Protocol protocol) throws Exception {
         var counter = new Channels(connect(protocol, "").files().orElseThrow(), Integer.MAX_VALUE);
-        var queue = register(new TransferQueue(counter, PartialFiles.inMemory()));
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory(), Settings.DEFAULT_TRANSFERS));
         var first = tree("uno", 40);
         var second = tree("due", 40);
         var transfers = List.of(queue.upload(List.of(first), remote.toString(), Conflict.SKIP),
@@ -246,7 +247,7 @@ class ResumeTest {
             assertEquals(40, result.files());
             assertEquals(result.total(), result.bytes());
         }
-        assertTrue(counter.most.get() >= 2 && counter.most.get() <= TransferQueue.MAX_CHANNELS,
+        assertTrue(counter.most.get() >= 2 && counter.most.get() <= Settings.DEFAULT_TRANSFERS,
                 "channels: " + counter.most.get());
         assertTrue(Fx.waitUntil(() -> counter.open.get() == 0, 5_000), "channels left open");
         for (var tree : List.of(first, second)) {
@@ -257,7 +258,7 @@ class ResumeTest {
     @Test
     void oneChannelIsEnoughIfTheServerRefusesMore() throws Exception {
         var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(), 1);
-        var queue = register(new TransferQueue(counter, PartialFiles.inMemory()));
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory(), Settings.DEFAULT_TRANSFERS));
         assertEquals(40, done(queue.upload(List.of(tree("uno", 40)), remote.toString(), Conflict.SKIP)).files());
         assertEquals(1, counter.most.get());
     }
@@ -283,7 +284,7 @@ class ResumeTest {
     /** The files wait for each other, so this only works if they are really copied together. */
     @Test
     void copiesSixFilesTogetherAndSaysWhichOnes() throws Exception {
-        var together = new CountDownLatch(TransferQueue.MAX_CHANNELS);
+        var together = new CountDownLatch(Settings.DEFAULT_TRANSFERS);
         var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(), Integer.MAX_VALUE);
         var shown = new AtomicInteger();
         var transfer = new AtomicReference<Transfer>();
@@ -293,24 +294,182 @@ class ResumeTest {
             assertTrue(await(started) && await(together), "not copied together");
             shown.accumulateAndGet(transfer.get().progress().active().size(), Math::max);
         };
-        var queue = register(new TransferQueue(counter, PartialFiles.inMemory()));
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory(), Settings.DEFAULT_TRANSFERS));
         // Few and small files, in different folders.
         transfer.set(queue.upload(List.of(tree("uno", 2), tree("due", 2), tree("tre", 2)), remote.toString(),
                 Conflict.SKIP));
         started.countDown();
         assertEquals(6, done(transfer.get()).files());
-        assertEquals(TransferQueue.MAX_CHANNELS, shown.get());
+        assertEquals(Settings.DEFAULT_TRANSFERS, shown.get());
         assertEquals(List.of(), transfer.get().progress().active());
+        assertClean();
+    }
+
+    /** Each file is held halfway, so the numbers are certain. */
+    @Test
+    void saysHowMuchOfEachFileIsDone() throws Exception {
+        var tree = Files.createDirectory(local.resolve("avanzamento"));
+        Files.createDirectories(tree.resolve("a"));
+        Files.createDirectories(tree.resolve("b"));
+        // The same name, so only the number can tell them apart.
+        Files.write(tree.resolve("a/uguale"), new byte[300_000]);
+        Files.write(tree.resolve("b/uguale"), new byte[900_000]);
+        var halfway = new CountDownLatch(2);
+        var goOn = new CountDownLatch(1);
+        var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(), Integer.MAX_VALUE);
+        counter.wrap = output -> new java.io.FilterOutputStream(output) {
+            private long written;
+
+            @Override
+            public void write(byte[] bytes, int offset, int length) throws IOException {
+                out.write(bytes, offset, length);
+                written += length;
+                if (written > 100_000 && written - length <= 100_000) {
+                    halfway.countDown();
+                    assertTrue(await(goOn));
+                }
+            }
+        };
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory(), 2));
+        var transfer = queue.upload(List.of(tree), remote.toString(), Conflict.SKIP);
+        assertTrue(await(halfway));
+        var progress = transfer.progress();
+        assertEquals(List.of("uguale", "uguale"), progress.active().stream().map(Transfer.ActiveFile::name).toList());
+        assertEquals(2, progress.active().stream().map(Transfer.ActiveFile::id).distinct().count());
+        assertEquals(java.util.Set.of(300_000L, 900_000L), progress.active().stream()
+                .map(Transfer.ActiveFile::total).collect(java.util.stream.Collectors.toSet()));
+        for (var file : progress.active()) {
+            assertTrue(file.bytes() > 0 && file.bytes() < file.total(), file.toString());
+        }
+        assertEquals(progress.bytes(), progress.active().stream().mapToLong(Transfer.ActiveFile::bytes).sum());
+        goOn.countDown();
+        assertEquals(1_200_000, done(transfer).bytes());
+        assertEquals(List.of(), transfer.progress().active());
+    }
+
+    @Test
+    void theLimitChangesWhileFilesAreCopied() throws Exception {
+        var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(), Integer.MAX_VALUE);
+        var entered = new AtomicInteger();
+        var copying = new AtomicInteger();
+        var most = new AtomicInteger();
+        var gate = new java.util.concurrent.Semaphore(0);
+        counter.onCreate = _ -> {
+            entered.incrementAndGet();
+            most.accumulateAndGet(copying.incrementAndGet(), Math::max);
+            gate.acquireUninterruptibly();
+            copying.decrementAndGet();
+        };
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory(), 1));
+        var transfer = queue.upload(List.of(tree("limite", 30)), remote.toString(), Conflict.SKIP);
+        assertTrue(Fx.waitUntil(() -> entered.get() == 1, 5_000));
+        Thread.sleep(500);
+        assertEquals(1, entered.get(), "more than the limit");
+
+        // The new channels do not wait for the first file, which can be large, to end.
+        queue.setLimit(4);
+        assertTrue(Fx.waitUntil(() -> entered.get() == 4, 5_000), "the new limit was not used");
+        Thread.sleep(500);
+        assertEquals(4, entered.get());
+
+        // The files that started go on, but only two are followed by others.
+        queue.setLimit(2);
+        assertEquals(4, copying.get());
+        gate.release(4);
+        assertTrue(Fx.waitUntil(() -> entered.get() == 6, 5_000), "files: " + entered.get());
+        Thread.sleep(500);
+        assertEquals(6, entered.get());
+        assertEquals(2, copying.get());
+        most.set(0);
+        gate.release(100);
+        assertEquals(30, done(transfer).files());
+        assertTrue(most.get() <= 2, "together: " + most.get());
+        assertTrue(Fx.waitUntil(() -> counter.open.get() == 0, 5_000), "channels left open");
+    }
+
+    /** Without free channels, a new transfer waits for those of the others instead of failing. */
+    @Test
+    void aTransferWaitsIfTheServerHasNoMoreChannels() throws Exception {
+        var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(), 1);
+        var started = new CountDownLatch(1);
+        var goOn = new CountDownLatch(1);
+        counter.onCreate = path -> {
+            if (path.contains("/prima/")) {
+                started.countDown();
+                assertTrue(await(goOn));
+            }
+        };
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory(), 3));
+        var first = queue.upload(List.of(tree("prima", 1)), remote.toString(), Conflict.SKIP);
+        assertTrue(await(started));
+        var second = queue.upload(List.of(tree("seconda", 1)), remote.toString(), Conflict.SKIP);
+        var third = queue.upload(List.of(tree("terza", 1)), remote.toString(), Conflict.SKIP);
+        Thread.sleep(700);
+        assertFalse(second.progress().finished(), second.progress().message());
+        // It can still be stopped while it waits.
+        queue.cancel(third);
+        assertEquals(State.CANCELLED, finished(third).state());
+        goOn.countDown();
+        done(first);
+        done(second);
+        assertClean();
+
+        // With no other transfer, nothing will free a channel, so the problem is shown at once.
+        var full = register(new TransferQueue(() -> {
+            throw new IOException("refused");
+        }, PartialFiles.inMemory(), 3));
+        assertEquals(State.FAILED, finished(full.upload(List.of(tree("sola", 1)), remote.toString(),
+                Conflict.SKIP)).state());
+    }
+
+    /** A higher limit must not start anything in a transfer that is ending. */
+    @Test
+    void changingTheLimitOftenLosesNothing() throws Exception {
+        var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(), Integer.MAX_VALUE);
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory(), 1));
+        var changing = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var changer = Thread.ofVirtual().start(() -> {
+            for (int i = 0; changing.get(); i++) {
+                queue.setLimit(Settings.MIN_TRANSFERS + i % Settings.MAX_TRANSFERS);
+                Thread.yield();
+            }
+        });
+        try {
+            for (int round = 0; round < 3; round++) {
+                var trees = List.of(tree("x" + round, 25), tree("y" + round, 25));
+                var transfers = trees.stream().map(tree ->
+                        queue.upload(List.of(tree), remote.toString(), Conflict.SKIP)).toList();
+                var cancelled = queue.upload(List.of(tree("z" + round, 25)), remote.toString(), Conflict.SKIP);
+                queue.cancel(cancelled);
+                for (var transfer : transfers) {
+                    assertEquals(25, done(transfer).files());
+                }
+                finished(cancelled);
+                for (var tree : trees) {
+                    assertEquals(contents(tree), contents(remote.resolve(tree.getFileName())));
+                }
+            }
+        } finally {
+            changing.set(false);
+            changer.join();
+        }
+        assertTrue(Fx.waitUntil(() -> counter.open.get() == 0, 5_000), "channels left open: " + counter.open.get());
+        assertTrue(counter.most.get() <= Settings.MAX_TRANSFERS + 1, "channels: " + counter.most.get());
+        // All the places were given back.
+        queue.setLimit(3);
+        counter.most.set(0);
+        done(queue.upload(List.of(tree("fine", 30)), remote.toString(), Conflict.SKIP));
+        assertTrue(counter.most.get() >= 2 && counter.most.get() <= 3, "channels: " + counter.most.get());
         assertClean();
     }
 
     /** The server may have no more channels to remove the incomplete files. */
     @Test
     void removesEveryIncompleteFileWithTheChannelsItAlreadyHas() throws Exception {
-        var together = new CountDownLatch(TransferQueue.MAX_CHANNELS);
+        var together = new CountDownLatch(Settings.DEFAULT_TRANSFERS);
         var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(),
-                TransferQueue.MAX_CHANNELS);
-        var tree = tree("cambia", TransferQueue.MAX_CHANNELS);
+                Settings.DEFAULT_TRANSFERS);
+        var tree = tree("cambia", Settings.DEFAULT_TRANSFERS);
         counter.onCreate = _ -> {
             together.countDown();
             assertTrue(await(together), "not copied together");
@@ -323,7 +482,7 @@ class ResumeTest {
                 throw new java.io.UncheckedIOException(e);
             }
         };
-        var queue = register(new TransferQueue(counter, PartialFiles.inMemory()));
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory(), Settings.DEFAULT_TRANSFERS));
         var failed = queue.upload(List.of(tree), remote.toString(), Conflict.SKIP);
         assertEquals(State.FAILED, finished(failed).state());
         assertFalse(failed.progress().message().contains("temporaneo"), failed.progress().message());
@@ -335,12 +494,12 @@ class ResumeTest {
     @Test
     void takesTheChannelsAgainWhenOtherTransfersEnd() throws Exception {
         var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(), Integer.MAX_VALUE);
-        int others = TransferQueue.MAX_CHANNELS - 1;
+        int others = Settings.DEFAULT_TRANSFERS - 1;
         var othersStarted = new CountDownLatch(others);
         var endOthers = new CountDownLatch(1);
         var firstStarted = new CountDownLatch(1);
         var goOn = new CountDownLatch(1);
-        var together = new CountDownLatch(TransferQueue.MAX_CHANNELS);
+        var together = new CountDownLatch(Settings.DEFAULT_TRANSFERS);
         counter.onCreate = path -> {
             if (!path.contains("/grande/")) {
                 othersStarted.countDown();
@@ -353,7 +512,7 @@ class ResumeTest {
                 assertTrue(await(together), "the channels were not taken again");
             }
         };
-        var queue = register(new TransferQueue(counter, PartialFiles.inMemory()));
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory(), Settings.DEFAULT_TRANSFERS));
         var small = new ArrayList<Transfer>();
         for (int i = 0; i < others; i++) {
             small.add(queue.upload(List.of(Files.writeString(local.resolve("piccolo-" + i), "x")),
@@ -362,7 +521,7 @@ class ResumeTest {
         assertTrue(await(othersStarted));
         var big = queue.upload(List.of(tree("grande", 20)), remote.toString(), Conflict.SKIP);
         assertTrue(await(firstStarted));
-        assertEquals(TransferQueue.MAX_CHANNELS, counter.open.get());
+        assertEquals(Settings.DEFAULT_TRANSFERS, counter.open.get());
         endOthers.countDown();
         for (var transfer : small) {
             done(transfer);
@@ -370,14 +529,14 @@ class ResumeTest {
         assertTrue(Fx.waitUntil(() -> counter.open.get() == 1, 5_000));
         goOn.countDown();
         assertEquals(20, done(big).files());
-        assertEquals(TransferQueue.MAX_CHANNELS, counter.most.get());
+        assertEquals(Settings.DEFAULT_TRANSFERS, counter.most.get());
     }
 
     @Test
     void takesFilesInTurnAndRecordsWhatHappens() throws Exception {
         var log = new OperationLog();
         var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(), 1);
-        var queue = register(new TransferQueue(counter, PartialFiles.inMemory(), log));
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory(), Settings.DEFAULT_TRANSFERS, log));
         var trees = List.of(tree("uno", 3), tree("due", 1), tree("tre", 2));
         done(queue.upload(trees, remote.toString(), Conflict.SKIP));
         assertEquals(List.of("uno", "due", "tre", "uno", "tre", "uno"), log.entries().stream()
@@ -426,6 +585,8 @@ class ResumeTest {
         private final AtomicInteger most = new AtomicInteger();
         /** Called with the path before a file is created. */
         private volatile Consumer<String> onCreate = _ -> { };
+        /** Changes the streams that write files. */
+        private volatile java.util.function.UnaryOperator<java.io.OutputStream> wrap = output -> output;
 
         private Channels(FileSource source, int limit) {
             this.source = source;
@@ -440,7 +601,14 @@ class ResumeTest {
                 throw new IOException("too many channels");
             }
             most.accumulateAndGet(now, Math::max);
-            var files = source.open();
+            RemoteFiles files;
+            try {
+                files = source.open();
+            } catch (IOException e) {
+                // The server can have a limit too.
+                open.decrementAndGet();
+                throw e;
+            }
             var closed = new AtomicInteger();
             return (RemoteFiles) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
                     new Class<?>[]{RemoteFiles.class}, (_, method, arguments) -> {
@@ -451,7 +619,9 @@ class ResumeTest {
                             onCreate.accept((String) arguments[0]);
                         }
                         try {
-                            return method.invoke(files, arguments);
+                            var result = method.invoke(files, arguments);
+                            return method.getName().equals("create")
+                                    ? wrap.apply((java.io.OutputStream) result) : result;
                         } catch (java.lang.reflect.InvocationTargetException e) {
                             throw e.getCause();
                         }
@@ -595,7 +765,7 @@ class ResumeTest {
     }
 
     private TransferQueue queue(TerminalSession session) {
-        return register(new TransferQueue(session.files().orElseThrow(), new PartialFiles(journal)));
+        return register(new TransferQueue(session.files().orElseThrow(), new PartialFiles(journal), Settings.DEFAULT_TRANSFERS));
     }
 
     private <T extends AutoCloseable> T register(T resource) {

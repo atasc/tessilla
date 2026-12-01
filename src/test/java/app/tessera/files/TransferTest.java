@@ -2,6 +2,7 @@ package app.tessera.files;
 
 import app.tessera.files.Transfer.Conflict;
 import app.tessera.files.Transfer.State;
+import app.tessera.settings.Settings;
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.ConnectionSpec;
 import app.tessera.ssh.KnownHosts;
@@ -394,7 +395,7 @@ class TransferTest {
     }
 
     private TransferQueue queue(TerminalSession session) {
-        return register(new TransferQueue(session.files().orElseThrow(), PartialFiles.inMemory()));
+        return register(new TransferQueue(session.files().orElseThrow(), PartialFiles.inMemory(), Settings.DEFAULT_TRANSFERS));
     }
 
     private <T extends AutoCloseable> T register(T resource) {

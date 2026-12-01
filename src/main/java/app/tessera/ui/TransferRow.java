@@ -13,8 +13,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
-import java.util.stream.Collectors;
-
 /** Shows one transfer. Its state is read regularly, so fast transfers do not slow down the interface. */
 final class TransferRow extends VBox {
 
@@ -23,8 +21,9 @@ final class TransferRow extends VBox {
     private final Transfer transfer;
     private final ProgressBar bar = new ProgressBar();
     private final Label details = new Label();
-    /** The names of the files, when there are more than one at the same time. */
-    private final Label active = new Label();
+    private final ActiveFilesList active = new ActiveFilesList();
+    /** Whether the bar above is not enough, which is only so for a single file. */
+    private boolean severalFiles;
     private final Button hold = new Button();
     private final Button cancel = new Button("Annulla");
     /** Takes the place of the button that cancels, when the transfer ends. */
@@ -71,9 +70,6 @@ final class TransferRow extends VBox {
         details.setWrapText(true);
         details.setMinHeight(USE_PREF_SIZE);
         active.setId("transfer-active");
-        active.setMinWidth(0);
-        active.setMaxWidth(Double.MAX_VALUE);
-        active.managedProperty().bind(active.textProperty().isNotEmpty());
         getChildren().addAll(top, bar, details, active);
         getStyleClass().add("transfer-row");
         update();
@@ -101,8 +97,14 @@ final class TransferRow extends VBox {
                 : progress.total() > 0 ? Math.min(1, (double) progress.bytes() / progress.total())
                 : finished || progress.state() == Transfer.State.WAITING ? 0 : ProgressBar.INDETERMINATE_PROGRESS);
         details.setText(describe(progress));
-        active.setText(progress.active().size() < 2 ? "" : progress.active().stream()
-                .map(RemoteFile::visible).collect(Collectors.joining(", ")));
+        // Once there is another file, the lines stay until the end.
+        severalFiles |= progress.active().size() > 1
+                || progress.active().stream().anyMatch(file -> file.total() != progress.total());
+        if (finished) {
+            active.clear();
+        } else if (severalFiles) {
+            active.show(progress.active());
+        }
         getStyleClass().remove("problem");
         if (progress.state() == Transfer.State.FAILED || !progress.message().isEmpty()) {
             getStyleClass().add("problem");

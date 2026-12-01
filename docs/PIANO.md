@@ -528,7 +528,15 @@ non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniz
 **Da provare a mano:** un server reale con `sudo su -`, il trascinamento con un mouse vero e file grandi.
 
 ### M9 · Funzioni avanzate dei file (codice e test automatici fatti)
-- **Trasferimenti:** fino a 6 canali, divisi tra più file e trasferimenti. Bastano due file per copiarli
+- **File insieme:** il numero si sceglie nelle impostazioni (**File da copiare insieme**, da 1 a 8, 6 per
+  default) e vale per ogni gestore file aperto. Cambia subito: se aumenta, partono altri canali; se
+  diminuisce, i file già iniziati continuano. Il massimo è 8 perché di solito un server ammette 10 canali
+  per connessione, e un terminale e l'elenco dei file ne usano due. Se il server rifiuta il primo canale
+  mentre altri trasferimenti ne usano, si riprova finché se ne libera uno.
+- **Avanzamento:** sotto la barra totale c'è una barra per ogni file in corso, che mantiene la sua riga
+  finché non finisce. Per un solo file basta la barra totale. Il riquadro cresce con il contenuto, fino a
+  320 pixel o a metà del pannello.
+- **Trasferimenti:** i canali (6, se non si cambia l'impostazione) sono divisi tra più file e trasferimenti. Bastano due file per copiarli
   insieme. I file si prendono a turno dagli elementi scelti, così le cartelle avanzano insieme, e si
   vedono tutti quelli in corso. Un trasferimento cede i canali in più agli altri e li riprende quando si
   liberano. Se il server ne rifiuta alcuni, si continua con gli altri. OpenSSH di solito ne permette 10

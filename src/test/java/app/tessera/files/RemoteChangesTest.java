@@ -5,6 +5,7 @@ import app.tessera.files.FolderComparison.Kind;
 import app.tessera.files.Transfer.Direction;
 import app.tessera.files.Transfer.Progress;
 import app.tessera.files.Transfer.State;
+import app.tessera.settings.Settings;
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.ConnectionSpec;
 import app.tessera.ssh.KnownHosts;
@@ -364,6 +365,6 @@ class RemoteChangesTest {
         session = register(SshTerminal.configured(_ -> new SshSetup(
                         ConnectionSpec.separate(SshRoute.direct(host)), new FileAccess(protocol, ""), ""),
                 environment, "", "").open(80, 24, FakePrompts.answering("")));
-        queue = register(new TransferQueue(session.files().orElseThrow(), PartialFiles.inMemory()));
+        queue = register(new TransferQueue(session.files().orElseThrow(), PartialFiles.inMemory(), Settings.DEFAULT_TRANSFERS));
     }
 }

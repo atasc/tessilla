@@ -46,6 +46,7 @@ public final class SettingsPane extends BorderPane {
     private final ComboBox<String> font = new ComboBox<>();
     private final TextField fontSize = new TextField();
     private final TextField lockMinutes = new TextField();
+    private final TextField transfers = new TextField();
     private final CheckBox restoreLayout = new CheckBox("Riapri tab e pannelli all'avvio");
     private final Map<Command, TextField> shortcutFields = new EnumMap<>(Command.class);
     private final Map<Command, Shortcut> shortcuts = new EnumMap<>(Command.class);
@@ -81,6 +82,8 @@ public final class SettingsPane extends BorderPane {
         row(general, "Font", font);
         row(general, "Dimensione del font", fontSize);
         row(general, "Blocca il vault dopo (minuti)", lockMinutes);
+        row(general, "File da copiare insieme (" + Settings.MIN_TRANSFERS + "-" + Settings.MAX_TRANSFERS + ")",
+                transfers);
         row(general, "", restoreLayout);
 
         var keys = form();
@@ -127,6 +130,7 @@ public final class SettingsPane extends BorderPane {
         font.setId("settings-font");
         fontSize.setId("settings-font-size");
         lockMinutes.setId("settings-lock");
+        transfers.setId("settings-transfers");
         restoreLayout.setId("settings-restore");
         load(current);
     }
@@ -159,6 +163,7 @@ public final class SettingsPane extends BorderPane {
         font.setValue(settings.fontFamily().isEmpty() ? AUTOMATIC : settings.fontFamily());
         fontSize.setText(Integer.toString(settings.fontSize()));
         lockMinutes.setText(Integer.toString(settings.lockMinutes()));
+        transfers.setText(Integer.toString(settings.transfers()));
         restoreLayout.setSelected(settings.restoreLayout());
         shortcuts.clear();
         shortcuts.putAll(settings.shortcuts());
@@ -219,7 +224,8 @@ public final class SettingsPane extends BorderPane {
                 font.getValue().equals(AUTOMATIC) ? "" : font.getValue(),
                 number(fontSize, "La dimensione del font"),
                 number(lockMinutes, "Il tempo di blocco del vault"),
-                restoreLayout.isSelected(), theme.getValue(), shortcuts);
+                restoreLayout.isSelected(), theme.getValue(), shortcuts)
+                .withTransfers(number(transfers, "Il numero di file da copiare insieme"));
     }
 
     private static int number(TextField field, String name) {
