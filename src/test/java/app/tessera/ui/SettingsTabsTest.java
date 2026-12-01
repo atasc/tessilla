@@ -3,6 +3,8 @@ package app.tessera.ui;
 import app.tessera.backup.BackupService;
 import app.tessera.settings.Settings;
 import app.tessera.settings.Theme;
+import app.tessera.sync.CloudSync;
+import app.tessera.sync.SyncStore;
 import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
 import app.tessera.vault.TestVaults;
@@ -40,6 +42,7 @@ class SettingsTabsTest {
     private Vault vault;
     private CredentialsPane credentials;
     private BackupPane backup;
+    private CloudPane cloud;
     private SettingsTabs tabs;
     private Stage stage;
     private IsolatedInput input;
@@ -57,8 +60,10 @@ class SettingsTabsTest {
         run(() -> {
             credentials = new CredentialsPane(vault, _ -> List.of(), "anna", _ -> Optional.empty(), _ -> true);
             backup = new BackupPane(new BackupService(null, vault), vault, _ -> Optional.empty(), Optional::empty);
+            cloud = new CloudPane(new CloudSync(new SyncStore(directory.resolve("sync.json"),
+                    directory.resolve("sync-state.json")), vault, null, Runnable::run), vault, () -> { }, (_, _) -> true);
             tabs = new SettingsTabs(new SettingsPane(Settings.DEFAULT, List.of(), _ -> { }, () -> { }), credentials,
-                    backup);
+                    backup, cloud);
             stage = new Stage();
             input = new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
@@ -72,6 +77,7 @@ class SettingsTabsTest {
         run(() -> {
             credentials.close();
             backup.close();
+            cloud.close();
             stage.close();
         });
     }

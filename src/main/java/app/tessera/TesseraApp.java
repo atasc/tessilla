@@ -13,10 +13,13 @@ import app.tessera.settings.Settings;
 import app.tessera.settings.SettingsStore;
 import app.tessera.ssh.SshEnvironment;
 import app.tessera.storage.DocumentsFolder;
+import app.tessera.sync.CloudSync;
+import app.tessera.sync.SyncStore;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
 import app.tessera.ui.AppIcon;
 import app.tessera.ui.BackupPane;
+import app.tessera.ui.CloudPane;
 import app.tessera.ui.CredentialsPane;
 import app.tessera.ui.FileTools;
 import app.tessera.ui.HostsPane;
@@ -61,6 +64,7 @@ import java.util.function.Consumer;
 public final class TesseraApp extends Application {
 
     private static final Logger LOG = LoggerFactory.getLogger(TesseraApp.class);
+    private static final javafx.util.Duration SYNC_CHECK = javafx.util.Duration.seconds(2);
     private static final javafx.util.Duration LOCK_CHECK = javafx.util.Duration.seconds(5);
     /** Distance between a window and the next one, which would otherwise hide it. */
     private static final double WINDOW_OFFSET = 30;
@@ -81,6 +85,8 @@ public final class TesseraApp extends Application {
     private final SettingsStore settingsStore = new SettingsStore(SettingsStore.defaultFile());
     private final Themes themes = new Themes();
     private Settings settings = Settings.DEFAULT;
+    private final CloudSync cloudSync =
+            new CloudSync(SyncStore.ofUser(), vault, new AppData(), Platform::runLater);
     private Stage settingsWindow;
     private Stage hostsWindow;
     /** Content of the hosts window and its data, while it is open. */
@@ -101,6 +107,7 @@ public final class TesseraApp extends Application {
     @Override
     public void start(Stage stage) {
         startAutomaticLock();
+        startSynchronization();
         var settingsProblem = loadSettings();
         themes.set(settings.theme());
         autoLock.setLimit(lockAfter(settings));
@@ -173,6 +180,7 @@ public final class TesseraApp extends Application {
         window.workspace().close();
         if (last) {
             layout.close();
+            cloudSync.close();
             vault.lock();
         } else if (!quitting) {
             saveLayout.playFromStart();
@@ -289,16 +297,19 @@ public final class TesseraApp extends Application {
                 id -> ProfileStore.open(ProfileStore.defaultFile()).usersOf(id),
                 System.getProperty("user.name"), current -> chooseKey(window, current),
                 question -> confirm(window, question, "Elimina"));
-        var backup = new BackupPane(new BackupService(new BackupData(), vault), vault,
+        var backup = new BackupPane(new BackupService(new AppData(), vault), vault,
                 name -> chooseBackupTarget(window, name), () -> chooseBackup(window));
+        var cloud = new CloudPane(cloudSync, vault, () -> showCredentials(owner),
+                (question, action) -> confirm(window, question, action));
         preferencesPane = preferences;
-        settingsTabs = new SettingsTabs(preferences, credentials, backup);
+        settingsTabs = new SettingsTabs(preferences, credentials, backup, cloud);
         window.initOwner(owner);
         window.setTitle("Impostazioni - Tessera");
         window.setScene(themes.install(new Scene(settingsTabs, 620, 660)));
         window.setOnHidden(_ -> {
             credentials.close();
             backup.close();
+            cloud.close();
             settingsWindow = null;
             settingsTabs = null;
             preferencesPane = null;
@@ -317,7 +328,7 @@ public final class TesseraApp extends Application {
     }
 
     /** Keeps the open windows up to date, or they would save the old data again. */
-    private final class BackupData implements BackupService.Data {
+    private final class AppData implements BackupService.Data, CloudSync.Data {
 
         @Override
         public Settings settings() throws IOException {
@@ -329,8 +340,13 @@ public final class TesseraApp extends Application {
             applySettings(imported);
             // The settings window may have been closed, or opened again, during the import.
             if (preferencesPane != null) {
-                preferencesPane.show(imported);
+                preferencesPane.load(imported);
             }
+        }
+
+        @Override
+        public boolean isEditing() {
+            return preferencesPane != null && preferencesPane.isEditing();
         }
 
         @Override
@@ -414,6 +430,12 @@ public final class TesseraApp extends Application {
                 LOG.info("Vault locked after {} minutes without use", settings.lockMinutes());
             }
         }));
+        check.setCycleCount(Animation.INDEFINITE);
+        check.play();
+    }
+
+    private void startSynchronization() {
+        var check = new Timeline(new KeyFrame(SYNC_CHECK, _ -> cloudSync.tick(Duration.ofNanos(System.nanoTime()))));
         check.setCycleCount(Animation.INDEFINITE);
         check.play();
     }
