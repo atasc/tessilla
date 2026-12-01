@@ -547,8 +547,14 @@ non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniz
   chiudono i file o ci si riconnette. Non contiene password né il contenuto dei file.
 - **Errori e nuove cartelle:** gli errori sono in un avviso sopra gli elenchi. Una nuova cartella viene
   selezionata; se il filtro la nasconderebbe, il filtro si svuota.
-- **Preferiti** (★): quelli remoti sono separati per ogni host. Per ogni host si ricorda anche l'ultima
-  cartella locale. Stanno in `~/.config/tessera/places.json`.
+- **Preferiti** (★): ci sono quelli di questo computer, quelli di ogni host e quelli **condivisi** da tutti
+  gli host. Per ogni host si ricorda anche l'ultima cartella locale. Stanno in
+  `~/.config/tessera/places.json`.
+  - **Gestisci preferiti…** aggiunge, modifica, elimina, riordina (anche più cartelle insieme, o tutte dalla
+    A alla Z) e sposta le cartelle tra host e condivisi. Si salva tutto insieme, o niente. Se nel frattempo
+    i preferiti sono cambiati, non vengono sovrascritti e le modifiche restano nella finestra.
+  - Una nuova cartella va in fondo, perché l'ordine è scelto dall'utente. Senza preferiti condivisi il campo
+    `shared` non c'è: le versioni che non lo conoscono **rifiutano tutto il file**.
 - **Editor** (`F4`): file UTF-8 fino a 2 MB, senza copie temporanee sul computer. Si rifiutano i file che
   non si potrebbero salvare esattamente. Prima di salvare si confronta **tutto il contenuto**. Se è
   cambiato, si chiede che cosa fare. Il salvataggio avviene in un solo passaggio. Si può sempre salvare

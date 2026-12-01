@@ -4,6 +4,7 @@ import app.tessera.files.FileEntry;
 import app.tessera.files.FileSource;
 import app.tessera.files.LocalFile;
 import app.tessera.files.OperationLog;
+import app.tessera.files.Places.Favorites;
 import app.tessera.files.RemoteFile;
 import app.tessera.files.RemoteFiles;
 import app.tessera.files.RemoteText;
@@ -149,15 +150,20 @@ final class FilesPane extends VBox implements AutoCloseable {
         here.disableProperty().bind(terminalFolder.map(text -> terminalPath(text).isEmpty()).orElse(true));
         var favorites = new PlacesButton("files-places", new PlacesButton.Store() {
             @Override
-            public List<String> load() throws IOException {
-                return tools.places().remote(host);
+            public Favorites load() throws IOException {
+                return tools.places().favorites(host);
             }
 
             @Override
             public void set(String chosen, boolean favorite) throws IOException {
                 tools.places().setRemote(host, chosen, favorite);
             }
-        }, () -> folder, this::open, () -> type(path), this::showProblem);
+
+            @Override
+            public void replace(Favorites before, Favorites after) throws IOException {
+                tools.places().replace(host, before, after);
+            }
+        }, dialogs, false, () -> folder, this::open, () -> type(path), this::showProblem);
         bar = new FolderBar("files", favorites, this::open, this::goUp, () -> open(""), this::refresh);
         bar.getChildren().add(Icons.button(FontAwesomeSolid.TIMES, "files-close", "Chiudi i file", onClose));
         var nothingSelected = table.selectedCount().isEqualTo(0);
