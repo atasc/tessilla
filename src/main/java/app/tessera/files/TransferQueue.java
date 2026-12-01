@@ -1,5 +1,6 @@
 package app.tessera.files;
 
+import app.tessera.files.OperationLog.Outcome;
 import app.tessera.files.Transfer.Conflict;
 import app.tessera.files.Transfer.Direction;
 import app.tessera.files.Transfer.State;
@@ -22,6 +23,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -31,30 +33,34 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Runs transfers, in order. Up to {@link #MAX_CHANNELS} files are transferred at the same time, of
- * one transfer or of several. A large transfer gives up its extra channels when another one waits.
+ * one transfer or of several. A transfer gives up its extra channels when another one waits, and
+ * takes them again when they are free.
  *
  * <p>Stopping a transfer closes its channels only, which also works when the server does not
  * answer, and leaves the terminal alone.
  */
 public final class TransferQueue implements AutoCloseable {
 
-    /** Servers usually allow ten channels for each connection, and terminals use them too. */
-    static final int MAX_CHANNELS = 3;
+    /**
+     * Each file needs many answers from the server, so with a distant one the speed depends on how many
+     * files are copied together. Servers usually allow ten channels for each connection: the others are
+     * left for the terminals and for the list of files.
+     */
+    static final int MAX_CHANNELS = 6;
 
     private static final Logger LOG = LoggerFactory.getLogger(TransferQueue.class);
     private static final int MAX_FILES = 100_000;
-    /** With less to do, opening more channels would take longer than it saves. */
-    private static final int MANY_FILES = 10;
-    private static final long MANY_BYTES = 4 * 1024 * 1024;
     private static final long CHANNEL_WAIT_MILLIS = 200;
 
     private final FileSource source;
     private final PartialFiles partials;
     private final FileCopier copier;
+    private final OperationLog log;
     private final ExecutorService executor =
             Executors.newFixedThreadPool(MAX_CHANNELS, Thread.ofVirtual().name("transfers-", 0).factory());
     private final Semaphore channels = new Semaphore(MAX_CHANNELS, true);
@@ -62,10 +68,20 @@ public final class TransferQueue implements AutoCloseable {
     /** The channels of the transfers that have started. */
     private final Map<Transfer, Set<RemoteFiles>> open = new HashMap<>();
 
+    /** A queue whose operations are not shown. */
     public TransferQueue(FileSource source, PartialFiles partials) {
+        this(source, partials, new OperationLog());
+    }
+
+    public TransferQueue(FileSource source, PartialFiles partials, OperationLog log) {
+        this.log = log;
         this.source = source;
         this.partials = partials;
         copier = new FileCopier(source, partials);
+    }
+
+    OperationLog log() {
+        return log;
     }
 
     /** Uploads files and folders into a remote folder. */
@@ -125,6 +141,7 @@ public final class TransferQueue implements AutoCloseable {
             var used = open.get(transfer);
             if (used == null) {
                 transfer.finished(stopped(how), "");
+                log.start(describe(transfer), transfer.name()).end(Outcome.STOPPED, "Non era ancora iniziato");
                 return;
             }
             toClose = List.copyOf(used);
@@ -188,6 +205,7 @@ public final class TransferQueue implements AutoCloseable {
     private void run(Transfer transfer) {
         boolean allowed = false;
         FileSource.Hold hold = null;
+        OperationLog.Operation operation = null;
         try {
             while (!allowed) {
                 if (transfer.stop() != Stop.NONE) {
@@ -203,6 +221,7 @@ public final class TransferQueue implements AutoCloseable {
                 }
                 open.put(transfer, new HashSet<>());
                 transfer.started(0);
+                operation = log.start(describe(transfer), transfer.name());
             }
             try (var main = new Channel(transfer)) {
                 var plan = transfer.job().planner().plan(main.files, transfer);
@@ -229,10 +248,28 @@ public final class TransferQueue implements AutoCloseable {
                 open.remove(transfer);
                 pending.remove(transfer);
             }
+            if (operation != null) {
+                end(operation, transfer.progress());
+            }
             if (hold != null) {
                 hold.close();
             }
         }
+    }
+
+    private static void end(OperationLog.Operation operation, Transfer.Progress progress) {
+        var outcome = switch (progress.state()) {
+            case DONE -> Outcome.DONE;
+            case PAUSED, CANCELLED -> Outcome.STOPPED;
+            case FAILED, WAITING, RUNNING -> Outcome.FAILED;
+        };
+        var counts = "file completati: " + progress.files()
+                + (progress.skipped() == 0 ? "" : ", saltati: " + progress.skipped());
+        operation.end(outcome, progress.message().isEmpty() ? counts : progress.message() + " (" + counts + ")");
+    }
+
+    private static String describe(Transfer transfer) {
+        return transfer.direction() == Direction.UPLOAD ? "Caricamento" : "Scaricamento";
     }
 
     /** A request to stop that arrives after this is too late: the files are already complete. */
@@ -278,12 +315,11 @@ public final class TransferQueue implements AutoCloseable {
         for (var step : plan.steps()) {
             transfer.checkRunning();
             if (step.folder() && !job.isDone(step)) {
-                copier.prepareFolder(main, step);
+                log.run("Prepara cartella", step.place(), () -> copier.prepareFolder(main, step));
                 job.markDone(step);
             }
         }
         var files = new ConcurrentLinkedQueue<Step>();
-        long bytes = 0;
         for (var step : plan.steps()) {
             if (step.folder()) {
                 continue;
@@ -293,66 +329,116 @@ public final class TransferQueue implements AutoCloseable {
                 transfer.fileDone();
             } else {
                 files.add(step);
-                bytes += step.size();
             }
         }
-        var problem = new AtomicReference<Exception>();
-        var helpers = new ArrayList<Thread>();
-        int useful = files.size() >= MANY_FILES || bytes >= MANY_BYTES ? Math.min(files.size(), MAX_CHANNELS) : 1;
-        while (helpers.size() < useful - 1 && !channels.hasQueuedThreads() && channels.tryAcquire()) {
-            helpers.add(Thread.ofVirtual().name("transfer-helper").start(() -> {
-                try {
-                    help(transfer, files, problem);
-                } finally {
-                    channels.release();
-                }
-            }));
-        }
-        copy(main, transfer, files, problem, false);
-        for (var helper : helpers) {
-            helper.join();
-        }
-        switch (problem.get()) {
-            case null -> { }
-            case IOException e -> throw e;
-            case RuntimeException e -> throw e;
-            case Exception e -> throw new IllegalStateException(e);
-        }
+        new Crew(transfer, files).copyAll(main);
     }
 
-    /** Copies files on one more channel. If the server refuses it, the others do all the work. */
-    private void help(Transfer transfer, Queue<Step> files, AtomicReference<Exception> problem) {
-        Channel channel;
-        try {
-            channel = new Channel(transfer);
-        } catch (IOException | RuntimeException e) {
-            LOG.debug("No more channels for this transfer", e);
-            return;
-        }
-        try (channel) {
-            copy(channel.files, transfer, files, problem, true);
-        }
-    }
+    /** The channels that copy the files of one transfer together. */
+    private final class Crew {
 
-    /** Records the first problem, which also stops the other channels. */
-    private void copy(RemoteFiles remote, Transfer transfer, Queue<Step> files, AtomicReference<Exception> problem,
-                      boolean extra) {
-        try {
-            for (var step = files.poll(); step != null; step = files.poll()) {
-                transfer.checkRunning();
-                copier.copy(remote, transfer, step);
-                if (extra && channels.hasQueuedThreads()) {
-                    return;
-                }
+        private final Transfer transfer;
+        private final Queue<Step> files;
+        private final AtomicReference<Exception> problem = new AtomicReference<>();
+        /** A helper can add another one, always before it ends. */
+        private final Queue<Thread> helpers = new ConcurrentLinkedQueue<>();
+        /** Helpers that have not taken a file yet. */
+        private final AtomicInteger starting = new AtomicInteger();
+        /** Whether the server refused a channel. Asking again for each file would waste time. */
+        private volatile boolean refused;
+
+        private Crew(Transfer transfer, Queue<Step> files) {
+            this.transfer = transfer;
+            this.files = files;
+        }
+
+        private void copyAll(RemoteFiles main) throws IOException, InterruptedException {
+            copy(main, false);
+            for (var helper = helpers.poll(); helper != null; helper = helpers.poll()) {
+                helper.join();
             }
-        } catch (IOException | RuntimeException e) {
-            if (!problem.compareAndSet(null, e)) {
-                // Keeps what it says about files left on the server.
-                for (var suppressed : e.getSuppressed()) {
-                    problem.get().addSuppressed(suppressed);
-                }
+            switch (problem.get()) {
+                case null -> { }
+                case IOException e -> throw e;
+                case RuntimeException e -> throw e;
+                case Exception e -> throw new IllegalStateException(e);
             }
-            transfer.breakOff();
+        }
+
+        /** Uses the free channels, if there are files for them. Other transfers can free some at any time. */
+        private synchronized void recruit() {
+            while (!refused && !channels.hasQueuedThreads() && channels.availablePermits() > 0
+                    && files.size() > starting.get() && channels.tryAcquire()) {
+                starting.incrementAndGet();
+                helpers.add(Thread.ofVirtual().name("transfer-helper").start(() -> {
+                    try {
+                        help();
+                    } finally {
+                        channels.release();
+                    }
+                }));
+            }
+        }
+
+        /** Copies files on one more channel. If the server refuses it, the others do all the work. */
+        private void help() {
+            Channel channel;
+            try {
+                channel = new Channel(transfer);
+            } catch (IOException | RuntimeException e) {
+                LOG.debug("No more channels for this transfer", e);
+                refused = true;
+                return;
+            } finally {
+                starting.decrementAndGet();
+            }
+            try (channel) {
+                copy(channel.files, true);
+            }
+        }
+
+        private void copyFile(RemoteFiles remote, Step step) throws IOException {
+            var operation = switch (step) {
+                case Upload(var from, var to, _, _, _) -> log.start("Carica file", from + " → " + to);
+                case Download(var from, var to, _, _) -> log.start("Scarica file", from.path() + " → " + to);
+            };
+            var outcome = Outcome.FAILED;
+            var detail = "Errore interno";
+            try {
+                boolean copied = copier.copy(remote, transfer, step);
+                outcome = copied ? Outcome.DONE : Outcome.SKIPPED;
+                detail = copied ? "" : "esiste già o è cambiato";
+            } catch (IOException | RuntimeException e) {
+                // Stopping closes the channels, and then every file that was being copied fails.
+                boolean stopped = transfer.isStopping();
+                outcome = stopped ? Outcome.STOPPED : Outcome.FAILED;
+                detail = stopped ? leftover(e) : explain(e);
+                throw e;
+            } finally {
+                operation.end(outcome, detail);
+            }
+        }
+
+        /** Records the first problem, which also stops the other channels. */
+        private void copy(RemoteFiles remote, boolean extra) {
+            try {
+                for (var step = files.poll(); step != null; step = files.poll()) {
+                    transfer.checkRunning();
+                    recruit();
+                    copyFile(remote, step);
+                    if (extra && channels.hasQueuedThreads()) {
+                        return;
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                if (!problem.compareAndSet(null, e)) {
+                    // Keeps what it says about files left on the server.
+                    for (var suppressed : e.getSuppressed()) {
+                        problem.get().addSuppressed(suppressed);
+                    }
+                }
+                transfer.breakOff();
+            }
         }
     }
 
@@ -360,13 +446,35 @@ public final class TransferQueue implements AutoCloseable {
 
     private static Plan planUpload(Transfer transfer, List<Path> sources, String folder) throws IOException {
         var steps = new ArrayList<Step>();
+        var starts = new ArrayList<Integer>();
         int[] ignored = new int[1];
         for (var chosen : sources) {
+            starts.add(steps.size());
             // The user chose these, so a link means the file it points to.
             var name = RemoteFile.checkName(chosen.getFileName().toString());
             plan(steps, chosen.toRealPath(), RemoteFiles.join(folder, name), transfer, ignored, 0);
         }
-        return new Plan(steps, ignored[0]);
+        return new Plan(inTurn(steps, starts), ignored[0]);
+    }
+
+    /**
+     * Takes one step at a time from each chosen file or folder, so that all of them go on together. The
+     * steps of each one stay in order.
+     *
+     * @param starts where the steps of each one start
+     */
+    private static List<Step> inTurn(List<Step> steps, List<Integer> starts) {
+        var parts = new ArrayList<Iterator<Step>>();
+        for (int i = 0; i < starts.size(); i++) {
+            parts.add(steps.subList(starts.get(i), i + 1 < starts.size() ? starts.get(i + 1) : steps.size())
+                    .iterator());
+        }
+        var result = new ArrayList<Step>(steps.size());
+        while (!parts.isEmpty()) {
+            parts.removeIf(part -> !part.hasNext());
+            parts.forEach(part -> result.add(part.next()));
+        }
+        return result;
     }
 
     private static void plan(List<Step> steps, Path file, String target, Transfer transfer, int[] ignored, int depth)
@@ -394,15 +502,17 @@ public final class TransferQueue implements AutoCloseable {
     private static Plan planDownload(RemoteFiles remote, Transfer transfer, List<RemoteFile> sources, Path folder)
             throws IOException {
         var steps = new ArrayList<Step>();
+        var starts = new ArrayList<Integer>();
         int[] ignored = new int[1];
         for (var chosen : sources) {
+            starts.add(steps.size());
             if (chosen.regular() || chosen.folder()) {
                 plan(steps, remote, chosen, folder, transfer, ignored, 0);
             } else {
                 ignored[0]++;
             }
         }
-        return new Plan(steps, ignored[0]);
+        return new Plan(inTurn(steps, starts), ignored[0]);
     }
 
     private static void plan(List<Step> steps, RemoteFiles remote, RemoteFile file, Path folder,

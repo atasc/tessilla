@@ -522,8 +522,12 @@ non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniz
 **Da provare a mano:** un server reale con `sudo su -`, il trascinamento con un mouse vero e file grandi.
 
 ### M9 · Funzioni avanzate dei file (codice e test automatici fatti)
-- **Trasferimenti:** fino a 3 canali, divisi tra più file e trasferimenti. Se il server ne rifiuta
-  alcuni, si continua con gli altri. Le copie mantengono la data di modifica, se il server lo permette.
+- **Trasferimenti:** fino a 6 canali, divisi tra più file e trasferimenti. Bastano due file per copiarli
+  insieme. I file si prendono a turno dagli elementi scelti, così le cartelle avanzano insieme, e si
+  vedono tutti quelli in corso. Un trasferimento cede i canali in più agli altri e li riprende quando si
+  liberano. Se il server ne rifiuta alcuni, si continua con gli altri. OpenSSH di solito ne permette 10
+  per connessione, compresi i terminali. Per questo i file incompleti si eliminano con i canali già
+  aperti o, se non si può, con uno nuovo alla volta. Le copie mantengono la data di modifica, se il server lo permette.
 - **Pausa e ripresa** (file da almeno 1 MB): anche dopo un errore, una riconnessione o un riavvio,
   ripetendo la stessa copia. `~/.local/state/tessera/transfers.json` collega ogni file parziale a host,
   origine, dimensione, data e destinazione. Se l'origine cambia si ricomincia. Prima di riprendere si
@@ -531,6 +535,12 @@ non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniz
   volta. **Annulla** e **Togli** lo eliminano; se il server non è raggiungibile, può restare.
 - **Permessi e proprietario** (`F9` o tasto destro): anche per il contenuto delle cartelle, dopo una
   conferma e senza seguire i link. Con SFTP, proprietario e gruppo si indicano con UID e GID.
+- **Registro** (pulsante **Registro**): operazioni sui file, locali e remote, con ora, elemento, durata,
+  esito ed eventuale errore; nei trasferimenti c'è una riga per file. Si può copiare, svuotare o limitare
+  agli errori. Resta in memoria, separato per ogni terminale, fino a 5.000 operazioni, anche se si
+  chiudono i file o ci si riconnette. Non contiene password né il contenuto dei file.
+- **Errori e nuove cartelle:** gli errori sono in un avviso sopra gli elenchi. Una nuova cartella viene
+  selezionata; se il filtro la nasconderebbe, il filtro si svuota.
 - **Preferiti** (★): quelli remoti sono separati per ogni host. Per ogni host si ricorda anche l'ultima
   cartella locale. Stanno in `~/.config/tessera/places.json`.
 - **Editor** (`F4`): file UTF-8 fino a 2 MB, senza copie temporanee sul computer. Si rifiutano i file che

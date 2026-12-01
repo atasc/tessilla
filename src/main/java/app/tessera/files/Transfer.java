@@ -1,5 +1,8 @@
 package app.tessera.files;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** One attempt at an upload or a download, possibly of several files. Can be used from any thread. */
 public final class Transfer {
 
@@ -15,14 +18,15 @@ public final class Transfer {
     enum Stop { NONE, PAUSE, CANCEL }
 
     /**
-     * @param file    one of the files being transferred, or an empty string
+     * @param file    the last file that started, or an empty string
+     * @param active  all the files being transferred now
      * @param total   bytes known when the transfer started; files can change in the meantime
      * @param reused  part of {@code bytes} that an earlier attempt had already transferred
      * @param skipped files left out because they exist, have changed, or are links or special files
      * @param message problem to show, or an empty string
      */
-    public record Progress(State state, String file, long bytes, long total, long reused, int files, int skipped,
-                           String message) {
+    public record Progress(State state, String file, List<String> active, long bytes, long total, long reused,
+                           int files, int skipped, String message) {
 
         public boolean finished() {
             return state != State.WAITING && state != State.RUNNING;
@@ -37,7 +41,8 @@ public final class Transfer {
     private Stop stop = Stop.NONE;
     /** Set when one of the files fails, so that those copied at the same time stop too. */
     private boolean broken;
-    private Progress progress = new Progress(State.WAITING, "", 0, 0, 0, 0, 0, "");
+    private final List<String> active = new ArrayList<>();
+    private Progress progress = new Progress(State.WAITING, "", List.of(), 0, 0, 0, 0, 0, "");
 
     Transfer(TransferJob job) {
         this.job = job;
@@ -77,18 +82,33 @@ public final class Transfer {
         broken = true;
     }
 
+    /** Whether it was asked to stop, or has to stop because one of its files failed. */
+    synchronized boolean isStopping() {
+        return stop != Stop.NONE || broken;
+    }
+
     synchronized void checkRunning() throws FilesException {
-        if (stop != Stop.NONE || broken) {
+        if (isStopping()) {
             throw new FilesException("Trasferimento interrotto");
         }
     }
 
     synchronized void started(long total) {
-        progress = new Progress(State.RUNNING, "", 0, total, 0, 0, 0, "");
+        progress = new Progress(State.RUNNING, "", List.of(), 0, total, 0, 0, 0, "");
     }
 
     synchronized void fileStarted(String file) {
+        active.add(file);
         update(file, 0, 0, 0, 0);
+    }
+
+    /** Must follow each {@link #fileStarted}, whatever happened to the file. */
+    synchronized void fileEnded(String file) {
+        // Files in different folders can have the same name.
+        active.remove(file);
+        if (!progress.finished()) {
+            update(progress.file, 0, 0, 0, 0);
+        }
     }
 
     synchronized void advanced(long bytes) {
@@ -109,12 +129,12 @@ public final class Transfer {
 
     private void update(String file, long bytes, long reused, int files, int skipped) {
         var now = progress;
-        progress = new Progress(now.state, file, now.bytes + bytes, now.total, now.reused + reused,
+        progress = new Progress(now.state, file, List.copyOf(active), now.bytes + bytes, now.total, now.reused + reused,
                 now.files + files, now.skipped + skipped, "");
     }
 
     synchronized void finished(State state, String message) {
         var now = progress;
-        progress = new Progress(state, "", now.bytes, now.total, now.reused, now.files, now.skipped, message);
+        progress = new Progress(state, "", List.of(), now.bytes, now.total, now.reused, now.files, now.skipped, message);
     }
 }

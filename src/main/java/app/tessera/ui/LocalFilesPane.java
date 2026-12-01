@@ -3,6 +3,7 @@ package app.tessera.ui;
 import app.tessera.files.FilesException;
 import app.tessera.files.LocalFile;
 import app.tessera.files.LocalFiles;
+import app.tessera.files.OperationLog;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -45,7 +46,10 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
         void run() throws FilesException;
     }
 
+    private static final String HERE = " (questo computer)";
+
     private final FileDialogs dialogs;
+    private final OperationLog log;
     private final Consumer<String> onMessage;
     private final ExecutorService requests =
             Executors.newSingleThreadExecutor(Thread.ofVirtual().name("local-files").factory());
@@ -62,11 +66,13 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
 
     /**
      * @param start     first folder
+     * @param log       where every operation is added
      * @param onUpload  uploads the selected files
      * @param onMessage shows a problem, or clears the last one
      */
-    LocalFilesPane(Path start, FileTools tools, Runnable onUpload, Consumer<String> onMessage) {
+    LocalFilesPane(Path start, FileTools tools, OperationLog log, Runnable onUpload, Consumer<String> onMessage) {
         dialogs = tools.dialogs();
+        this.log = log;
         this.onMessage = onMessage;
         path.setId("local-path");
         path.setAccessibleText("Cartella locale");
@@ -175,12 +181,23 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
         }
         var parent = folder;
         dialogs.askName("Nuova cartella su questo computer", "")
-                .ifPresent(name -> change(() -> LocalFiles.makeFolder(parent, name)));
+                .ifPresent(name -> {
+                    onMessage.accept("");
+                    request(() -> {
+                        log.run("Crea cartella", parent + "/" + name + HERE,
+                                () -> LocalFiles.makeFolder(parent, name));
+                        return true;
+                    }, _ -> open(folder, folder.equals(parent) ? name : ""), problem -> {
+                        refresh();
+                        onMessage.accept("Cartella non creata. " + problem);
+                    });
+                });
     }
 
     void rename() {
         table.selectedOne().ifPresent(file -> dialogs.askName("Rinomina su questo computer", file.name())
-                .ifPresent(name -> change(() -> LocalFiles.rename(file, name))));
+                .ifPresent(name -> change(() -> log.run("Rinomina", file.path() + " → " + name + HERE,
+                        () -> LocalFiles.rename(file, name)))));
     }
 
     void delete() {
@@ -189,7 +206,7 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
                 FilesPane.deleteQuestion("Eliminare definitivamente da questo computer?", chosen), "Elimina")) {
             change(() -> {
                 for (var file : chosen) {
-                    LocalFiles.delete(file);
+                    log.run("Elimina", file.path() + HERE, () -> LocalFiles.delete(file));
                 }
             });
         }
@@ -211,11 +228,18 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
     }
 
     private void open(Path target) {
+        open(target, "");
+    }
+
+    /** @param toReveal name of a file to select, or an empty string */
+    private void open(Path target, String toReveal) {
         int number = ++lastListing;
         placeholder.setText("Caricamento…");
         request(() -> {
-            var resolved = LocalFiles.resolve(target);
-            return new Listing(resolved, LocalFiles.list(resolved));
+            return log.get("Apri cartella", target + HERE, () -> {
+                var resolved = LocalFiles.resolve(target);
+                return new Listing(resolved, LocalFiles.list(resolved));
+            });
         }, listing -> {
             if (number == lastListing) {
                 folder = listing.folder();
@@ -223,6 +247,7 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
                 bar.show(folder.toString());
                 placeholder.setText("La cartella è vuota");
                 table.show(listing.files(), folder.getParent() != null);
+                table.reveal(toReveal);
             }
         }, problem -> {
             if (number == lastListing) {

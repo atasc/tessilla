@@ -47,6 +47,7 @@ final class FileCopier {
 
     private final FileSource source;
     private final PartialFiles partials;
+    private final Object cleanup = new Object();
 
     FileCopier(FileSource source, PartialFiles partials) {
         this.source = source;
@@ -60,17 +61,29 @@ final class FileCopier {
         }
     }
 
-    void copy(RemoteFiles remote, Transfer transfer, Step step) throws IOException {
-        boolean copied = switch (step) {
-            case Upload upload -> upload(remote, transfer, upload);
-            case Download download -> download(remote, transfer, download);
+    /** Returns whether the file was copied, and not left out. */
+    boolean copy(RemoteFiles remote, Transfer transfer, Step step) throws IOException {
+        var name = switch (step) {
+            case Upload upload -> upload.source().getFileName().toString();
+            case Download download -> download.source().name();
         };
+        boolean copied;
+        transfer.fileStarted(name);
+        try {
+            copied = switch (step) {
+                case Upload upload -> upload(remote, transfer, upload);
+                case Download download -> download(remote, transfer, download);
+            };
+        } finally {
+            transfer.fileEnded(name);
+        }
         if (copied) {
             transfer.job().markDone(step);
             transfer.fileDone();
         } else {
             transfer.skipped();
         }
+        return copied;
     }
 
     /** Deletes a reserved incomplete file. If that is not possible, it can still be found later. */
@@ -106,7 +119,6 @@ final class FileCopier {
 
     private boolean upload(RemoteFiles remote, Transfer transfer, Upload step) throws IOException {
         var name = step.source().getFileName().toString();
-        transfer.fileStarted(name);
         var existing = remote.find(step.target());
         if (!step.expected().allows(existing)
                 || existing.isPresent() && transfer.job().conflict() == Conflict.SKIP) {
@@ -174,7 +186,7 @@ final class FileCopier {
             return true;
         } catch (IOException | RuntimeException e) {
             claim.stale().forEach(partials::release);
-            giveUp(transfer, partial, created, e);
+            giveUp(remote, transfer, partial, created, e);
             throw e;
         }
     }
@@ -207,7 +219,6 @@ final class FileCopier {
     private boolean download(RemoteFiles remote, Transfer transfer, Download step) throws IOException {
         var target = step.target();
         var original = step.source();
-        transfer.fileStarted(original.name());
         boolean exists = Files.exists(target, LinkOption.NOFOLLOW_LINKS);
         if (!step.expected().allows(LocalFiles.find(target))
                 || exists && transfer.job().conflict() == Conflict.SKIP) {
@@ -260,7 +271,7 @@ final class FileCopier {
             return true;
         } catch (IOException | RuntimeException e) {
             claim.stale().forEach(partials::release);
-            giveUp(transfer, partial, true, e);
+            giveUp(remote, transfer, partial, true, e);
             throw e;
         }
     }
@@ -300,17 +311,25 @@ final class FileCopier {
     // --- Both directions ---
 
     /** Keeps the incomplete file if it can be found and continued later, or deletes it. */
-    private void giveUp(Transfer transfer, Partial partial, boolean created, Exception problem) {
+    private void giveUp(RemoteFiles used, Transfer transfer, Partial partial, boolean created, Exception problem) {
         boolean useless = transfer.stop() == Stop.CANCEL || problem instanceof Changed;
         if (!useless && partials.isRemembered(partial)) {
             transfer.job().keep(partial);
             partials.release(partial);
             return;
         }
-        // A new channel, because the one of the transfer may be closed. Even if the creation seemed
-        // to fail, the server may have created the file.
-        try (var remote = partial.key().direction() == Direction.UPLOAD ? source.open() : null) {
-            delete(remote, partial);
+        // Even if the creation seemed to fail, the server may have created the file.
+        try {
+            if (partial.key().direction() == Direction.DOWNLOAD) {
+                delete(null, partial);
+            } else if (!deletedWith(used, partial)) {
+                // One at a time: many files can fail together, and the server limits the channels.
+                synchronized (cleanup) {
+                    try (var remote = source.open()) {
+                        delete(remote, partial);
+                    }
+                }
+            }
         } catch (IOException | RuntimeException e) {
             LOG.warn("Could not remove a temporary file: {}", e.getClass().getSimpleName());
             partials.release(partial);
@@ -318,6 +337,20 @@ final class FileCopier {
                 problem.addSuppressed(new FilesException("Potrebbe essere rimasto il file temporaneo "
                         + RemoteFile.visible(partial.temporary())));
             }
+        }
+    }
+
+    /** Tries with the channel of the copy, which may be closed or in an unknown state. */
+    private boolean deletedWith(RemoteFiles used, Partial partial) {
+        if (!used.isOpen()) {
+            return false;
+        }
+        try {
+            delete(used, partial);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            LOG.debug("The channel of a copy could not remove its incomplete file", e);
+            return false;
         }
     }
 

@@ -243,8 +243,22 @@ public final class FolderComparison {
             for (var difference : deletions) {
                 transfer.checkRunning();
                 checkPlaces(files, transfer, List.of(difference));
-                if (!delete(files, difference)) {
-                    transfer.skipped();
+                var operation = queue.log().start("Elimina", direction == Direction.UPLOAD
+                        ? remotePath(difference.path()) : localPath(difference.path()).toString());
+                var outcome = OperationLog.Outcome.FAILED;
+                var detail = "Eliminazione interrotta o non riuscita";
+                try {
+                    boolean deleted = delete(files, difference);
+                    outcome = deleted ? OperationLog.Outcome.DONE : OperationLog.Outcome.SKIPPED;
+                    detail = "";
+                    if (!deleted) {
+                        transfer.skipped();
+                    }
+                } catch (IOException | RuntimeException e) {
+                    detail = e.getMessage() == null ? detail : e.getMessage();
+                    throw e;
+                } finally {
+                    operation.end(outcome, detail);
                 }
             }
         });

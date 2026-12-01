@@ -117,6 +117,18 @@ final class FileTable<T extends FileEntry> extends TableView<FileTable.Row<T>> {
         selected.stream().map(Entry::new).filter(getItems()::contains).forEach(getSelectionModel()::select);
     }
 
+    /** Selects only the file with a name, and scrolls to it. Does nothing if it is not shown. */
+    void reveal(String name) {
+        for (var row : getItems()) {
+            if (row instanceof Entry<T>(var file) && file.name().equals(name)) {
+                getSelectionModel().clearSelection();
+                getSelectionModel().select(row);
+                scrollTo(row);
+                return;
+            }
+        }
+    }
+
     /** The files shown, in their order. */
     List<T> files() {
         return filesIn(getItems());

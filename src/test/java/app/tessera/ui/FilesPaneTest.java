@@ -18,6 +18,12 @@ import app.tessera.testing.FakePrompts;
 import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
 import app.tessera.testing.TestServer;
+import javafx.scene.control.DialogPane;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.TableRow;
+import java.nio.file.attribute.PosixFilePermissions;
+import app.tessera.files.OperationLog;
+import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -67,6 +73,7 @@ class FilesPaneTest {
         private final List<String> questions = new ArrayList<>();
         private List<Path> files = List.of();
         private Optional<Path> folder = Optional.empty();
+        private WindowFileDialogs real;
         private Optional<String> name = Optional.empty();
         private Optional<Conflict> conflict = Optional.empty();
         private boolean confirmed;
@@ -95,6 +102,9 @@ class FilesPaneTest {
 
         @Override
         public Optional<String> askName(String title, String current) {
+            if (real != null) {
+                return real.askName(title, current);
+            }
             return name;
         }
 
@@ -181,6 +191,150 @@ class FilesPaneTest {
         }
     }
 
+    /** With the window of the application, and not only with the answers of the tests. */
+    @Test
+    void showsANewFolderEvenWithAFilter() throws Exception {
+        for (int i = 0; i < 60; i++) {
+            Files.createDirectory(remote.resolve("documenti/cartella-" + i));
+        }
+        openFiles();
+        select("documenti");
+        key(KeyCode.ENTER);
+        assertTrue(Fx.waitUntil(() -> names().size() == 62, 10_000), "not opened");
+        run(() -> field("files-filter").setText("cartella"));
+        answers.real = new WindowFileDialogs(() -> stage, themes);
+        run(() -> {
+            Platform.runLater(() -> {
+                var dialog = javafx.stage.Window.getWindows().stream().map(window -> window.getScene().getRoot())
+                        .filter(DialogPane.class::isInstance).map(DialogPane.class::cast).findFirst().orElseThrow();
+                ((TextField) dialog.lookup(".text-field")).setText("testupload");
+                ((Button) dialog.lookupButton(ButtonType.OK)).fire();
+            });
+            ((Button) terminal().lookup("#files-new-folder")).fire();
+        });
+        assertTrue(Fx.waitUntil(() -> names().contains("testupload"), 10_000), "the new folder is hidden");
+        assertTrue(Files.isDirectory(remote.resolve("documenti/testupload")));
+        assertEquals("", get(() -> field("files-filter").getText()));
+        assertEquals(List.of("testupload"), get(() -> table().selected().stream()
+                .map(app.tessera.files.RemoteFile::name).toList()));
+        await("it is not in sight", () -> {
+            terminal().applyCss();
+            terminal().layout();
+            return table().lookupAll(".table-row-cell").stream().map(TableRow.class::cast)
+                    .anyMatch(row -> row.isVisible() && row.getItem() instanceof FileTable.Entry<?> entry
+                            && entry.file() instanceof app.tessera.files.RemoteFile file
+                            && file.name().equals("testupload"));
+        });
+
+        // A filter that does not hide the folder stays.
+        answers.real = null;
+        run(() -> field("files-filter").setText("test"));
+        answers.name = Optional.of("test-2");
+        press("files-new-folder");
+        awaitNames("test-2", "testupload");
+        assertEquals("test", get(() -> field("files-filter").getText()));
+    }
+
+    @Test
+    void saysClearlyThatAFolderWasNotCreated() throws Exception {
+        openFiles();
+        press("files-wide");
+        assertFalse(get(() -> terminal().lookup("#files-message").isVisible()));
+        Files.setPosixFilePermissions(remote, PosixFilePermissions.fromString("r-xr-xr-x"));
+        try {
+            answers.name = Optional.of("testupload");
+            press("files-new-folder");
+            await("no error", () -> message().equals("Cartella non creata. Permesso negato: /testupload"));
+            // The folder is shown again after the failure, which must not remove the message.
+            Thread.sleep(500);
+            assertEquals("Cartella non creata. Permesso negato: /testupload", get(this::message));
+            for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
+                run(() -> {
+                    themes.set(theme);
+                    view.applyCss();
+                    view.layout();
+                });
+                var label = get(() -> (Label) terminal().lookup("#files-message"));
+                assertTrue(get(label::isVisible));
+                assertTrue(get(() -> label.localToScene(label.getBoundsInLocal()).getMaxY()
+                        <= table().localToScene(table().getBoundsInLocal()).getMinY()), "it must be above the files");
+                Fx.save(Fx.snapshot(view), "files-problem-" + theme);
+            }
+        } finally {
+            Files.setPosixFilePermissions(remote, PosixFilePermissions.fromString("rwxr-xr-x"));
+        }
+        press("files-new-folder");
+        awaitNames("documenti", "testupload", "leggimi");
+        assertFalse(get(() -> terminal().lookup("#files-message").isVisible()));
+    }
+
+    @Test
+    void showsTheOperationsAndHowTheyEnded() throws Exception {
+        openFiles();
+        press("files-wide");
+        var pane = get(() -> terminal().lookup(".operation-log"));
+        assertFalse(get(pane::isVisible));
+        press("files-log");
+        assertTrue(get(pane::isVisible));
+        Files.setPosixFilePermissions(remote, PosixFilePermissions.fromString("r-xr-xr-x"));
+        try {
+            answers.name = Optional.of("testupload");
+            press("files-new-folder");
+            await("no failure", () -> log().stream().anyMatch(entry -> entry.action().equals("Crea cartella")
+                    && entry.target().equals("/testupload") && entry.outcome() == OperationLog.Outcome.FAILED
+                    && entry.detail().equals("Permesso negato: /testupload")));
+        } finally {
+            Files.setPosixFilePermissions(remote, PosixFilePermissions.fromString("rwxr-xr-x"));
+        }
+        var tree = Files.createDirectory(local.resolve("cartella"));
+        for (int i = 0; i < 4; i++) {
+            Files.writeString(tree.resolve("file-" + i), "contenuto riservato");
+        }
+        run(() -> files().dropFiles(List.of(tree)));
+        awaitNames("cartella", "documenti", "leggimi");
+        await("the files are not in the log", () -> log().stream()
+                .filter(entry -> entry.action().equals("Carica file")
+                        && entry.outcome() == OperationLog.Outcome.DONE).count() == 4
+                && log().stream().noneMatch(entry -> entry.outcome() == OperationLog.Outcome.RUNNING));
+        assertTrue(get(() -> log().stream().noneMatch(entry -> entry.toString().contains("riservato"))));
+        for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
+            run(() -> {
+                themes.set(theme);
+                view.applyCss();
+                view.layout();
+            });
+            Fx.save(Fx.snapshot(view), "files-log-" + theme);
+        }
+
+        press("log-copy");
+        var copied = get(() -> javafx.scene.input.Clipboard.getSystemClipboard().getString());
+        assertTrue(copied.contains("Crea cartella\t/testupload\t"), copied);
+        assertTrue(copied.contains("\tNon riuscita: Permesso negato: /testupload"), copied);
+        assertTrue(copied.indexOf("Crea cartella") < copied.indexOf("Carica file"), "the first one must come first");
+        run(() -> ((CheckBox) terminal().lookup("#log-problems")).fire());
+        assertEquals(1, get(() -> log().size()));
+        run(() -> {
+            view.applyCss();
+            view.layout();
+        });
+        Fx.save(Fx.snapshot(view), "files-log-problems");
+
+        // The operations are still there after closing the files.
+        run(() -> terminal().toggleFiles(tools));
+        openFiles("cartella", "documenti", "leggimi");
+        press("files-log");
+        assertTrue(get(() -> log().stream().anyMatch(entry -> entry.target().equals("/testupload"))));
+        press("log-clear");
+        assertEquals(0, get(() -> log().size()));
+        press("log-close");
+        assertFalse(get(() -> terminal().lookup(".operation-log").isVisible()));
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<OperationLog.Entry> log() {
+        return ((TableView<OperationLog.Entry>) terminal().lookup("#log-table")).getItems();
+    }
+
     @Test
     void browsesAndChangesFilesOnTheSameConnection() throws Exception {
         int columns = get(() -> terminal().view().getTerminalSize().columns());
@@ -215,6 +369,7 @@ class FilesPaneTest {
         answers.name = Optional.of("nuovi");
         press("files-new-folder");
         awaitNames("nuovi", "vecchi", "nota.txt");
+        assertEquals("", get(this::message));
 
         select("nota.txt");
         answers.name = Optional.of("appunti.txt");
@@ -403,6 +558,8 @@ class FilesPaneTest {
         answers.name = Optional.of("nuova");
         press("local-new-folder");
         await("no folder", () -> localNamesNow().contains("nuova"));
+        assertEquals(List.of("nuova"), get(() -> localTable().selected().stream()
+                .map(app.tessera.files.LocalFile::name).toList()));
         selectLocal("nuova");
         answers.name = Optional.of("album");
         send(localTable(), KeyCode.F2);
@@ -1067,12 +1224,16 @@ class FilesPaneTest {
     }
 
     private void openFiles() throws Exception {
+        openFiles("documenti", "leggimi");
+    }
+
+    private void openFiles(String... expected) throws Exception {
         run(() -> {
             var item = view.paneMenu(pane).getItems().getFirst();
             assertFalse(item.isDisable());
             item.fire();
         });
-        awaitNames("documenti", "leggimi");
+        awaitNames(expected);
     }
 
     private TerminalPane terminal() {

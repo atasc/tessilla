@@ -37,6 +37,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -276,6 +280,143 @@ class ResumeTest {
         assertClean();
     }
 
+    /** The files wait for each other, so this only works if they are really copied together. */
+    @Test
+    void copiesSixFilesTogetherAndSaysWhichOnes() throws Exception {
+        var together = new CountDownLatch(TransferQueue.MAX_CHANNELS);
+        var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(), Integer.MAX_VALUE);
+        var shown = new AtomicInteger();
+        var transfer = new AtomicReference<Transfer>();
+        var started = new CountDownLatch(1);
+        counter.onCreate = _ -> {
+            together.countDown();
+            assertTrue(await(started) && await(together), "not copied together");
+            shown.accumulateAndGet(transfer.get().progress().active().size(), Math::max);
+        };
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory()));
+        // Few and small files, in different folders.
+        transfer.set(queue.upload(List.of(tree("uno", 2), tree("due", 2), tree("tre", 2)), remote.toString(),
+                Conflict.SKIP));
+        started.countDown();
+        assertEquals(6, done(transfer.get()).files());
+        assertEquals(TransferQueue.MAX_CHANNELS, shown.get());
+        assertEquals(List.of(), transfer.get().progress().active());
+        assertClean();
+    }
+
+    /** The server may have no more channels to remove the incomplete files. */
+    @Test
+    void removesEveryIncompleteFileWithTheChannelsItAlreadyHas() throws Exception {
+        var together = new CountDownLatch(TransferQueue.MAX_CHANNELS);
+        var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(),
+                TransferQueue.MAX_CHANNELS);
+        var tree = tree("cambia", TransferQueue.MAX_CHANNELS);
+        counter.onCreate = _ -> {
+            together.countDown();
+            assertTrue(await(together), "not copied together");
+            // Every file changes while it is copied, so every copy fails.
+            try (var files = Files.list(tree)) {
+                for (var file : files.toList()) {
+                    Files.writeString(file, "x", java.nio.file.StandardOpenOption.APPEND);
+                }
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        };
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory()));
+        var failed = queue.upload(List.of(tree), remote.toString(), Conflict.SKIP);
+        assertEquals(State.FAILED, finished(failed).state());
+        assertFalse(failed.progress().message().contains("temporaneo"), failed.progress().message());
+        try (var files = Files.list(remote.resolve("cambia"))) {
+            assertEquals(List.of(), files.toList());
+        }
+    }
+
+    @Test
+    void takesTheChannelsAgainWhenOtherTransfersEnd() throws Exception {
+        var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(), Integer.MAX_VALUE);
+        int others = TransferQueue.MAX_CHANNELS - 1;
+        var othersStarted = new CountDownLatch(others);
+        var endOthers = new CountDownLatch(1);
+        var firstStarted = new CountDownLatch(1);
+        var goOn = new CountDownLatch(1);
+        var together = new CountDownLatch(TransferQueue.MAX_CHANNELS);
+        counter.onCreate = path -> {
+            if (!path.contains("/grande/")) {
+                othersStarted.countDown();
+                assertTrue(await(endOthers));
+            } else if (goOn.getCount() > 0) {
+                firstStarted.countDown();
+                assertTrue(await(goOn));
+            } else {
+                together.countDown();
+                assertTrue(await(together), "the channels were not taken again");
+            }
+        };
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory()));
+        var small = new ArrayList<Transfer>();
+        for (int i = 0; i < others; i++) {
+            small.add(queue.upload(List.of(Files.writeString(local.resolve("piccolo-" + i), "x")),
+                    remote.toString(), Conflict.SKIP));
+        }
+        assertTrue(await(othersStarted));
+        var big = queue.upload(List.of(tree("grande", 20)), remote.toString(), Conflict.SKIP);
+        assertTrue(await(firstStarted));
+        assertEquals(TransferQueue.MAX_CHANNELS, counter.open.get());
+        endOthers.countDown();
+        for (var transfer : small) {
+            done(transfer);
+        }
+        assertTrue(Fx.waitUntil(() -> counter.open.get() == 1, 5_000));
+        goOn.countDown();
+        assertEquals(20, done(big).files());
+        assertEquals(TransferQueue.MAX_CHANNELS, counter.most.get());
+    }
+
+    @Test
+    void takesFilesInTurnAndRecordsWhatHappens() throws Exception {
+        var log = new OperationLog();
+        var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(), 1);
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory(), log));
+        var trees = List.of(tree("uno", 3), tree("due", 1), tree("tre", 2));
+        done(queue.upload(trees, remote.toString(), Conflict.SKIP));
+        assertEquals(List.of("uno", "due", "tre", "uno", "tre", "uno"), log.entries().stream()
+                .filter(entry -> entry.action().equals("Carica file"))
+                .map(entry -> Path.of(entry.target().split(" → ")[1]).getParent().getFileName().toString()).toList());
+        assertTrue(log.entries().stream().filter(entry -> entry.action().equals("Prepara cartella")).count() >= 3);
+        assertTrue(Fx.waitUntil(() -> log.entries().stream()
+                .allMatch(entry -> entry.outcome() == OperationLog.Outcome.DONE), 5_000), log.entries().toString());
+        assertEquals("Caricamento", log.entries().getFirst().action());
+        assertEquals("file completati: 6", log.entries().getFirst().detail());
+
+        log.clear();
+        done(queue.upload(trees, remote.toString(), Conflict.SKIP));
+        assertEquals(6, log.entries().stream()
+                .filter(entry -> entry.outcome() == OperationLog.Outcome.SKIPPED).count());
+
+        log.clear();
+        Files.setPosixFilePermissions(remote, PosixFilePermissions.fromString("r-xr-xr-x"));
+        try {
+            var denied = queue.upload(List.of(Files.writeString(local.resolve("negato"), "x")), remote.toString(),
+                    Conflict.SKIP);
+            assertEquals(State.FAILED, finished(denied).state());
+            assertTrue(Fx.waitUntil(() -> log.entries().stream().filter(entry ->
+                    entry.outcome() == OperationLog.Outcome.FAILED
+                            && entry.detail().startsWith("Permesso negato")).count() == 2, 5_000),
+                    log.entries().toString());
+        } finally {
+            Files.setPosixFilePermissions(remote, PosixFilePermissions.fromString("rwxr-xr-x"));
+        }
+    }
+
+    private static boolean await(CountDownLatch latch) {
+        try {
+            return latch.await(10, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** Counts the open channels, and refuses those above a limit. */
     private static final class Channels implements FileSource {
 
@@ -283,6 +424,8 @@ class ResumeTest {
         private final int limit;
         private final AtomicInteger open = new AtomicInteger();
         private final AtomicInteger most = new AtomicInteger();
+        /** Called with the path before a file is created. */
+        private volatile Consumer<String> onCreate = _ -> { };
 
         private Channels(FileSource source, int limit) {
             this.source = source;
@@ -303,6 +446,9 @@ class ResumeTest {
                     new Class<?>[]{RemoteFiles.class}, (_, method, arguments) -> {
                         if (method.getName().equals("close") && closed.getAndIncrement() == 0) {
                             open.decrementAndGet();
+                        }
+                        if (method.getName().equals("create")) {
+                            onCreate.accept((String) arguments[0]);
                         }
                         try {
                             return method.invoke(files, arguments);

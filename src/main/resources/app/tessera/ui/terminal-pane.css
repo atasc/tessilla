@@ -100,7 +100,16 @@
 }
 
 .files-pane #files-message {
+    -fx-background-color: -tessera-problem, -tessera-surface;
+    -fx-background-insets: 0, 1 1 1 4;
+    -fx-font-weight: bold;
+    -fx-graphic-text-gap: 8;
+    -fx-padding: 8 10 8 14;
     -fx-text-fill: -tessera-error-text;
+}
+
+.files-pane #files-message .ikonli-font-icon {
+    -fx-icon-color: -tessera-error-text;
 }
 
 .files-pane .table-view {
@@ -146,6 +155,27 @@
 
 .transfer-row.problem .label {
     -fx-text-fill: -tessera-error-text;
+}
+
+.files-pane .operation-log {
+    -fx-border-color: -tessera-border transparent transparent transparent;
+    -fx-padding: 6 0 0 0;
+}
+
+.files-pane .operation-log .ikonli-font-icon {
+    -fx-icon-color: -tessera-text-muted;
+}
+
+.files-pane .operation-log .log-done .ikonli-font-icon {
+    -fx-icon-color: -tessera-success-text;
+}
+
+.files-pane .operation-log .log-failed {
+    -fx-text-fill: -tessera-error-text;
+}
+
+.files-pane .operation-log .log-failed .ikonli-font-icon {
+    -fx-icon-color: -tessera-error-text;
 }
 
 .files-pane .check-box {

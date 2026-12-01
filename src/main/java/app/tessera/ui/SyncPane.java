@@ -199,7 +199,8 @@ final class SyncPane extends VBox {
         boolean onlySizes = sizeOnly.isSelected();
         compare.setDisable(true);
         placeholder.setText("Confronto in corso…");
-        files.request(found -> FolderComparison.compare(found, local, remote, chosenDirection, onlySizes), result -> {
+        files.request(found -> files.log().get("Confronta cartelle", local + " ↔ " + remote,
+                () -> FolderComparison.compare(found, local, remote, chosenDirection, onlySizes)), result -> {
             if (number == lastComparison) {
                 comparison = result;
                 compare.setDisable(false);
