@@ -13,6 +13,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
+import java.time.Duration;
+
 /** Shows one transfer. Its state is read regularly, so fast transfers do not slow down the interface. */
 final class TransferRow extends VBox {
 
@@ -115,14 +117,15 @@ final class TransferRow extends VBox {
     private String describe(Progress progress) {
         return switch (progress.state()) {
             case WAITING -> "In attesa";
-            case RUNNING -> progress.file().isEmpty() ? "Preparazione…"
+            case RUNNING -> (progress.file().isEmpty() ? "Preparazione…"
                     : (progress.active().size() < 2 ? RemoteFile.visible(progress.file())
                             : progress.active().size() + " file insieme") + " · " + size(progress.bytes()) + " di "
-                    + size(progress.total()) + speed(progress);
-            case DONE -> "Completato: " + size(progress.bytes()) + ", file: " + progress.files() + skipped(progress);
-            case PAUSED -> "In pausa" + completed(progress) + problem(progress);
-            case CANCELLED -> "Annullato" + completed(progress) + problem(progress);
-            case FAILED -> "Non riuscito" + completed(progress) + problem(progress);
+                    + size(progress.total()) + speed(progress)) + " · " + time(progress.elapsed());
+            case DONE -> "Completato: " + size(progress.bytes()) + ", file: " + progress.files() + skipped(progress)
+                    + ", tempo: " + time(progress.elapsed());
+            case PAUSED -> "In pausa" + completed(progress) + after(progress) + problem(progress);
+            case CANCELLED -> "Annullato" + completed(progress) + after(progress) + problem(progress);
+            case FAILED -> "Non riuscito" + completed(progress) + after(progress) + problem(progress);
         };
     }
 
@@ -141,6 +144,24 @@ final class TransferRow extends VBox {
 
     private static String completed(Progress progress) {
         return progress.files() == 0 ? "" : " (file completati: " + progress.files() + ")";
+    }
+
+    /** Nothing for a transfer that never started. */
+    private static String after(Progress progress) {
+        return progress.elapsed().isZero() ? "" : ", tempo: " + time(progress.elapsed());
+    }
+
+    /** Whole seconds, because more precision would only be distracting. */
+    static String time(Duration time) {
+        long seconds = time.toSeconds();
+        if (seconds < 1) {
+            return "meno di 1 s";
+        }
+        if (seconds < 60) {
+            return seconds + " s";
+        }
+        return seconds < 3600 ? "%d min %02d s".formatted(seconds / 60, seconds % 60)
+                : "%d h %02d min %02d s".formatted(seconds / 3600, seconds / 60 % 60, seconds % 60);
     }
 
     private static String problem(Progress progress) {

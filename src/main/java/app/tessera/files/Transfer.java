@@ -1,7 +1,9 @@
 package app.tessera.files;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalLong;
 
 /** One attempt at an upload or a download, possibly of several files. Can be used from any thread. */
 public final class Transfer {
@@ -71,9 +73,11 @@ public final class Transfer {
      * @param reused  part of {@code bytes} that an earlier attempt had already transferred
      * @param skipped files left out because they exist, have changed, or are links or special files
      * @param message problem to show, or an empty string
+     * @param elapsed time taken by this attempt and the earlier ones, with the preparation, but without
+     *                the pauses and the time spent waiting for other transfers
      */
     public record Progress(State state, String file, List<ActiveFile> active, long bytes, long total, long reused,
-                           int files, int skipped, String message) {
+                           int files, int skipped, String message, Duration elapsed) {
 
         public boolean finished() {
             return state != State.WAITING && state != State.RUNNING;
@@ -90,8 +94,10 @@ public final class Transfer {
     private boolean broken;
     private final List<FileProgress> active = new ArrayList<>();
     private long lastId;
-    /** Without the active files, which are added only when someone asks. */
-    private Progress progress = new Progress(State.WAITING, "", List.of(), 0, 0, 0, 0, 0, "");
+    /** Without the active files, and before the end without the time: they are added when someone asks. */
+    private Progress progress = new Progress(State.WAITING, "", List.of(), 0, 0, 0, 0, 0, "", Duration.ZERO);
+    /** When this attempt started, or empty if it did not. */
+    private OptionalLong start = OptionalLong.empty();
 
     Transfer(TransferJob job) {
         this.job = job;
@@ -112,13 +118,18 @@ public final class Transfer {
 
     public synchronized Progress progress() {
         var now = progress;
-        if (now.finished() || active.isEmpty()) {
+        if (now.finished()) {
             return now;
         }
         var files = active.stream()
                 .map(one -> new ActiveFile(one.id, one.name, one.bytes, one.total)).toList();
         return new Progress(now.state, now.file, files, now.bytes, now.total, now.reused, now.files, now.skipped,
-                now.message);
+                now.message, job.elapsed().plus(attempt()));
+    }
+
+    /** Time since this attempt started. */
+    private Duration attempt() {
+        return start.isEmpty() ? Duration.ZERO : Duration.ofNanos(System.nanoTime() - start.getAsLong());
     }
 
     synchronized Stop stop() {
@@ -150,7 +161,11 @@ public final class Transfer {
     }
 
     synchronized void started(long total) {
-        progress = new Progress(State.RUNNING, "", List.of(), 0, total, 0, 0, 0, "");
+        if (start.isEmpty()) {
+            // The second call only gives the total, after the preparation.
+            start = OptionalLong.of(System.nanoTime());
+        }
+        progress = new Progress(State.RUNNING, "", List.of(), 0, total, 0, 0, 0, "", Duration.ZERO);
     }
 
     synchronized FileProgress fileStarted(String file, long size) {
@@ -176,11 +191,15 @@ public final class Transfer {
     private void update(String file, long bytes, long reused, int files, int skipped) {
         var now = progress;
         progress = new Progress(now.state, file, List.of(), now.bytes + bytes, now.total, now.reused + reused,
-                now.files + files, now.skipped + skipped, "");
+                now.files + files, now.skipped + skipped, "", Duration.ZERO);
     }
 
     synchronized void finished(State state, String message) {
         var now = progress;
-        progress = new Progress(state, "", List.of(), now.bytes, now.total, now.reused, now.files, now.skipped, message);
+        // Only once, or the attempt would count twice for the next one.
+        job.addElapsed(attempt());
+        start = OptionalLong.empty();
+        progress = new Progress(state, "", List.of(), now.bytes, now.total, now.reused, now.files, now.skipped,
+                message, job.elapsed());
     }
 }
