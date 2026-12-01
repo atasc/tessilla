@@ -39,8 +39,13 @@ public final class Places {
         }
     }
 
-    /** @param lastLocal last local folder, or null */
-    private record Host(List<String> favorites, String lastLocal) {
+    /**
+     * @param lastLocal last local folder, or null
+     * @param site      last web site, or null. Without it nothing is saved, so that older versions,
+     *                  which do not know it, can still read the file
+     */
+    private record Host(List<String> favorites, String lastLocal,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) WebSite site) {
 
         private Host {
             favorites = favorites == null ? List.of() : List.copyOf(favorites);
@@ -61,7 +66,7 @@ public final class Places {
         }
 
         private Host host(String key) {
-            return hosts.getOrDefault(key, new Host(List.of(), null));
+            return hosts.getOrDefault(key, new Host(List.of(), null, null));
         }
 
         private Contents with(String key, Host host) {
@@ -132,7 +137,8 @@ public final class Places {
     public void replace(String host, Favorites before, Favorites after) throws IOException {
         change(now -> {
             check(now.favorites(host), before);
-            var changed = now.with(host, new Host(after.own(), now.host(host).lastLocal()));
+            var changed = now.with(host, new Host(after.own(), now.host(host).lastLocal(),
+                    now.host(host).site()));
             return new Contents(VERSION, changed.local(), changed.hosts(), after.shared());
         });
     }
@@ -147,7 +153,7 @@ public final class Places {
 
     public void setRemote(String host, String folder, boolean favorite) throws IOException {
         change(now -> now.with(host, new Host(with(now.host(host).favorites(), folder, favorite),
-                now.host(host).lastLocal())));
+                now.host(host).lastLocal(), now.host(host).site())));
     }
 
     public Optional<String> lastLocal(String host) throws IOException {
@@ -155,7 +161,16 @@ public final class Places {
     }
 
     public void setLastLocal(String host, String folder) throws IOException {
-        change(now -> now.with(host, new Host(now.host(host).favorites(), folder)));
+        change(now -> now.with(host, new Host(now.host(host).favorites(), folder, now.host(host).site())));
+    }
+
+    /** The web site used last time with a host. */
+    public Optional<WebSite> site(String host) throws IOException {
+        return Optional.ofNullable(load().host(host).site());
+    }
+
+    public void setSite(String host, WebSite site) throws IOException {
+        change(now -> now.with(host, new Host(now.host(host).favorites(), now.host(host).lastLocal(), site)));
     }
 
     private static List<String> with(List<String> folders, String folder, boolean favorite) {

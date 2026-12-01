@@ -37,4 +37,19 @@ public record FileAccess(Protocol protocol, String shell) {
             case SCP -> ShellFiles.open(session, shell);
         };
     }
+
+    /** Opens a channel for commands, which run as the user of the files. */
+    public ServerShell openShell(ClientSession session) throws IOException {
+        return switch (protocol) {
+            case SFTP -> {
+                try {
+                    yield ShellFiles.openShell(session, "", false);
+                } catch (FilesException e) {
+                    throw new FilesException("Questo comando ha bisogno di una shell sul server, che non è "
+                            + "disponibile. " + e.getMessage(), e);
+                }
+            }
+            case SCP -> ShellFiles.openShell(session, shell, true);
+        };
+    }
 }

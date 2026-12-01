@@ -581,6 +581,32 @@ non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniz
   - Prima di ogni azione si ricontrolla il file: se è cambiato dopo l'anteprima, si salta. Link, file
     speciali e ciò che ha lo stesso nome sull'altro lato non si toccano.
   - Se una cartella non si può leggere, il confronto fallisce: non viene mai considerata vuota.
+- **Azioni sui file del server** (tasto destro, che mostra anche i tasti; valgono solo nell'elenco):
+  - **Duplica** (`Shift+F5`) e **Sposta in** (`Shift+F6`): le destinazioni si controllano tutte prima di
+    cominciare e non si sostituisce mai nulla. La copia avviene sul server. Con SFTP di solito non si può
+    spostare un file su un altro disco. `F8` elimina, come `Canc`.
+  - **Copia negli appunti** (`Ctrl+C`) scarica i file in una cartella privata in `~/.cache/tessera/clipboard`
+    e poi li mette negli appunti, anche nel formato di Nemo e Nautilus. La cartella si elimina alla chiusura
+    di Tessera; se il programma si interrompe, la volta dopo che serve. **Incolla qui** (`Ctrl+V`) carica i
+    file degli appunti, anche tra host diversi.
+  - **Comandi:** touch, tar/gzip (creazione ed estrazione), grep, stampa, confronto e checksum SHA-256 tra
+    un file del server e uno locale, rinomina multipla con anteprima, URL HTTP.
+  - **Nomi:** nel terminale (`Ctrl+Invio`, percorsi completi e protetti, senza Invio), negli appunti
+    (`Ctrl+Shift+C`, con i percorsi `Ctrl+Alt+C`) e come URL `sftp://` o `scp://`, senza password. I nomi con
+    caratteri di controllo sono rifiutati, perché in un terminale potrebbero eseguire comandi.
+  - Duplica, touch, tar, grep e checksum richiedono **una shell sul server**, anche con SFTP, e alcuni
+    comandi GNU. Con SCP usano quella dell'host, per esempio `sudo su -`. Con SFTP prima si controlla che
+    lo stesso percorso indichi lo stesso file anche per la shell: se non è così, non si esegue nulla.
+  - I nomi dei file sono sempre argomenti e mai parte dei comandi. Ogni comando ha il suo canale e si può
+    annullare. Anche chiudendo i file o perdendo la connessione, sul server si fermano tutti i processi e si
+    elimina ciò che è incompleto: il risultato di una copia o di un archivio compare solo quando è completo.
+    Un'estrazione interrotta lascia invece ciò che ha già estratto.
+  - Estraendo, i file che esistono già restano come sono. Estrarre come root un archivio di cui non ci si
+    fida resta pericoloso, perché può contenere permessi e proprietari qualsiasi.
+  - Stampa (`lp`, fino a 50 MB) e confronto (`diff`, fino a 10 MB) usano i programmi del computer e non
+    lasciano copie temporanee. La ricerca mostra al massimo 1 MB di risultati.
+  - L'ultimo sito usato per gli URL HTTP è in `places.json`, nel campo `site` dell'host. Se nessuno lo usa,
+    il campo non c'è: le versioni che non lo conoscono **rifiutano tutto il file**.
 - `F7` crea una cartella e `Shift+F4` un file vuoto, nell'elenco in uso. Ci sono anche i pulsanti e, per il
   server, il menu del tasto destro. Non si sostituisce mai nulla che esiste già, e il nuovo elemento viene
   selezionato.

@@ -1,16 +1,24 @@
 package app.tessera.ui;
 
+import app.tessera.files.BatchRename;
+import app.tessera.files.LocalPrograms.Printers;
 import app.tessera.files.Places.Favorites;
 import app.tessera.files.RemoteFile;
 import app.tessera.files.Transfer.Conflict;
+import app.tessera.files.WebSite;
 import javafx.event.ActionEvent;
+import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
@@ -19,6 +27,7 @@ import javafx.stage.Stage;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -128,6 +137,113 @@ public final class WindowFileDialogs implements FileDialogs {
         dialog.setHeaderText(title);
         dialog.setContentText("Nome:");
         return dialog.showAndWait().filter(name -> !name.isEmpty());
+    }
+
+    @Override
+    public Optional<String> askText(String title, String explanation, String initial) {
+        var field = new TextField(initial);
+        field.setPrefColumnCount(42);
+        var dialog = form(title, "OK", new VBox(10, wrapped(explanation), field), field::getText);
+        ((Button) accept(dialog)).disableProperty().bind(field.textProperty().map(String::isBlank));
+        dialog.setOnShown(_ -> {
+            field.requestFocus();
+            // What usually changes is the name, and not its folder.
+            field.selectRange(initial.lastIndexOf('/') + 1, initial.length());
+        });
+        return dialog.showAndWait().map(String::strip);
+    }
+
+    @Override
+    public Optional<BatchRename> askRenames(List<String> names, Collection<String> all) {
+        var form = new RenameForm(names, all);
+        var dialog = form("Rinomina multipla", "Rinomina", form, form::toRule);
+        ((Button) accept(dialog)).disableProperty().bind(form.valid().not());
+        return dialog.showAndWait();
+    }
+
+    @Override
+    public Optional<WebSite> askWebSite(Optional<WebSite> last) {
+        var folder = new TextField(last.map(WebSite::folder).orElse("/var/www/html"));
+        var address = new TextField(last.map(WebSite::address).orElse("https://"));
+        address.setPrefColumnCount(32);
+        var problem = new Label();
+        problem.setWrapText(true);
+        problem.setStyle("-fx-text-fill: -tessera-error-text;");
+        var fields = new GridPane(12, 6);
+        fields.addRow(0, new Label("Cartella del sito sul server"), folder);
+        fields.addRow(1, new Label("Indirizzo del sito"), address);
+        var dialog = form("Genera URL HTTP", "Genera", new VBox(10, fields, problem),
+                () -> WebSite.parse(folder.getText(), address.getText()));
+        accept(dialog).addEventFilter(ActionEvent.ACTION, event -> {
+            try {
+                WebSite.parse(folder.getText(), address.getText());
+            } catch (IllegalArgumentException e) {
+                problem.setText(e.getMessage());
+                event.consume();
+            }
+        });
+        return dialog.showAndWait();
+    }
+
+    @Override
+    public Optional<String> askPrinter(String question, Printers printers) {
+        var choice = new ChoiceBox<String>();
+        choice.getItems().setAll(printers.names());
+        choice.setValue(printers.usual().isEmpty() ? null : printers.usual());
+        var dialog = form("Stampa", "Stampa", new VBox(10, wrapped(question), choice), choice::getValue);
+        var accept = (Button) accept(dialog);
+        accept.disableProperty().bind(choice.valueProperty().isNull());
+        accept.setDefaultButton(false);
+        return dialog.showAndWait();
+    }
+
+    @Override
+    public void showText(String title, String text) {
+        var area = new TextArea(text);
+        area.setEditable(false);
+        area.setPrefSize(640, 180);
+        var copy = new ButtonType("Copia", ButtonBar.ButtonData.OTHER);
+        var dialog = new Dialog<ButtonType>();
+        dialog.initOwner(owner.get());
+        var pane = dialog.getDialogPane();
+        themes.install(pane.getScene());
+        dialog.setTitle("Tessera");
+        dialog.setHeaderText(title);
+        dialog.setResizable(true);
+        pane.setContent(area);
+        pane.getButtonTypes().setAll(copy, new ButtonType("Chiudi", ButtonBar.ButtonData.CANCEL_CLOSE));
+        pane.lookupButton(copy).addEventFilter(ActionEvent.ACTION, event -> {
+            ClipboardFiles.put(text);
+            event.consume();
+        });
+        dialog.showAndWait();
+    }
+
+    private <T> Dialog<T> form(String title, String action, Node content, Supplier<T> result) {
+        var accept = new ButtonType(action, ButtonBar.ButtonData.OK_DONE);
+        var dialog = new Dialog<T>();
+        dialog.initOwner(owner.get());
+        var pane = dialog.getDialogPane();
+        themes.install(pane.getScene());
+        dialog.setTitle("Tessera");
+        dialog.setHeaderText(title);
+        dialog.setResizable(true);
+        pane.setContent(content);
+        pane.getButtonTypes().setAll(accept, new ButtonType("Annulla", ButtonBar.ButtonData.CANCEL_CLOSE));
+        dialog.setResultConverter(type -> type == accept ? result.get() : null);
+        return dialog;
+    }
+
+    private static Node accept(Dialog<?> dialog) {
+        return dialog.getDialogPane().lookupButton(dialog.getDialogPane().getButtonTypes().getFirst());
+    }
+
+    private static Label wrapped(String text) {
+        var label = new Label(text);
+        label.setWrapText(true);
+        label.setMaxWidth(520);
+        label.setMinHeight(Label.USE_PREF_SIZE);
+        return label;
     }
 
     @Override

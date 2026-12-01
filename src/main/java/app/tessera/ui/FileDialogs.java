@@ -1,11 +1,15 @@
 package app.tessera.ui;
 
+import app.tessera.files.BatchRename;
+import app.tessera.files.LocalPrograms.Printers;
 import app.tessera.files.Places.Favorites;
 import app.tessera.files.RemoteFile;
 import app.tessera.files.Transfer.Conflict;
+import app.tessera.files.WebSite;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -40,6 +44,25 @@ public interface FileDialogs {
     Optional<String> editFavorites(Favorites current, boolean local, String here, SaveFavorites save);
 
     Optional<String> askName(String title, String current);
+
+    /** A text, without spaces around it, or empty to give up. */
+    Optional<String> askText(String title, String explanation, String initial);
+
+    /**
+     * How to rename several files together.
+     *
+     * @param all every name in the folder
+     */
+    Optional<BatchRename> askRenames(List<String> names, Collection<String> all);
+
+    /** The web site that a folder belongs to, starting from the last one. */
+    Optional<WebSite> askWebSite(Optional<WebSite> last);
+
+    /** The printer to use, or empty to print nothing. */
+    Optional<String> askPrinter(String question, Printers printers);
+
+    /** Shows a text that can be copied. */
+    void showText(String title, String text);
 
     boolean confirm(String question, String action);
 

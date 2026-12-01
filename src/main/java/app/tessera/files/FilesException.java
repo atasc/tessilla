@@ -5,7 +5,7 @@ import java.io.IOException;
 /** A problem with files, with a message meant for the user. */
 public final class FilesException extends IOException {
 
-    FilesException(String message) {
+    public FilesException(String message) {
         super(message);
     }
 

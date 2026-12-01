@@ -151,15 +151,23 @@ final class SftpFiles implements RemoteFiles {
     }
 
     @Override
-    public void rename(RemoteFile file, String newName) throws IOException {
-        var target = RemoteFiles.join(RemoteFiles.parentOf(file.path()), RemoteFile.checkName(newName));
+    public void move(RemoteFile file, String target) throws IOException {
         if (target.equals(file.path())) {
             return;
         }
         if (find(target).isPresent()) {
-            throw new FilesException("Esiste già: " + RemoteFile.visible(newName));
+            throw new FilesException("Esiste già: " + RemoteFile.visible(target));
         }
-        perform(file.path(), () -> client.rename(file.path(), target));
+        try {
+            client.rename(file.path(), target);
+        } catch (SftpException e) {
+            var problem = explain(file.path(), e);
+            // Servers give no details about this.
+            throw e.getStatus() != SftpConstants.SSH_FX_FAILURE
+                    || RemoteFiles.parentOf(file.path()).equals(RemoteFiles.parentOf(target)) ? problem
+                    : new FilesException(problem.getMessage() + ". Con SFTP di solito non si può spostare "
+                            + "un file su un altro disco: duplicalo e poi elimina l'originale", e);
+        }
     }
 
     @Override

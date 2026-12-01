@@ -1,6 +1,7 @@
 package app.tessera.ui;
 
 import app.tessera.files.Transfer.Conflict;
+import app.tessera.files.WebSite;
 import app.tessera.layout.PaneId;
 import app.tessera.settings.Theme;
 import app.tessera.ssh.AuthMethod;
@@ -23,7 +24,10 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.TableRow;
 import java.nio.file.attribute.PosixFilePermissions;
 import app.tessera.files.OperationLog;
+import app.tessera.files.BatchRename;
+import app.tessera.files.LocalPrograms;
 import app.tessera.files.Places.Favorites;
+import app.tessera.files.Scratch;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -68,81 +72,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @EnabledIfEnvironmentVariable(named = "DISPLAY", matches = ".+")
 class FilesPaneTest {
 
-    /** Answers given to the pane, and the questions it asked. */
-    private static final class Answers implements FileDialogs {
-
-        private final List<String> questions = new ArrayList<>();
-        private List<Path> files = List.of();
-        private Optional<Path> folder = Optional.empty();
-        private WindowFileDialogs real;
-        private Optional<String> name = Optional.empty();
-        private Optional<Conflict> conflict = Optional.empty();
-        /** What happens while the question about existing files is open. */
-        private Runnable whileAsking = () -> { };
-        private boolean confirmed;
-        private java.util.function.UnaryOperator<Favorites> favorites = current -> current;
-        private Optional<String> toOpen = Optional.empty();
-        private Optional<Path> copy = Optional.empty();
-        private Optional<AttributeChange> attributes = Optional.empty();
-
-        @Override
-        public Optional<Path> chooseSaveFile(String name) {
-            return copy;
-        }
-
-        @Override
-        public Optional<AttributeChange> askAttributes(List<app.tessera.files.RemoteFile> files) {
-            return attributes;
-        }
-
-        @Override
-        public List<Path> chooseFiles() {
-            return files;
-        }
-
-        @Override
-        public Optional<Path> chooseFolder(String title) {
-            return folder;
-        }
-
-        @Override
-        public Optional<String> askName(String title, String current) {
-            if (real != null) {
-                return real.askName(title, current);
-            }
-            return name;
-        }
-
-        @Override
-        public Optional<String> editFavorites(Favorites current, boolean onThisComputer, String here,
-                                              SaveFavorites save) {
-            try {
-                save.save(favorites.apply(current));
-                return toOpen;
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
-            }
-        }
-
-        @Override
-        public boolean confirm(String question, String action) {
-            questions.add(question);
-            return confirmed;
-        }
-
-        @Override
-        public Optional<Conflict> askConflict(String message) {
-            questions.add(message);
-            whileAsking.run();
-            return conflict;
-        }
-    }
-
     @TempDir
     Path directory;
 
-    private final Answers answers = new Answers();
-    private final FileTools tools = FileTools.inMemory(answers);
+    private final FakeFileDialogs answers = new FakeFileDialogs();
+    private Scratch scratch;
+    private FileTools tools;
     private Path remote;
     private Path local;
     private TestServer server;
@@ -161,6 +96,11 @@ class FilesPaneTest {
     void open() throws Exception {
         remote = Files.createDirectory(directory.resolve("remote"));
         local = Files.createDirectory(directory.resolve("local"));
+        scratch = new Scratch(directory.resolve("appunti"));
+        // Never the real printers.
+        tools = new FileTools(answers, app.tessera.files.PartialFiles.inMemory(),
+                app.tessera.files.Places.inMemory(), scratch, new LocalPrograms("diff",
+                directory.resolve("lp").toString(), directory.resolve("lpstat").toString()));
         Files.createDirectories(remote.resolve("documenti/vecchi"));
         Files.writeString(remote.resolve("documenti/nota.txt"), "nota");
         Files.writeString(remote.resolve("leggimi"), "ciao");
@@ -203,6 +143,7 @@ class FilesPaneTest {
         });
         assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().isEmpty(), 5_000), "connection leaked");
         server.close();
+        scratch.close();
         try (var files = Files.walk(directory)) {
             assertTrue(files.noneMatch(file -> file.toString().endsWith(".part")), "partial file left behind");
         }
@@ -276,7 +217,7 @@ class FilesPaneTest {
         assertFalse(Files.exists(directory.resolve("fuori")));
 
         answers.name = Optional.of("da-menu.txt");
-        run(() -> table().getContextMenu().getItems().stream()
+        run(() -> files().menu().getItems().stream()
                 .filter(item -> "files-menu-new-file".equals(item.getId())).findFirst().orElseThrow().fire());
         awaitNames("documenti", "appunti.txt", "da-menu.txt", "leggimi");
 
@@ -297,6 +238,414 @@ class FilesPaneTest {
     private void shiftF4(Node target) throws Exception {
         run(() -> input.send(target,
                 new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.F4, true, false, false, false)));
+    }
+
+    @Test
+    void movesAndRenamesSeveralFiles() throws Exception {
+        Files.writeString(remote.resolve("foto-1.jpg"), "1");
+        Files.writeString(remote.resolve("foto-2.jpg"), "2");
+        openFiles("documenti", "foto-1.jpg", "foto-2.jpg", "leggimi");
+        run(() -> table().getSelectionModel().selectRange(1, 3));
+        answers.rename = Optional.of(new BatchRename("foto-(\\d)", "$1-mare", true, false));
+        fireMenu("files-menu-rename-all");
+        awaitNames("documenti", "1-mare.jpg", "2-mare.jpg", "leggimi");
+        assertEquals(List.of("foto-1.jpg", "foto-2.jpg"), answers.renamed);
+
+        run(() -> {
+            table().getSelectionModel().clearSelection();
+            table().getSelectionModel().selectRange(1, 3);
+        });
+        answers.text = Optional.of("documenti");
+        send(table(), KeyCode.F6, true, false, false);
+        awaitNames("documenti", "leggimi");
+        assertEquals("/", answers.initials.getLast());
+        assertEquals("2", Files.readString(remote.resolve("documenti/2-mare.jpg")));
+        select("leggimi");
+        answers.text = Optional.of("documenti/nota.txt");
+        send(table(), KeyCode.F6, true, false, false);
+        assertTrue(Fx.waitUntil(() -> get(this::message).equals("Esiste già: /documenti/nota.txt"), 5_000),
+                () -> "message: " + get(this::message));
+        assertEquals("/leggimi", answers.initials.getLast());
+        assertEquals("nota", Files.readString(remote.resolve("documenti/nota.txt")));
+        assertEquals(0, get(() -> terminal().lookupAll(".task-row").size()));
+
+        // This server has no shell.
+        answers.text = Optional.of("copia");
+        send(table(), KeyCode.F5, true, false, false);
+        assertTrue(Fx.waitUntil(() -> get(this::message).startsWith("Questo comando ha bisogno di una shell"),
+                20_000), () -> "message: " + get(this::message));
+        assertEquals("/leggimi (copia)", answers.initials.getLast());
+
+        // F8 also deletes, after the question.
+        send(table(), KeyCode.F8, false, false, false);
+        assertTrue(answers.questions.getLast().contains("Eliminare"));
+        assertTrue(Files.exists(remote.resolve("leggimi")));
+    }
+
+    @Test
+    void copiesFilesForOtherProgramsAndPastesThem() throws Exception {
+        openFiles();
+        run(() -> table().getSelectionModel().selectAll());
+        send(table(), KeyCode.C, false, true, false);
+        awaitDetails(0, "ora puoi incollare");
+        var clipboard = javafx.scene.input.Clipboard.getSystemClipboard();
+        var copied = get(clipboard::getFiles).stream().map(java.io.File::toPath).toList();
+        assertEquals(List.of("documenti", "leggimi"),
+                copied.stream().map(path -> path.getFileName().toString()).toList());
+        assertEquals("ciao", Files.readString(copied.getLast()));
+        assertEquals("nota", Files.readString(copied.getFirst().resolve("nota.txt")));
+        assertEquals("rwx------", permissions(copied.getFirst().getParent()));
+        var text = get(() -> new String(((java.nio.ByteBuffer) clipboard.getContent(
+                javafx.scene.input.DataFormat.lookupMimeType("x-special/gnome-copied-files"))).array()));
+        assertEquals("copy\n" + copied.getFirst().toUri().toASCIIString().replaceFirst("/$", "") + "\n"
+                + copied.getLast().toUri(), text);
+
+        select("documenti");
+        key(KeyCode.ENTER);
+        awaitNames("vecchi", "nota.txt");
+        send(table(), KeyCode.V, false, true, false);
+        awaitNames("documenti", "vecchi", "leggimi", "nota.txt");
+        assertEquals("ciao", Files.readString(remote.resolve("documenti/leggimi")));
+        assertEquals("nota", Files.readString(remote.resolve("documenti/documenti/nota.txt")));
+
+        scratch.close();
+        assertFalse(Files.exists(copied.getLast()), "it must not stay on this computer");
+    }
+
+    @Test
+    void usesTheNamesOfFilesElsewhere() throws Exception {
+        Files.writeString(remote.resolve("l'altro file"), "");
+        openFiles("documenti", "l'altro file", "leggimi");
+        var clipboard = javafx.scene.input.Clipboard.getSystemClipboard();
+        run(() -> {
+            table().requestFocus();
+            table().getSelectionModel().selectAll();
+        });
+        // The shortcut of the workspace that copies from the terminal comes first.
+        send(table(), KeyCode.C, true, true, false);
+        assertEquals("documenti\nl'altro file\nleggimi", get(clipboard::getString));
+        send(table(), KeyCode.C, false, true, true);
+        assertEquals("/documenti\n/l'altro file\n/leggimi", get(clipboard::getString));
+        fireMenu("files-menu-urls");
+        var start = "sftp://anna@127.0.0.1:" + server.port();
+        assertEquals("URL dei file\n" + start + "/documenti/\n" + start + "/l%27altro%20file\n" + start + "/leggimi",
+                answers.shown.getLast());
+
+        answers.site = Optional.of(WebSite.parse("/", "https://esempio.it/a/"));
+        fireMenu("files-menu-http");
+        assertEquals("URL HTTP\nhttps://esempio.it/a/documenti/\nhttps://esempio.it/a/l%27altro%20file\n"
+                + "https://esempio.it/a/leggimi", answers.shown.getLast());
+        await("not remembered", () -> {
+            fireMenuNow("files-menu-http");
+            return answers.lastSite.equals(answers.site);
+        });
+        answers.site = Optional.of(WebSite.parse("/var/www", "http://esempio.it"));
+        fireMenu("files-menu-http");
+        assertEquals("Non è nella cartella del sito: /documenti", get(this::message));
+
+        // The names reach the terminal quoted, and nothing runs until the user presses Enter.
+        press("files-wide");
+        assertTrue(get(() -> files().isWide()));
+        select("l'altro file");
+        send(table(), KeyCode.ENTER, false, true, false);
+        assertFalse(get(() -> files().isWide()), "the terminal must be visible");
+        Thread.sleep(300);
+        assertFalse(get(this::terminalText).contains("echo:"));
+        run(() -> terminal().view().sendText("\r"));
+        await("not received", () -> terminalText().contains("echo:'/l'\\''altro file'"));
+
+        // A name must never be able to press Enter.
+        Files.writeString(remote.resolve("a\nrm -rf x"), "");
+        press("files-refresh");
+        assertTrue(Fx.waitUntil(() -> names().size() == 4, 10_000));
+        select("a\nrm -rf x");
+        send(table(), KeyCode.ENTER, false, true, false);
+        assertTrue(get(this::message).startsWith("Il nome contiene caratteri di controllo"), get(this::message));
+        run(() -> table().requestFocus());
+        send(table(), KeyCode.C, true, true, false);
+        assertTrue(get(this::message).startsWith("Il nome contiene caratteri di controllo"), get(this::message));
+        assertFalse(get(this::terminalText).contains("rm -rf"));
+    }
+
+    @Test
+    void printsOnlyAfterChoosingThePrinter() throws Exception {
+        openFiles();
+        select("leggimi");
+        fireMenu("files-menu-print");
+        await("no error", () -> message().contains("manca il programma"));
+        var printed = directory.resolve("stampato");
+        script("lpstat", "case $1 in -e) echo Ufficio; echo Casa;; -d) echo 'system default destination: Casa';; esac");
+        script("lp", "echo \"$@\" > '" + printed + "'; cat >> '" + printed + "'");
+        fireMenu("files-menu-print");
+        await("no question", () -> answers.printers != null);
+        assertEquals(new LocalPrograms.Printers(List.of("Ufficio", "Casa"), "Casa"), answers.printers);
+        Thread.sleep(300);
+        assertFalse(Files.exists(printed), "it must not print without an answer");
+        answers.printer = Optional.of("Ufficio");
+        fireMenu("files-menu-print");
+        await("not printed", () -> !answers.shown.isEmpty());
+        assertEquals("-d Ufficio -t leggimi -\nciao", Files.readString(printed));
+
+        script("lp", "echo 'lp: coda chiusa' >&2; exit 1");
+        fireMenu("files-menu-print");
+        await("no error", () -> message().contains("coda chiusa"));
+        assertEquals(1, answers.shown.size());
+        // A folder cannot be printed.
+        select("documenti");
+        run(() -> showMenu(menu -> assertTrue(find(menu.getItems(), "files-menu-print").isDisable())));
+    }
+
+    private void script(String name, String text) throws Exception {
+        var file = Files.writeString(directory.resolve(name), "#!/bin/sh\n" + text + "\n");
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwx------"));
+    }
+
+    @Test
+    void comparesARemoteFileWithALocalOne() throws Exception {
+        Files.writeString(remote.resolve("leggimi"), "uno\ndue\n");
+        openManager();
+        Files.writeString(local.resolve("altro.txt"), "uno\ntre\n");
+        press("local-refresh");
+        await("no file", () -> localNamesNow().contains("altro.txt"));
+        select("leggimi");
+        send(table(), KeyCode.C, true, true, true);
+        assertTrue(get(this::message).contains("seleziona un file sul server e uno su questo computer"));
+        run(() -> showMenu(menu -> {
+            assertTrue(find(menu.getItems(), "files-menu-compare").isDisable());
+            assertTrue(find(menu.getItems(), "files-menu-checksum").isDisable());
+            assertFalse(find(menu.getItems(), "files-menu-duplicate").isDisable());
+        }));
+        selectLocal("altro.txt");
+        run(() -> showMenu(menu -> assertFalse(find(menu.getItems(), "files-menu-compare").isDisable())));
+        send(table(), KeyCode.C, true, true, true);
+        await("no result", () -> terminal().lookup("#page-text") != null);
+        var text = get(() -> ((TextArea) terminal().lookup("#page-text")).getText());
+        assertTrue(text.contains("\n-due\n+tre"), text);
+        assertTrue(text.contains("--- /leggimi (server)"), text);
+        Fx.save(Fx.snapshot(view), "files-compare");
+        press("page-close");
+        assertTrue(get(() -> files().showsLists()));
+
+        Files.writeString(local.resolve("altro.txt"), "uno\ndue\n");
+        send(table(), KeyCode.C, true, true, true);
+        await("no result", () -> terminal().lookup("#page-text") != null);
+        assertEquals("I due file sono uguali",
+                get(() -> ((TextArea) terminal().lookup("#page-text")).getText()));
+        run(() -> input.send(terminal().lookup("#page-text"),
+                new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false)));
+        assertTrue(get(() -> files().showsLists()));
+    }
+
+    /** With the windows of the application, in both themes. */
+    @Test
+    void theWindowsOfTheActionsWork() throws Exception {
+        var real = new WindowFileDialogs(() -> stage, themes);
+        for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
+            run(() -> themes.set(theme));
+            var typed = inDialog("text-" + theme, () -> real.askText("Duplica sul server", "Cartella o percorso.",
+                    "/opt/nota.txt"), dialog -> {
+                var field = (TextField) dialog.lookup(".text-field");
+                assertEquals("nota.txt", field.getSelectedText());
+                field.setText("  ");
+                assertTrue(acceptButton(dialog).isDisabled());
+                field.setText(" /opt/copia ");
+                acceptButton(dialog).fire();
+            });
+            assertEquals(Optional.of("/opt/copia"), typed);
+
+            var names = List.of("foto-1.jpg", "foto-2.jpg", "altro");
+            var rule = inDialog("rename-" + theme, () -> real.askRenames(names, names), dialog -> {
+                var status = (Label) dialog.lookup("#rename-status");
+                assertTrue(acceptButton(dialog).isDisabled(), "nothing changes yet");
+                ((TextField) dialog.lookup("#rename-find")).setText("foto-.*");
+                ((TextField) dialog.lookup("#rename-replacement")).setText("mare");
+                var regex = (javafx.scene.control.CheckBox) dialog.lookup("#rename-regex");
+                regex.setSelected(true);
+                assertEquals("Nomi da correggere: 2", status.getText());
+                assertTrue(acceptButton(dialog).isDisabled());
+                ((TextField) dialog.lookup("#rename-find")).setText("foto(");
+                assertEquals("L'espressione non è valida", status.getText());
+                assertTrue(acceptButton(dialog).isDisabled());
+                ((TextField) dialog.lookup("#rename-find")).setText("foto");
+                assertEquals("File da rinominare: 2", status.getText());
+                dialog.applyCss();
+                dialog.layout();
+                Fx.save(dialog.snapshot(null, null), "dialog-rename-ready-" + theme);
+                var list = dialog.lookup("#rename-preview");
+                assertTrue(list.getBoundsInParent().getMaxY() <= status.getBoundsInParent().getMinY(),
+                        "the list covers the text below");
+                acceptButton(dialog).fire();
+            });
+            assertEquals(Optional.of(new BatchRename("foto", "mare", true, false)), rule);
+
+            var site = inDialog("site-" + theme, () -> real.askWebSite(Optional.empty()), dialog -> {
+                acceptButton(dialog).fire();
+                assertTrue(dialog.getScene().getWindow().isShowing(), "https:// alone is not an address");
+                dialog.lookupAll(".text-field").stream().map(TextField.class::cast)
+                        .filter(field -> field.getText().equals("https://")).findFirst().orElseThrow()
+                        .setText("https://esempio.it");
+                acceptButton(dialog).fire();
+            });
+            assertEquals(Optional.of(new WebSite("/var/www/html", "https://esempio.it")), site);
+
+            var printer = inDialog("print-" + theme, () -> real.askPrinter("Stampare nota.txt?",
+                    new LocalPrograms.Printers(List.of("Ufficio", "Casa"), "")), dialog -> {
+                assertTrue(acceptButton(dialog).isDisabled(), "no printer was chosen");
+                assertFalse(acceptButton(dialog).isDefaultButton(), "Enter must not print");
+                ((Button) dialog.lookupButton(dialog.getButtonTypes().getLast())).fire();
+            });
+            assertEquals(Optional.empty(), printer);
+
+            inDialog("urls-" + theme, () -> {
+                real.showText("URL dei file", "sftp://anna@esempio.it/a%20b");
+                return true;
+            }, dialog -> {
+                acceptButton(dialog).fire();
+                assertTrue(dialog.getScene().getWindow().isShowing(), "copying must not close it");
+                assertEquals("sftp://anna@esempio.it/a%20b",
+                        javafx.scene.input.Clipboard.getSystemClipboard().getString());
+                ((Button) dialog.lookupButton(dialog.getButtonTypes().getLast())).fire();
+            });
+        }
+    }
+
+    private interface DialogUse {
+        void accept(DialogPane dialog) throws Exception;
+    }
+
+    /** Opens a window that waits for the user, and uses it. It is closed even after a failure. */
+    private static <T> T inDialog(String picture, Callable<T> open, DialogUse use) throws Exception {
+        var problem = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        var result = Fx.call(() -> {
+            // Once it has its final size.
+            var pause = new javafx.animation.PauseTransition(javafx.util.Duration.millis(300));
+            pause.setOnFinished(_ -> Platform.runLater(() -> {
+                var window = javafx.stage.Window.getWindows().stream()
+                        .filter(shown -> shown.getScene().getRoot() instanceof DialogPane).findFirst().orElseThrow();
+                var dialog = (DialogPane) window.getScene().getRoot();
+                try {
+                    dialog.applyCss();
+                    dialog.layout();
+                    Fx.save(dialog.snapshot(null, null), "dialog-" + picture);
+                    use.accept(dialog);
+                } catch (Throwable e) {
+                    problem.set(e);
+                }
+                if (window.isShowing()) {
+                    window.hide();
+                }
+            }));
+            pause.play();
+            return open.call();
+        });
+        if (problem.get() != null) {
+            throw new AssertionError(picture, problem.get());
+        }
+        return result;
+    }
+
+    private static Button acceptButton(DialogPane dialog) {
+        return (Button) dialog.lookupButton(dialog.getButtonTypes().getFirst());
+    }
+
+    @Test
+    void theNewMenusAreReadable() throws Exception {
+        openFiles();
+        select("leggimi");
+        for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
+            run(() -> {
+                themes.set(theme);
+                view.applyCss();
+                view.layout();
+            });
+            app.tessera.testing.Menus.assertReadable(
+                    () -> app.tessera.testing.Menus.request(input, table()), theme, "files-menu");
+            for (var id : List.of("files-menu-commands", "files-menu-names")) {
+                app.tessera.testing.Menus.assertReadable(() -> {
+                    var items = ((javafx.scene.control.Menu) find(files().menu().getItems(), id)).getItems();
+                    var menu = new javafx.scene.control.ContextMenu();
+                    items.forEach(item -> menu.getItems().add(item instanceof javafx.scene.control.SeparatorMenuItem
+                            ? new javafx.scene.control.SeparatorMenuItem()
+                            : copy(item)));
+                    menu.show(table(), 100, 100);
+                }, theme, id);
+            }
+        }
+    }
+
+    private static javafx.scene.control.MenuItem copy(javafx.scene.control.MenuItem item) {
+        var copy = new javafx.scene.control.MenuItem(item.getText());
+        copy.setAccelerator(item.getAccelerator());
+        return copy;
+    }
+
+    /** The menu only shows its keys: elsewhere in the window they must do nothing. */
+    @Test
+    void theKeysOfTheMenuOnlyWorkInTheList() throws Exception {
+        openFiles();
+        select("leggimi");
+        run(() -> {
+            app.tessera.testing.Menus.request(input, table());
+            assertTrue(files().menu().isShowing(), "a right click must open it");
+            files().menu().hide();
+            assertEquals(java.util.Map.of(), stage.getScene().getAccelerators());
+        });
+        answers.text = Optional.of("documenti/");
+        for (var target : List.of(terminal().view(), field("files-filter"))) {
+            run(() -> target.requestFocus());
+            send(target, KeyCode.F6, true, false, false);
+            send(target, KeyCode.C, false, true, false);
+            send(target, KeyCode.F8, false, false, false);
+        }
+        assertEquals(List.of(), answers.initials);
+        assertEquals(List.of(), answers.questions);
+        assertEquals(0, rows());
+    }
+
+    private void send(Node target, KeyCode code, boolean shift, boolean control, boolean alt) throws Exception {
+        run(() -> input.send(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, control, alt, false)));
+    }
+
+    private void fireMenu(String id) throws Exception {
+        run(() -> fireMenuNow(id));
+    }
+
+    private void fireMenuNow(String id) {
+        find(files().menu().getItems(), id).fire();
+    }
+
+    /** Opens the menu, which decides what can be used. */
+    private void showMenu(java.util.function.Consumer<javafx.scene.control.ContextMenu> check) {
+        app.tessera.testing.Menus.request(input, table());
+        var menu = files().menu();
+        try {
+            check.accept(menu);
+        } finally {
+            menu.hide();
+        }
+    }
+
+    private static javafx.scene.control.MenuItem find(List<javafx.scene.control.MenuItem> items, String id) {
+        for (var item : items) {
+            if (id.equals(item.getId())) {
+                return item;
+            }
+            if (item instanceof javafx.scene.control.Menu menu) {
+                var found = menu.getItems().stream().filter(inside -> id.equals(inside.getId())).findFirst();
+                if (found.isPresent()) {
+                    return found.get();
+                }
+            }
+        }
+        throw new AssertionError("No item " + id);
+    }
+
+    /** Everything shown by the terminal. */
+    private String terminalText() {
+        terminal().view().selectAll();
+        terminal().view().copySelection();
+        var text = javafx.scene.input.Clipboard.getSystemClipboard().getString();
+        return text == null ? "" : text;
     }
 
     @Test

@@ -16,6 +16,11 @@ public final class UserDirectories {
         return resolve("XDG_DATA_HOME", ".local/share");
     }
 
+    /** For files that can be deleted at any time. */
+    public static Path cache() {
+        return resolve("XDG_CACHE_HOME", ".cache");
+    }
+
     public static Path state() {
         return resolve("XDG_STATE_HOME", ".local/state");
     }

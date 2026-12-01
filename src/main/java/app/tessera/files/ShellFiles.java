@@ -3,6 +3,7 @@ package app.tessera.files;
 import org.apache.sshd.client.channel.ChannelExec;
 import org.apache.sshd.client.channel.ClientChannelEvent;
 import org.apache.sshd.client.session.ClientSession;
+import org.apache.sshd.core.CoreModuleProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -50,7 +51,9 @@ final class ShellFiles implements RemoteFiles {
     private static final int MAX_DETAIL = 300;
     /** Names checked with one command, so it does not become too long. */
     private static final int MAX_NAMES = 200;
-    private static final int COMMAND_NOT_FOUND = 127;
+    static final int COMMAND_NOT_FOUND = 127;
+    /** Only a limit for what is forgotten. The program is needed to stop everything that a script started. */
+    private static final String WITH_LIMIT = "timeout 604800 sh -c ";
     private static final int READ_CHUNK_BYTES = 4 * 1024 * 1024;
     private static final String STOP_IF_FAILED = " || exit 1";
 
@@ -92,9 +95,47 @@ final class ShellFiles implements RemoteFiles {
 
     /** @param command starts the shell, or an empty string for the usual one */
     static ShellFiles open(ClientSession session, String command) throws IOException {
+        var files = start(session, command);
+        try {
+            files.checkCommands();
+            return files;
+        } catch (IOException | RuntimeException e) {
+            files.close();
+            throw e;
+        }
+    }
+
+    /**
+     * Opens a shell only for commands, which needs less from the server.
+     *
+     * @param sharesPaths whether the file operations use the same shell
+     */
+    static ServerShell openShell(ClientSession session, String command, boolean sharesPaths) throws IOException {
+        var shell = start(session, command);
+        return new ServerShell() {
+            @Override
+            public Output run(String script, List<String> arguments) throws IOException {
+                return shell.runScript(script, arguments);
+            }
+
+            @Override
+            public boolean sharesPaths() {
+                return sharesPaths;
+            }
+
+            @Override
+            public void close() {
+                shell.close();
+            }
+        };
+    }
+
+    private static ShellFiles start(ClientSession session, String command) throws IOException {
         var channel = session.createExecChannel(command.isEmpty() ? "/bin/sh" : command);
         try {
             channel.setAgentForwarding(false);
+            // Without an answer, a server that refuses would look like one that is only slow.
+            CoreModuleProperties.REQUEST_EXEC_REPLY.set(channel, true);
             channel.open().verify(OPEN_TIMEOUT);
         } catch (IOException | RuntimeException e) {
             channel.close(true);
@@ -135,6 +176,9 @@ final class ShellFiles implements RemoteFiles {
         } finally {
             timer.interrupt();
         }
+    }
+
+    private void checkCommands() throws IOException {
         if (!run("command -v scp >/dev/null").succeeded()) {
             throw new FilesException("Sul server manca il comando scp: installalo, oppure usa SFTP per questo host");
         }
@@ -274,17 +318,16 @@ final class ShellFiles implements RemoteFiles {
     }
 
     @Override
-    public void rename(RemoteFile file, String newName) throws IOException {
-        var target = RemoteFiles.join(RemoteFiles.parentOf(file.path()), RemoteFile.checkName(newName));
+    public void move(RemoteFile file, String target) throws IOException {
         if (target.equals(file.path())) {
             return;
         }
         if (find(target).isPresent()) {
-            throw new FilesException("Esiste già: " + RemoteFile.visible(newName));
+            throw new FilesException("Esiste già: " + RemoteFile.visible(target));
         }
         var source = quote(absolute(file.path()));
         // Some versions report a success even when they leave an existing file alone.
-        perform(file.path(), "mv -nT -- " + source + " " + quote(target)
+        perform(file.path(), "mv -nT -- " + source + " " + quote(absolute(target))
                 + " && [ ! -e " + source + " ] && [ ! -L " + source + " ]");
     }
 
@@ -701,6 +744,25 @@ final class ShellFiles implements RemoteFiles {
         return readAnswer(token);
     }
 
+    /**
+     * Runs a script that stops if this channel closes. Nothing tells a script that nobody is waiting
+     * for it any more, so another process waits for the end of the input, and then stops it together
+     * with everything it started. That process must end before the next command is sent.
+     */
+    private ServerShell.Output runScript(String script, List<String> arguments) throws IOException {
+        checkIdle();
+        var token = token();
+        var command = new StringBuilder("exec 3<&0; ").append(WITH_LIMIT).append(quote(script)).append(" sh");
+        for (var argument : arguments) {
+            command.append(' ').append(quote(argument));
+        }
+        send(command + " </dev/null 2>&1 3<&- & p=$!; (read -r x; kill $p) <&3 >/dev/null 2>&1 3<&- & w=$!; "
+                + "exec 3<&-; wait $p; s=$?; kill $w 2>/dev/null; wait $w 2>/dev/null; "
+                + "printf '\\n%s %s\\n' " + token + " $s\n");
+        var answer = readAnswer(token);
+        return new ServerShell.Output(answer.text(), answer.status());
+    }
+
     private void checkIdle() {
         if (transferring) {
             throw new IllegalStateException("A transfer is using this channel");
@@ -844,6 +906,10 @@ final class ShellFiles implements RemoteFiles {
     }
 
     private static FilesException explain(String path, Answer answer) {
+        return explain(path, new ServerShell.Output(answer.text(), answer.status()));
+    }
+
+    static FilesException explain(String path, ServerShell.Output answer) {
         var name = RemoteFile.visible(path);
         var text = answer.text();
         if (answer.status() == COMMAND_NOT_FOUND) {
@@ -864,7 +930,7 @@ final class ShellFiles implements RemoteFiles {
         });
     }
 
-    private static String shorten(String text) {
+    static String shorten(String text) {
         var visible = RemoteFile.visible(text);
         return visible.length() <= MAX_DETAIL ? visible : visible.substring(0, MAX_DETAIL) + "…";
     }

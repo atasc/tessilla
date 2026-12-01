@@ -45,7 +45,12 @@ public interface RemoteFiles extends AutoCloseable {
     void makeFile(String path) throws IOException;
 
     /** Renames a file inside its folder. Never replaces another file. */
-    void rename(RemoteFile file, String newName) throws IOException;
+    default void rename(RemoteFile file, String newName) throws IOException {
+        move(file, join(parentOf(file.path()), RemoteFile.checkName(newName)));
+    }
+
+    /** Moves a file, or a folder with its contents, to another path. Never replaces anything. */
+    void move(RemoteFile file, String target) throws IOException;
 
     /** Deletes a file, or a folder with its contents. Links are deleted, but never followed. */
     void delete(RemoteFile file) throws IOException;

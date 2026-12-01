@@ -160,6 +160,23 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         }
     }
 
+    /** Types a text, which must have no control characters, and shows the terminal. */
+    private boolean insert(String text) {
+        if (!acceptsInput() || !run.view.sendText(text)) {
+            return false;
+        }
+        setFilesWide(false);
+        run.view.requestFocus();
+        return true;
+    }
+
+    /** Copies the names of the selected remote files, if their list has the keyboard. */
+    void copyFileNames() {
+        if (files != null) {
+            files.copyNames();
+        }
+    }
+
     /**
      * A right click opens the menu. If the program uses the mouse, it receives the click instead,
      * and the menu needs Shift. That click must not reach the program too.
@@ -250,7 +267,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
             run.files().ifPresent(source -> {
                 hideForwards();
                 files = new FilesPane(source, tools, fileLog, factory.key(), run.view.currentDirectoryProperty(),
-                        this::setFilesWide, () -> toggleFiles(tools));
+                        this::insert, this::setFilesWide, () -> toggleFiles(tools));
                 files.prefWidthProperty().bind(widthProperty().multiply(SIDE_WIDTH));
                 setRight(files);
             });
