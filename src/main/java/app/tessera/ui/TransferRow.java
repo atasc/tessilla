@@ -33,6 +33,7 @@ final class TransferRow extends VBox {
 
     private long startTime;
     private boolean finished;
+    private boolean reported;
 
     /** What the buttons do. */
     interface Actions {
@@ -74,7 +75,7 @@ final class TransferRow extends VBox {
         active.setId("transfer-active");
         getChildren().addAll(top, bar, details, active);
         getStyleClass().add("transfer-row");
-        update();
+        show();
     }
 
     Transfer transfer() {
@@ -86,11 +87,20 @@ final class TransferRow extends VBox {
         details.setText(details.getText() + " · " + note);
     }
 
-    /** Shows the current state. Returns true only the first time that the transfer is finished. */
+    /**
+     * Shows the current state. Returns true only the first time that the transfer is finished, even if
+     * it ended before this row was created.
+     */
     boolean update() {
-        if (finished) {
+        if (reported) {
             return false;
         }
+        show();
+        reported = finished;
+        return finished;
+    }
+
+    private void show() {
         var progress = transfer.progress();
         finished = progress.finished();
         cancel.setVisible(!finished);
@@ -116,7 +126,6 @@ final class TransferRow extends VBox {
         if (progress.state() == Transfer.State.FAILED || !progress.message().isEmpty()) {
             getStyleClass().add("problem");
         }
-        return finished;
     }
 
     private String describe(Progress progress) {

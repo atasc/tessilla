@@ -70,3 +70,11 @@
     -fx-background-color: -tessera-border, -tessera-window;
     -fx-background-insets: 0, 0 0 1 0;
 }
+
+/*
+ * JavaFX chooses the color of the texts from -fx-background. Submenus inherit it from the
+ * highlighted item that opens them, but have the background of all the other menus.
+ */
+.context-menu {
+    -fx-background: -fx-control-inner-background;
+}

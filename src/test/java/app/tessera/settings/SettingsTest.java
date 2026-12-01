@@ -174,7 +174,7 @@ class SettingsTest {
         shortcuts.put(Command.HOSTS, Command.NEW_TAB.defaultShortcut());
         var message = assertThrows(IllegalArgumentException.class,
                 () -> new Settings("", 14, 15, true, Theme.SYSTEM, shortcuts)).getMessage();
-        assertTrue(message.contains("Nuovo tab") && message.contains("Host SSH"), message);
+        assertTrue(message.contains("Nuovo tab") && message.contains("Connessioni"), message);
     }
 
     @ParameterizedTest

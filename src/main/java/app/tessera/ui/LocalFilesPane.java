@@ -9,7 +9,6 @@ import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.css.PseudoClass;
-import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.input.ClipboardContent;
@@ -18,6 +17,7 @@ import javafx.scene.input.TransferMode;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,6 +30,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /** The files of this computer, beside the remote ones. Use on the JavaFX thread only. */
 final class LocalFilesPane extends VBox implements AutoCloseable {
@@ -101,15 +102,19 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
                 () -> FilesPane.type(path), onMessage);
         bar = new FolderBar("local", favorites, chosen -> open(Path.of(chosen)), this::goUp,
                 () -> open(home()), this::refresh);
-        var upload = button("Carica →", "local-upload", onUpload);
+        var upload = Icons.button(FontAwesomeSolid.UPLOAD, "local-upload", "Carica sul server (F5)", onUpload);
         upload.disableProperty().bind(table.selectedCount().isEqualTo(0).or(remoteReady.not()));
-        var rename = button("Rinomina", "local-rename", this::rename);
+        var rename = Icons.button(FontAwesomeSolid.I_CURSOR, "local-rename", "Rinomina (F2)", this::rename);
         rename.disableProperty().bind(table.selectedCount().isNotEqualTo(1));
-        var delete = button("Elimina", "local-delete", this::delete);
+        var delete = Icons.button(FontAwesomeSolid.TRASH, "local-delete", "Elimina (F8)", this::delete);
         delete.disableProperty().bind(table.selectedCount().isEqualTo(0));
-        var actions = new FlowPane(6, 6, upload,
-                button("Nuova cartella", "local-new-folder", this::makeFolder),
-                button("Nuovo file", "local-new-file", this::makeFile), rename, delete);
+        var newFile = Icons.button(FontAwesomeSolid.FILE, "local-new-file", "Nuovo file (Shift+F4)", this::makeFile);
+        newFile.setGraphic(Icons.icons(FontAwesomeSolid.FILE, FontAwesomeSolid.PLUS));
+        var actions = new FlowPane(6, 6);
+        Stream.of(upload,
+                Icons.button(FontAwesomeSolid.FOLDER_PLUS, "local-new-folder", "Nuova cartella (F7)", this::makeFolder),
+                newFile, rename, delete)
+                .map(IconSlot::new).forEach(actions.getChildren()::add);
 
         table.setId("local-table");
         table.setPlaceholder(placeholder);
@@ -322,13 +327,5 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
     public void close() {
         closed = true;
         requests.shutdown();
-    }
-
-    private static Button button(String text, String id, Runnable action) {
-        var button = new Button(text);
-        button.setId(id);
-        button.setMinWidth(USE_PREF_SIZE);
-        button.setOnAction(_ -> action.run());
-        return button;
     }
 }

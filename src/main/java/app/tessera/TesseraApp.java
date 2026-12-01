@@ -280,7 +280,7 @@ public final class TesseraApp extends Application {
                 profile -> connect(target -> target.openFiles(sessions.saved(profile))),
                 host -> connect(target -> target.openTab(sessions.quick(host))));
         window.initOwner(owner);
-        window.setTitle("Host SSH - Tessera");
+        window.setTitle("Connessioni - Tessera");
         window.setScene(themes.install(new Scene(hosts, 620, 560)));
         hostsPane = hosts;
         hostsStore = store;
