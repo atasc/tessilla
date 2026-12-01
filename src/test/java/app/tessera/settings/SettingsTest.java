@@ -15,7 +15,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -82,6 +84,48 @@ class SettingsTest {
             store.save(changed);
             assertEquals(changed, store.load());
         }
+    }
+
+    @Test
+    void savesColorsAndReadsFilesWithoutThem() throws Exception {
+        var file = Files.writeString(directory.resolve("settings.json"),
+                "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":20,\"lockMinutes\":7,\"restoreLayout\":false,"
+                        + "\"theme\":\"DARK\",\"shortcuts\":{}}");
+        var store = new SettingsStore(file);
+        var loaded = store.load();
+        assertEquals(ColorSettings.DEFAULT, loaded.colors());
+        var mine = new TerminalColors(" Mio ", "#FFFFFF", "#000000", "#ff0000",
+                Collections.nCopies(TerminalColors.COLORS, "#123abc"));
+        assertEquals("Mio", mine.name());
+        assertEquals("#ffffff", mine.foreground());
+        var changed = loaded.withColors(new ColorSettings(null, mine, List.of(mine), true, false));
+        store.save(changed);
+        assertEquals(changed, new SettingsStore(file).load());
+
+        // A color that is not valid makes the whole file invalid, and it is not replaced.
+        var broken = Files.readString(file).replace("#123abc", "url(http://x)");
+        Files.writeString(file, broken);
+        assertThrows(IOException.class, store::load);
+        assertThrows(IOException.class, () -> store.save(Settings.DEFAULT));
+        assertEquals(broken, Files.readString(file));
+    }
+
+    @Test
+    void refusesInvalidSchemes() {
+        var colors = Collections.nCopies(TerminalColors.COLORS, "#000000");
+        for (var name : List.of("", "  ", "a\nb", "a\u202eb", "x".repeat(TerminalColors.MAX_NAME + 1))) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> new TerminalColors(name, "#000000", "#000000", "#000000", colors), name);
+        }
+        for (var color : List.of("", "red", "#fff", "#00000g", "#000000; -fx-x: y", "#00000000")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> new TerminalColors("a", color, "#000000", "#000000", colors), color);
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> new TerminalColors("a", "#000000", "#000000", "#000000", colors.subList(0, 8)));
+        var a = new TerminalColors("a", "#000000", "#000000", "#000000", colors);
+        var b = new TerminalColors("A", "#ffffff", "#000000", "#000000", colors);
+        assertThrows(IllegalArgumentException.class, () -> ColorSettings.DEFAULT.withCustom(List.of(a, b)));
     }
 
     /** The user may already use the default shortcut of a command added later. */

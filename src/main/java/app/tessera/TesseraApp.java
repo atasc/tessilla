@@ -17,6 +17,7 @@ import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
 import app.tessera.ui.AppIcon;
 import app.tessera.ui.BackupPane;
+import app.tessera.ui.ColorsPane;
 import app.tessera.ui.CredentialsPane;
 import app.tessera.ui.FileTools;
 import app.tessera.ui.HostsPane;
@@ -35,6 +36,7 @@ import javafx.animation.KeyFrame;
 import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
 import javafx.application.Application;
+import javafx.application.ColorScheme;
 import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
@@ -89,6 +91,7 @@ public final class TesseraApp extends Application {
     /** Content of the settings window, while it is open. */
     private SettingsTabs settingsTabs;
     private SettingsPane preferencesPane;
+    private ColorsPane colorsPane;
     private final List<MainWindow> mainWindows = new ArrayList<>();
     private final FileTools fileTools = new FileTools(new WindowFileDialogs(() -> current().stage(), themes),
             new PartialFiles(PartialFiles.defaultFile()), new Places(Places.defaultFile()));
@@ -283,8 +286,13 @@ public final class TesseraApp extends Application {
         }
         var window = new Stage();
         settingsWindow = window;
-        var preferences = new SettingsPane(settings, Appearance.fixedWidthFonts(), this::applySettings,
-                window::close);
+        var preferences = new SettingsPane(settings, Appearance.fixedWidthFonts(),
+                // This form does not include the colors, which may have changed while it was open.
+                edited -> applySettings(edited.withColors(settings.colors())), window::close);
+        var colors = new ColorsPane(settings.colors(),
+                owner.getScene().getPreferences().getColorScheme() == ColorScheme.DARK,
+                changed -> applySettings(settings.withColors(changed)),
+                question -> confirm(window, question, "Elimina"));
         var credentials = new CredentialsPane(vault,
                 id -> ProfileStore.open(ProfileStore.defaultFile()).usersOf(id),
                 System.getProperty("user.name"), current -> chooseKey(window, current),
@@ -292,7 +300,8 @@ public final class TesseraApp extends Application {
         var backup = new BackupPane(new BackupService(new BackupData(), vault), vault,
                 name -> chooseBackupTarget(window, name), () -> chooseBackup(window));
         preferencesPane = preferences;
-        settingsTabs = new SettingsTabs(preferences, credentials, backup);
+        colorsPane = colors;
+        settingsTabs = new SettingsTabs(preferences, colors, credentials, backup);
         window.initOwner(owner);
         window.setTitle("Impostazioni - Tessera");
         window.setScene(themes.install(new Scene(settingsTabs, 620, 660)));
@@ -302,6 +311,7 @@ public final class TesseraApp extends Application {
             settingsWindow = null;
             settingsTabs = null;
             preferencesPane = null;
+            colorsPane = null;
         });
         prepare(window);
         window.show();
@@ -330,6 +340,7 @@ public final class TesseraApp extends Application {
             // The settings window may have been closed, or opened again, during the import.
             if (preferencesPane != null) {
                 preferencesPane.show(imported);
+                colorsPane.show(imported.colors());
             }
         }
 

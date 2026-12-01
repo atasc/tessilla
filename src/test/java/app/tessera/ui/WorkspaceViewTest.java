@@ -787,6 +787,25 @@ class WorkspaceViewTest {
     }
 
     @Test
+    void newColorsReachTheOpenTerminals() throws Exception {
+        split(Side.RIGHT);
+        run(() -> themes.set(Theme.DARK));
+        layout();
+        var scheme = app.tessera.terminal.ColorSchemes.community().getFirst();
+        run(() -> view.apply(Settings.DEFAULT.withColors(
+                app.tessera.settings.ColorSettings.DEFAULT.withScheme(true, scheme))));
+        for (var pane : Fx.call(() -> view.workspace().panes().toList())) {
+            assertEquals(javafx.scene.paint.Color.web(scheme.background()),
+                    Fx.call(() -> terminalOf(pane).getTheme().background()));
+        }
+        run(() -> themes.set(Theme.LIGHT));
+        layout();
+        var pane = focused();
+        assertEquals(Appearance.defaults().light().background(),
+                Fx.call(() -> terminalOf(pane).getTheme().background()));
+    }
+
+    @Test
     void systemThemeFollowsTheDesktop() throws Exception {
         run(() -> themes.set(Theme.DARK));
         run(() -> themes.set(Theme.SYSTEM));
