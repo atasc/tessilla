@@ -427,6 +427,69 @@ class ResumeTest {
         assertTrue(Fx.waitUntil(() -> counter.open.get() == 0, 5_000), "channels left open");
     }
 
+    /** A helper that leaves keeps its place until its channel is closed, which can wait for the server. */
+    @Test
+    void aPlaceIsFreeOnlyWhenItsChannelIsClosed() throws Exception {
+        var counter = new Channels(connect(FileAccess.Protocol.SFTP, "").files().orElseThrow(), Integer.MAX_VALUE);
+        var entered = new AtomicInteger();
+        var gate = new java.util.concurrent.Semaphore(0);
+        counter.onCreate = _ -> {
+            entered.incrementAndGet();
+            gate.acquireUninterruptibly();
+        };
+        var closing = new AtomicInteger();
+        var goOn = new CountDownLatch(1);
+        counter.onClose = () -> {
+            closing.incrementAndGet();
+            await(goOn);
+        };
+        var queue = register(new TransferQueue(counter, PartialFiles.inMemory(), 3));
+        var transfer = queue.upload(List.of(tree("chiusura", 30)), remote.toString(), Conflict.SKIP);
+        assertTrue(Fx.waitUntil(() -> entered.get() == 3, 5_000));
+
+        // One helper leaves, but its channel is still open.
+        queue.setLimit(2);
+        gate.release(3);
+        assertTrue(Fx.waitUntil(() -> closing.get() == 1 && entered.get() == 5, 5_000), "files: " + entered.get());
+
+        queue.setLimit(3);
+        Thread.sleep(500);
+        assertEquals(3, counter.most.get(), "a channel was opened before the other one was closed");
+        assertEquals(5, entered.get());
+
+        // The helper that is already leaving is enough, so the others go on.
+        queue.setLimit(2);
+        gate.release(2);
+        assertTrue(Fx.waitUntil(() -> entered.get() == 7, 5_000), "files: " + entered.get());
+        Thread.sleep(500);
+        assertEquals(1, closing.get(), "too many helpers left");
+
+        // Once the channel is closed, its place is used at once, without waiting for a file to end.
+        queue.setLimit(3);
+        goOn.countDown();
+        assertTrue(Fx.waitUntil(() -> entered.get() == 8, 5_000), "the place was not used again");
+        gate.release(100);
+        assertEquals(30, done(transfer).files());
+        assertEquals(3, counter.most.get());
+        assertTrue(Fx.waitUntil(() -> counter.open.get() == 0, 5_000), "channels left open");
+
+        // No place was lost or added. Files are held, so the number of channels is certain.
+        gate.drainPermits();
+        entered.set(0);
+        counter.most.set(0);
+        var second = queue.upload(List.of(tree("ancora", 10)), remote.toString(), Conflict.SKIP);
+        assertTrue(Fx.waitUntil(() -> entered.get() == 3, 5_000), "places were lost: " + entered.get());
+        Thread.sleep(500);
+        assertEquals(3, counter.most.get());
+        queue.setLimit(1);
+        gate.release(3);
+        assertTrue(Fx.waitUntil(() -> entered.get() == 4 && counter.open.get() == 1, 5_000),
+                "channels: " + counter.open.get());
+        gate.release(100);
+        assertEquals(10, done(second).files());
+        assertClean();
+    }
+
     /** Without free channels, a new transfer waits for those of the others instead of failing. */
     @Test
     void aTransferWaitsIfTheServerHasNoMoreChannels() throws Exception {
@@ -625,6 +688,8 @@ class ResumeTest {
         private final AtomicInteger most = new AtomicInteger();
         /** Called with the path before a file is created. */
         private volatile Consumer<String> onCreate = _ -> { };
+        /** Called before a channel is closed, while it still counts as open. */
+        private volatile Runnable onClose = () -> { };
         /** Changes the streams that write files. */
         private volatile java.util.function.UnaryOperator<java.io.OutputStream> wrap = output -> output;
 
@@ -653,6 +718,7 @@ class ResumeTest {
             return (RemoteFiles) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
                     new Class<?>[]{RemoteFiles.class}, (_, method, arguments) -> {
                         if (method.getName().equals("close") && closed.getAndIncrement() == 0) {
+                            onClose.run();
                             open.decrementAndGet();
                         }
                         if (method.getName().equals("create")) {
