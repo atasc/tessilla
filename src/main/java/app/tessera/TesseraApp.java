@@ -3,8 +3,10 @@ package app.tessera;
 import app.tessera.backup.Backup;
 import app.tessera.backup.BackupService;
 import app.tessera.profile.KeyFolder;
+import app.tessera.files.LocalPrograms;
 import app.tessera.files.PartialFiles;
 import app.tessera.files.Places;
+import app.tessera.files.Scratch;
 import app.tessera.profile.CollapsedGroups;
 import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
@@ -108,7 +110,8 @@ public final class TesseraApp extends Application {
     private ColorsPane colorsPane;
     private final List<MainWindow> mainWindows = new ArrayList<>();
     private final FileTools fileTools = new FileTools(new WindowFileDialogs(() -> current().stage(), themes),
-            new PartialFiles(PartialFiles.defaultFile()), new Places(Places.defaultFile()));
+            new PartialFiles(PartialFiles.defaultFile()), new Places(Places.defaultFile()),
+            new Scratch(Scratch.defaultFolder()), LocalPrograms.installed());
     private final Windows windows = new OpenWindows();
     /** Window used last, where hosts are opened. */
     private MainWindow lastUsed;
@@ -117,6 +120,8 @@ public final class TesseraApp extends Application {
 
     @Override
     public void start(Stage stage) {
+        // After everything else, also when the desktop session ends.
+        Runtime.getRuntime().addShutdownHook(new Thread(fileTools.scratch()::close, "scratch"));
         startAutomaticLock();
         startSynchronization();
         var settingsProblem = loadSettings();

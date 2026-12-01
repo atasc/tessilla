@@ -9,6 +9,16 @@ public interface FileSource {
     /** Opens a new channel, independent of the others. It may block. */
     RemoteFiles open() throws IOException;
 
+    /** Opens a new channel for commands, as the user of the files. It may block. */
+    default ServerShell openShell() throws IOException {
+        throw new FilesException("Questa sessione non può eseguire comandi sul server");
+    }
+
+    /** Start of the URLs of the files, without secrets, or an empty string if there are none. */
+    default String url() {
+        return "";
+    }
+
     /** Keeps the connection open until it is closed. */
     interface Hold extends AutoCloseable {
 

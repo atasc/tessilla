@@ -718,8 +718,10 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
     private void installShortcuts() {
         shortcuts.register(Command.NEW_TAB, this::newTab);
-        shortcuts.register(Command.COPY, () -> onInput(TextInputControl::copy, TerminalPane::copy));
-        shortcuts.register(Command.PASTE, () -> onInput(TextInputControl::paste, TerminalPane::paste));
+        shortcuts.register(Command.COPY, () -> onInput(
+                TextInputControl::copy, TerminalPane::copy, TerminalPane::copyFileNames));
+        shortcuts.register(Command.PASTE, () -> onInput(
+                TextInputControl::paste, TerminalPane::paste, _ -> { }));
         shortcuts.register(Command.CLOSE_PANE, () -> onFocused(this::closePane));
         shortcuts.register(Command.SPLIT_RIGHT, () -> onFocused(pane -> split(pane, Side.RIGHT)));
         shortcuts.register(Command.SPLIT_BELOW, () -> onFocused(pane -> split(pane, Side.BOTTOM)));
@@ -748,9 +750,12 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
     /**
      * Acts on what has the keyboard: a password copied for a prompt must never end up in a terminal,
-     * so nothing happens if it is neither a field nor the terminal itself.
+     * so it gets nothing if it does not have the keyboard.
+     *
+     * @param otherwise when it is something else beside the terminal
      */
-    private void onInput(Consumer<TextInputControl> onField, Consumer<TerminalPane> onTerminal) {
+    private void onInput(Consumer<TextInputControl> onField, Consumer<TerminalPane> onTerminal,
+                         Consumer<TerminalPane> otherwise) {
         if (getScene().getFocusOwner() instanceof TextInputControl field) {
             onField.accept(field);
         } else {
@@ -758,6 +763,8 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
                 var terminal = frames.get(pane).terminal();
                 if (Focus.isInside(terminal.view())) {
                     onTerminal.accept(terminal);
+                } else {
+                    otherwise.accept(terminal);
                 }
             });
         }

@@ -3,6 +3,7 @@ package app.tessera.ssh;
 import app.tessera.files.FileSource;
 import app.tessera.files.RemoteFiles;
 import app.tessera.files.FileAccess;
+import app.tessera.files.ServerShell;
 import app.tessera.terminal.EndAwareStream;
 import app.tessera.terminal.TerminalSession;
 import app.tessera.terminal.UserPrompts;
@@ -30,6 +31,7 @@ public final class SshTerminal implements TerminalSession {
     private final ConnectionPool.Lease lease;
     private final FileAccess fileAccess;
     private final String fileId;
+    private final String fileUrl;
     private final ChannelShell channel;
     private final OutputStream input;
     private final InputStream output;
@@ -40,6 +42,7 @@ public final class SshTerminal implements TerminalSession {
         this.lease = lease;
         this.fileAccess = setup.files();
         this.fileId = setup.fileId();
+        this.fileUrl = setup.fileUrl();
         this.channel = channel;
         this.input = new FlushingStream(channel.getInvertedIn());
         // The server may send the exit code after the end of the output.
@@ -177,6 +180,16 @@ public final class SshTerminal implements TerminalSession {
             @Override
             public RemoteFiles open() throws IOException {
                 return fileAccess.open(lease.connection().session());
+            }
+
+            @Override
+            public ServerShell openShell() throws IOException {
+                return fileAccess.openShell(lease.connection().session());
+            }
+
+            @Override
+            public String url() {
+                return fileUrl;
             }
 
             @Override

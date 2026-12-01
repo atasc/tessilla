@@ -81,6 +81,11 @@ final class TransferRow extends VBox {
         return transfer;
     }
 
+    /** Adds something to the text of a transfer that has ended. */
+    void addNote(String note) {
+        details.setText(details.getText() + " · " + note);
+    }
+
     /** Shows the current state. Returns true only the first time that the transfer is finished. */
     boolean update() {
         if (finished) {
