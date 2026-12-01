@@ -26,7 +26,7 @@ public final class SettingsStore {
 
     /** Only the shortcuts that differ from the default ones are saved, so new defaults take effect. */
     private record Contents(int version, String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
-                            Theme theme, Map<String, String> shortcuts) {
+                            Theme theme, ColorSettings colors, Map<String, String> shortcuts) {
     }
 
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -59,16 +59,22 @@ public final class SettingsStore {
     public static Settings parse(byte[] text, Path source) throws IOException {
         try {
             var tree = JSON.readTree(text);
-            if (tree instanceof ObjectNode object && !object.has("theme")) {
-                // Saved before there were themes.
-                object.put("theme", Settings.DEFAULT.theme().name());
+            if (tree instanceof ObjectNode object) {
+                // Files saved before these existed.
+                if (!object.has("theme")) {
+                    object.put("theme", Settings.DEFAULT.theme().name());
+                }
+                if (!object.has("colors")) {
+                    object.set("colors", JSON.valueToTree(ColorSettings.DEFAULT));
+                }
             }
             var contents = JSON.treeToValue(tree, Contents.class);
             if (contents == null || contents.version() != VERSION) {
                 throw new IOException("Versione delle impostazioni non supportata: " + source);
             }
             return new Settings(contents.fontFamily(), contents.fontSize(), contents.lockMinutes(),
-                    contents.restoreLayout(), contents.theme(), readShortcuts(contents.shortcuts()));
+                    contents.restoreLayout(), contents.theme(),
+                    contents.colors(), readShortcuts(contents.shortcuts()));
         } catch (JacksonException | IllegalArgumentException | NullPointerException e) {
             throw new IOException("Il file delle impostazioni non è valido: " + source, e);
         }
@@ -84,7 +90,7 @@ public final class SettingsStore {
     public static byte[] format(Settings settings) {
         return JSON.writeValueAsBytes(new Contents(VERSION, settings.fontFamily(),
                 settings.fontSize(), settings.lockMinutes(), settings.restoreLayout(), settings.theme(),
-                writeShortcuts(settings.shortcuts())));
+                settings.colors(), writeShortcuts(settings.shortcuts())));
     }
 
     /**

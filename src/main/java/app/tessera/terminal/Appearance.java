@@ -1,5 +1,6 @@
 package app.tessera.terminal;
 
+import app.tessera.settings.ColorSettings;
 import io.github.vlaaad.ghosttyfx.TerminalTheme;
 import javafx.application.ColorScheme;
 import javafx.scene.paint.Color;
@@ -14,22 +15,24 @@ import java.util.stream.Stream;
 public record Appearance(Font font, TerminalTheme light, TerminalTheme dark) {
 
     private static final double DEFAULT_FONT_SIZE = 14;
+    /** How much of the text color there is in the background of the selected text. */
+    private static final double SELECTION = 0.25;
     private static final double WIDTH_TOLERANCE = 0.01;
     private static final List<String> PREFERRED_FONTS =
             List.of("JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono");
 
     public static Appearance defaults() {
-        return of("", DEFAULT_FONT_SIZE);
+        return of("", DEFAULT_FONT_SIZE, ColorSettings.DEFAULT);
     }
 
     /** Uses the given font if it is installed, or else one of the preferred ones. */
-    public static Appearance of(String family, double size) {
+    public static Appearance of(String family, double size, ColorSettings colors) {
         var installed = Set.copyOf(Font.getFamilies());
         var chosen = Stream.concat(Stream.of(family), PREFERRED_FONTS.stream())
                 .filter(installed::contains)
                 .findFirst()
                 .orElse("Monospaced");
-        return new Appearance(Font.font(chosen, size), lightTheme(), darkTheme());
+        return new Appearance(Font.font(chosen, size), terminalTheme(colors, false), terminalTheme(colors, true));
     }
 
     /** Installed fonts whose characters all have the same width, as terminals need. */
@@ -53,39 +56,35 @@ public record Appearance(Font font, TerminalTheme light, TerminalTheme dark) {
         return scheme == ColorScheme.DARK ? dark : light;
     }
 
-    /** Text colors are dark enough to be read on the light background, "white" included. */
-    private static TerminalTheme lightTheme() {
+    private static TerminalTheme terminalTheme(ColorSettings settings, boolean dark) {
+        var chosen = settings.scheme(dark);
+        var scheme = chosen == null ? ColorSchemes.tessera(dark) : chosen;
+        var background = Color.web(scheme.background());
+        var foreground = Color.web(scheme.foreground());
+        var cursor = Color.web(scheme.cursor());
+        var basic = scheme.colors().stream().map(Color::web).toList();
+        // The schemes do not include the other colors.
+        var selection = chosen == null ? Color.web(dark ? "#34455e" : "#c5dcf7")
+                : background.interpolate(foreground, SELECTION);
         var base = TerminalTheme.defaults();
-        var background = Color.web("#fafbfc");
-        var foreground = Color.web("#232a35");
-        var palette = Stream.of(
-                "#232a35", "#b4232f", "#2b7338", "#855600", "#1f5fb0", "#7c3fb0", "#0f6b70", "#5f6b7b",
-                "#566173", "#c22f3c", "#2f7a3d", "#8f5d00", "#2a6cc4", "#8a4cc0", "#12747a", "#667284"
-        ).map(Color::web).toList();
-        var match = Color.web("#a86f0c");
+        // The dark scheme of Tessera uses some of the standard colors.
+        boolean standard = chosen == null && dark;
         return new TerminalTheme(
-                background, foreground, palette,
-                Color.web("#a86f0c"), background,
-                Color.web("#c5dcf7"), foreground,
-                base.faintOpacity(), foreground.deriveColor(0, 1, 1, 0.35), foreground.deriveColor(0, 1, 1, 0.55),
-                match.deriveColor(0, 1, 1, 0.18), match,
-                match.deriveColor(0, 1, 1, 0.35), match);
+                background, foreground,
+                settings.generate()
+                        ? ExtendedPalette.of(basic, background, foreground, settings.harmonious()) : basic,
+                cursor, background,
+                selection, foreground,
+                base.faintOpacity(),
+                standard ? base.scrollbarColor() : withOpacity(foreground, 0.35),
+                standard ? base.scrollbarActiveColor() : withOpacity(foreground, 0.55),
+                standard ? base.searchMatchColor() : withOpacity(cursor, 0.18),
+                standard ? base.searchMatchBorderColor() : cursor,
+                standard ? base.searchCurrentMatchColor() : withOpacity(cursor, 0.35),
+                standard ? base.searchCurrentMatchBorderColor() : cursor);
     }
 
-    private static TerminalTheme darkTheme() {
-        var base = TerminalTheme.defaults();
-        var background = Color.web("#14181f");
-        var foreground = Color.web("#d5dbe5");
-        var palette = Stream.of(
-                "#232a35", "#e5707a", "#7fc98f", "#e0b568", "#6ea8e8", "#b891e0", "#5fc4c0", "#c3cad6",
-                "#566173", "#f28c95", "#9bdcaa", "#f0cb85", "#8fc0f5", "#ceadf0", "#82dad6", "#f2f5fa"
-        ).map(Color::web).toList();
-        return new TerminalTheme(
-                background, foreground, palette,
-                Color.web("#f0cb85"), background,
-                Color.web("#34455e"), foreground,
-                base.faintOpacity(), base.scrollbarColor(), base.scrollbarActiveColor(),
-                base.searchMatchColor(), base.searchMatchBorderColor(),
-                base.searchCurrentMatchColor(), base.searchCurrentMatchBorderColor());
+    private static Color withOpacity(Color color, double opacity) {
+        return color.deriveColor(0, 1, 1, opacity);
     }
 }

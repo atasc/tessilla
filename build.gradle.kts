@@ -219,6 +219,8 @@ abstract class CollectLicenses : DefaultTask() {
         }
         // libffi is compiled into the native library of JNA.
         files.copy { from(texts.dir("jna")); into(output.dir("jna")) }
+        // The color schemes are in the JAR of Tessera.
+        files.copy { from(texts.dir("color-schemes")); into(output.dir("color-schemes")) }
         files.copy { from(texts.file("SOURCES.txt")); into(output) }
         if (missing.isNotEmpty()) {
             throw GradleException("Libraries without a license, see packaging/licenses: $missing")

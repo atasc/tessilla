@@ -1,5 +1,6 @@
 package app.tessera.ui;
 
+import app.tessera.settings.ColorSettings;
 import app.tessera.settings.Command;
 import app.tessera.settings.Settings;
 import app.tessera.settings.Shortcut;
@@ -138,8 +139,9 @@ class SettingsPaneTest {
         System.out.println("fixed-width fonts: " + fonts + " in " + (System.nanoTime() - start) / 1_000_000 + " ms");
         assertTrue(fonts.contains("DejaVu Sans Mono"), fonts.toString());
         assertFalse(fonts.contains("DejaVu Sans"), fonts.toString());
-        assertEquals("DejaVu Sans Mono", Appearance.of("DejaVu Sans Mono", 18).font().getFamily());
-        assertEquals(Appearance.defaults().font(), Appearance.of("non installato", 14).font());
+        assertEquals("DejaVu Sans Mono",
+                Appearance.of("DejaVu Sans Mono", 18, ColorSettings.DEFAULT).font().getFamily());
+        assertEquals(Appearance.defaults().font(), Appearance.of("non installato", 14, ColorSettings.DEFAULT).font());
     }
 
     private void press(Command command, KeyCode key, boolean ctrl, boolean shift, boolean alt) throws Exception {

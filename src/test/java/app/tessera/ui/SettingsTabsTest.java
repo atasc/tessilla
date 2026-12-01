@@ -1,6 +1,7 @@
 package app.tessera.ui;
 
 import app.tessera.backup.BackupService;
+import app.tessera.settings.ColorSettings;
 import app.tessera.settings.Settings;
 import app.tessera.settings.Theme;
 import app.tessera.testing.Fx;
@@ -57,8 +58,8 @@ class SettingsTabsTest {
         run(() -> {
             credentials = new CredentialsPane(vault, _ -> List.of(), "anna", _ -> Optional.empty(), _ -> true);
             backup = new BackupPane(new BackupService(null, vault), vault, _ -> Optional.empty(), Optional::empty);
-            tabs = new SettingsTabs(new SettingsPane(Settings.DEFAULT, List.of(), _ -> { }, () -> { }), credentials,
-                    backup);
+            tabs = new SettingsTabs(new SettingsPane(Settings.DEFAULT, List.of(), _ -> { }, () -> { }),
+                    new ColorsPane(ColorSettings.DEFAULT, false, _ -> { }, _ -> true), credentials, backup);
             stage = new Stage();
             input = new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
