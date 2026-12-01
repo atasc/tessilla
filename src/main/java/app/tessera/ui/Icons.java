@@ -1,7 +1,10 @@
 package app.tessera.ui;
 
+import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Tooltip;
+import javafx.scene.layout.HBox;
 import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.javafx.FontIcon;
 
@@ -15,6 +18,13 @@ final class Icons {
         var icon = new FontIcon(ikon);
         icon.getStyleClass().addAll(styles);
         return icon;
+    }
+
+    /** Two icons side by side. The second one, smaller, says what is done with the first. */
+    static Node icons(Ikon ikon, Ikon badge) {
+        var both = new HBox(2, icon(ikon), icon(badge, "icon-badge"));
+        both.setAlignment(Pos.CENTER);
+        return both;
     }
 
     /** @param text what the button does, for the tooltip and for screen readers */

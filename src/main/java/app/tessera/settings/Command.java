@@ -28,7 +28,7 @@ public enum Command {
     SWAP_DOWN("Scambia con il pannello sotto", "Alt+Shift+DOWN"),
     FILES("File remoti", "Ctrl+Shift+S"),
     FORWARDS("Porte inoltrate", "Ctrl+Shift+G"),
-    HOSTS("Host SSH", "Ctrl+Shift+H"),
+    HOSTS("Connessioni", "Ctrl+Shift+H"),
     CREDENTIALS("Credenziali", "Ctrl+Shift+K"),
     LOCK_VAULT("Blocca vault", "Ctrl+Shift+L"),
     SETTINGS("Impostazioni", "Ctrl+Shift+P"),

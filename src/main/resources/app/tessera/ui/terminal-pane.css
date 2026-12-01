@@ -197,6 +197,10 @@
     -fx-icon-size: 14px;
 }
 
+.files-pane .icon-badge {
+    -fx-icon-size: 9px;
+}
+
 .files-pane .folder-icon,
 .files-pane .favorite-icon {
     -fx-icon-color: -tessera-accent;

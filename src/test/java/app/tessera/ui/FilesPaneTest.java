@@ -18,6 +18,7 @@ import app.tessera.terminal.UserPrompts;
 import app.tessera.testing.FakePrompts;
 import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
+import app.tessera.testing.Menus;
 import app.tessera.testing.TestServer;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.ButtonType;
@@ -40,6 +41,8 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -549,7 +552,7 @@ class FilesPaneTest {
     }
 
     @Test
-    void theNewMenusAreReadable() throws Exception {
+    void theMenuAndItsSubmenusAreReadable() throws Exception {
         openFiles();
         select("leggimi");
         for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
@@ -558,25 +561,102 @@ class FilesPaneTest {
                 view.applyCss();
                 view.layout();
             });
-            app.tessera.testing.Menus.assertReadable(
-                    () -> app.tessera.testing.Menus.request(input, table()), theme, "files-menu");
-            for (var id : List.of("files-menu-commands", "files-menu-names")) {
-                app.tessera.testing.Menus.assertReadable(() -> {
-                    var items = ((javafx.scene.control.Menu) find(files().menu().getItems(), id)).getItems();
-                    var menu = new javafx.scene.control.ContextMenu();
-                    items.forEach(item -> menu.getItems().add(item instanceof javafx.scene.control.SeparatorMenuItem
-                            ? new javafx.scene.control.SeparatorMenuItem()
-                            : copy(item)));
-                    menu.show(table(), 100, 100);
-                }, theme, id);
+            Menus.assertReadable(
+                    () -> Menus.request(input, table()), theme, "files-menu");
+        }
+    }
+
+    /**
+     * Also in the list that opened it, which JavaFX ignores. The click must still reach the list: a
+     * right click on another file has to select it before its menu opens.
+     */
+    @Test
+    void aClickElsewhereClosesTheMenuAndItsSubmenu() throws Exception {
+        openFiles();
+        press("files-wide");
+        await("no local files", () -> terminal().lookup("#local-table") != null);
+        select("leggimi");
+        for (var id : List.of("files-table", "files-filter", "local-table", "files-path")) {
+            for (var button : List.of(MouseButton.PRIMARY, MouseButton.SECONDARY)) {
+                run(() -> {
+                    Menus.request(input, table());
+                    var menu = files().menu();
+                    var commands = (javafx.scene.control.Menu) find(menu.getItems(), "files-menu-commands");
+                    Menus.openSubmenu(commands);
+                    var node = terminal().lookup("#" + id);
+                    var received = new java.util.concurrent.atomic.AtomicBoolean();
+                    javafx.event.EventHandler<MouseEvent> handler = _ -> received.set(true);
+                    node.addEventFilter(MouseEvent.MOUSE_PRESSED, handler);
+                    var scene = node.localToScene(5, 5);
+                    var screen = node.localToScreen(5, 5);
+                    input.send(node, new MouseEvent(MouseEvent.MOUSE_PRESSED, scene.getX(), scene.getY(),
+                            screen.getX(), screen.getY(), button, 1, false, false, false, false,
+                            button == MouseButton.PRIMARY, false, button == MouseButton.SECONDARY,
+                            false, button == MouseButton.SECONDARY, true, null));
+                    node.removeEventFilter(MouseEvent.MOUSE_PRESSED, handler);
+                    assertFalse(menu.isShowing(), id + " " + button);
+                    assertEquals(List.of(), Menus.open().toList(), id + " " + button);
+                    assertTrue(received.get(), id + " " + button);
+                });
             }
         }
     }
 
-    private static javafx.scene.control.MenuItem copy(javafx.scene.control.MenuItem item) {
-        var copy = new javafx.scene.control.MenuItem(item.getText());
-        copy.setAccelerator(item.getAccelerator());
-        return copy;
+    /** Also when they are disabled, when JavaFX shows no tooltip: only their icons say what they do. */
+    @Test
+    void theButtonsOfBothListsAreIconsWithTooltips() throws Exception {
+        openFiles();
+        var narrow = List.of("files-download", "files-here", "files-new-folder", "files-new-file",
+                "files-upload", "files-upload-folder", "files-wide", "files-log");
+        run(() -> narrow.forEach(this::assertIcon));
+        assertEquals("Due pannelli", get(() -> button("files-wide").getAccessibleText()));
+        press("files-wide");
+        await("no local files", () -> terminal().lookup("#local-table") != null);
+        var both = List.of("files-copy", "files-here", "files-new-folder", "files-new-file", "files-sync",
+                "files-wide", "files-log", "local-upload", "local-new-folder", "local-new-file",
+                "local-rename", "local-delete");
+        for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
+            run(() -> {
+                themes.set(theme);
+                view.applyCss();
+                view.layout();
+                both.forEach(this::assertIcon);
+            });
+            Fx.save(Fx.snapshot(view), "files-buttons-" + theme);
+        }
+        assertEquals("Mostra il terminale", get(() -> button("files-wide").getAccessibleText()));
+    }
+
+    private Button button(String id) {
+        return (Button) terminal().lookup("#" + id);
+    }
+
+    /** Whether a tooltip starts waiting when the mouse moves on a node. */
+    private boolean showsTooltip(Node node, javafx.scene.control.Tooltip tooltip) {
+        input.send(node, mouse(MouseEvent.MOUSE_MOVED));
+        boolean waiting = tooltip.isActivated();
+        input.send(node, mouse(MouseEvent.MOUSE_EXITED));
+        return waiting;
+    }
+
+    private static MouseEvent mouse(javafx.event.EventType<MouseEvent> type) {
+        return new MouseEvent(type, 3, 3, 3, 3, MouseButton.NONE, 0,
+                false, false, false, false, false, false, false, false, false, true, null);
+    }
+
+    private void assertIcon(String id) {
+        var button = button(id);
+        assertTrue(button.isVisible() && button.getParent().isVisible() && button.getParent().isManaged(), id);
+        assertEquals("", button.getText(), id);
+        assertTrue(button.getGraphic() != null, id);
+        assertFalse(button.getAccessibleText().isEmpty(), id);
+        assertEquals(button.getAccessibleText(), button.getTooltip().getText(), id);
+        // Otherwise, its slot would not receive the mouse and could not show the tooltip.
+        assertEquals(button.isDisabled(), button.isMouseTransparent(), id);
+        var slot = (IconSlot) button.getParent();
+        assertTrue(slot.isPickOnBounds() && !slot.isDisabled() && !slot.isMouseTransparent(), id);
+        assertTrue(button.isDisabled() || showsTooltip(button, button.getTooltip()), id);
+        assertTrue(!button.isDisabled() || showsTooltip(slot, button.getTooltip()), id);
     }
 
     /** The menu only shows its keys: elsewhere in the window they must do nothing. */
@@ -585,7 +665,7 @@ class FilesPaneTest {
         openFiles();
         select("leggimi");
         run(() -> {
-            app.tessera.testing.Menus.request(input, table());
+            Menus.request(input, table());
             assertTrue(files().menu().isShowing(), "a right click must open it");
             files().menu().hide();
             assertEquals(java.util.Map.of(), stage.getScene().getAccelerators());
@@ -616,7 +696,7 @@ class FilesPaneTest {
 
     /** Opens the menu, which decides what can be used. */
     private void showMenu(java.util.function.Consumer<javafx.scene.control.ContextMenu> check) {
-        app.tessera.testing.Menus.request(input, table());
+        Menus.request(input, table());
         var menu = files().menu();
         try {
             check.accept(menu);
@@ -1607,6 +1687,20 @@ class FilesPaneTest {
         return java.util.stream.Stream.concat(top.stream(), check.getChildren().stream())
                 .filter(javafx.scene.control.Labeled.class::isInstance)
                 .map(node -> ((javafx.scene.control.Labeled) node).getText()).toList();
+    }
+
+    /** A small file can be copied before its row exists, and what follows its end must still happen. */
+    @Test
+    void aTransferThatEndsBeforeItsRowIsStillNoticedOnce() throws Exception {
+        openFiles();
+        answers.files = List.of(Files.writeString(local.resolve("breve.txt"), "breve"));
+        press("files-upload");
+        awaitDetails(0, "Completato");
+        run(() -> {
+            var late = new TransferRow(((TransferRow) row(0)).transfer(), null);
+            assertTrue(late.update());
+            assertFalse(late.update());
+        });
     }
 
     @Test

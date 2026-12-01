@@ -22,7 +22,6 @@ import javafx.beans.value.ObservableBooleanValue;
 import javafx.beans.value.ObservableValue;
 import javafx.css.PseudoClass;
 import javafx.scene.Node;
-import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
@@ -37,6 +36,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Priority;
@@ -67,6 +67,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Shows the files of a remote host and transfers them. It can also show the local files beside them,
@@ -166,7 +167,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         filter.setPromptText("Filtra");
         filter.textProperty().subscribe((_, _) -> showFiles());
 
-        var here = button("Cartella del terminale", "files-here",
+        var here = Icons.button(FontAwesomeSolid.LOCATION_ARROW, "files-here", "Apri la cartella del terminale",
                 () -> terminalPath(terminalFolder.getValue()).ifPresent(this::open));
         here.disableProperty().bind(terminalFolder.map(text -> terminalPath(text).isEmpty()).orElse(true));
         var favorites = new PlacesButton("files-places", new PlacesButton.Store() {
@@ -188,25 +189,36 @@ final class FilesPane extends VBox implements AutoCloseable {
         bar = new FolderBar("files", favorites, this::open, this::goUp, () -> open(""), this::refresh);
         bar.getChildren().add(Icons.button(FontAwesomeSolid.TIMES, "files-close", "Chiudi i file", onClose));
         var nothingSelected = table.selectedCount().isEqualTo(0);
-        var download = button("Scarica…", "files-download", this::download);
+        var download = Icons.button(FontAwesomeSolid.DOWNLOAD, "files-download", "Scarica…", this::download);
         download.disableProperty().bind(nothingSelected);
-        var copy = button("← Scarica", "files-copy", this::downloadHere);
+        var copy = Icons.button(FontAwesomeSolid.DOWNLOAD, "files-copy",
+                "Scarica nella cartella locale (F5)", this::downloadHere);
         copy.disableProperty().bind(nothingSelected);
-        var upload = button("Carica file…", "files-upload", () -> upload(dialogs.chooseFiles()));
-        var uploadFolder = button("Carica cartella…", "files-upload-folder", () ->
+        var upload = Icons.button(FontAwesomeSolid.FILE_UPLOAD, "files-upload", "Carica file…",
+                () -> upload(dialogs.chooseFiles()));
+        var uploadFolder = Icons.button(FontAwesomeSolid.FOLDER, "files-upload-folder", "Carica cartella…", () ->
                 upload(dialogs.chooseFolder("Cartella da caricare").stream().toList()));
-        var sync = button("Confronta…", "files-sync", this::showSync);
+        uploadFolder.setGraphic(Icons.icons(FontAwesomeSolid.FOLDER, FontAwesomeSolid.ARROW_UP));
+        var sync = Icons.button(FontAwesomeSolid.EXCHANGE_ALT, "files-sync", "Confronta le cartelle…", this::showSync);
         sync.disableProperty().bind(remoteReady.not());
         showWhen(sync, wide);
         // With the local files, there is no need to choose them in another window.
         showWhen(copy, wide);
         List.of(download, upload, uploadFolder).forEach(button -> showWhen(button, wide.not()));
-        var layout = button("", "files-wide", () -> onWide.accept(!wide.get()));
-        layout.textProperty().bind(wide.map(now -> now ? "Mostra il terminale" : "Due pannelli"));
-        var actions = new FlowPane(6, 6, copy, here, download,
-                button("Nuova cartella", "files-new-folder", this::makeFolder),
-                button("Nuovo file", "files-new-file", this::makeFile), upload, uploadFolder, sync, layout,
-                button("Registro", "files-log", () -> showLog(!logPane.isVisible())));
+        var layout = Icons.button(FontAwesomeSolid.COLUMNS, "files-wide", "", () -> onWide.accept(!wide.get()));
+        wide.subscribe(now -> {
+            layout.setGraphic(Icons.icon(now ? FontAwesomeSolid.TERMINAL : FontAwesomeSolid.COLUMNS));
+            layout.setAccessibleText(now ? "Mostra il terminale" : "Due pannelli");
+        });
+        var newFile = Icons.button(FontAwesomeSolid.FILE, "files-new-file", "Nuovo file (Shift+F4)", this::makeFile);
+        newFile.setGraphic(Icons.icons(FontAwesomeSolid.FILE, FontAwesomeSolid.PLUS));
+        var actions = new FlowPane(6, 6);
+        Stream.of(copy, here, download,
+                Icons.button(FontAwesomeSolid.FOLDER_PLUS, "files-new-folder", "Nuova cartella (F7)", this::makeFolder),
+                newFile, upload, uploadFolder, sync, layout,
+                Icons.button(FontAwesomeSolid.HISTORY, "files-log", "Registro",
+                        () -> showLog(!logPane.isVisible())))
+                .map(IconSlot::new).forEach(actions.getChildren()::add);
 
         createTable();
         VBox.setVgrow(table, Priority.ALWAYS);
@@ -243,6 +255,9 @@ final class FilesPane extends VBox implements AutoCloseable {
         getStyleClass().add("files-pane");
         setMinWidth(0);
         installDrop();
+        // JavaFX does not close it when the click is on the list that opened it. The click goes on, so
+        // a right click selects the file under the mouse before the new menu opens.
+        addEventFilter(MouseEvent.MOUSE_PRESSED, _ -> menu.hide());
         updates.setCycleCount(Animation.INDEFINITE);
         open("");
     }
@@ -1047,14 +1062,6 @@ final class FilesPane extends VBox implements AutoCloseable {
                 .collect(Collectors.joining("\n"));
         int others = names.size() - MAX_NAMES_SHOWN;
         return others > 0 ? text + "\n… e altri " + others : text;
-    }
-
-    private static Button button(String text, String id, Runnable action) {
-        var button = new Button(text);
-        button.setId(id);
-        button.setMinWidth(USE_PREF_SIZE);
-        button.setOnAction(_ -> action.run());
-        return button;
     }
 
     private static MenuItem item(String text, String id, Runnable action) {
