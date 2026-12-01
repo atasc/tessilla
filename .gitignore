@@ -1,5 +1,7 @@
 .gradle/
 build/
+# Classes compiled by VS Code
+/bin/
 .idea/
 *.iml
 # Upstream reference checkout, not part of this project
