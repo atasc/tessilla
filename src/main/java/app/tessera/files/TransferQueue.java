@@ -73,6 +73,8 @@ public final class TransferQueue implements AutoCloseable {
         private final Semaphore free;
         /** Places in use that must not be used again, because the limit was lowered. */
         private int surplus;
+        /** Helpers that are leaving because of the surplus, and still have their places. */
+        private int leaving;
 
         private Places(int count) {
             free = new Semaphore(count, true);
@@ -94,7 +96,15 @@ public final class TransferQueue implements AutoCloseable {
             return free.availablePermits() > 0;
         }
 
-        private synchronized void giveBack() {
+        /**
+         * Gives back a place, only after its channel is closed.
+         *
+         * @param left whether {@link #leaveIfSurplus} asked for it
+         */
+        private synchronized void giveBack(boolean left) {
+            if (left) {
+                leaving--;
+            }
             if (surplus > 0) {
                 surplus--;
             } else {
@@ -103,14 +113,14 @@ public final class TransferQueue implements AutoCloseable {
         }
 
         /**
-         * Gives up a place only if there are too many. Returns whether it did, and then the place must
-         * not be given back. Only as many as necessary are given up, even by files that end together.
+         * Returns whether a helper must leave, because there are too many. Until it gives back its place,
+         * its channel still counts. Only as many as necessary leave, even if their files end together.
          */
-        private synchronized boolean giveUpSurplus() {
-            if (surplus == 0) {
+        private synchronized boolean leaveIfSurplus() {
+            if (surplus <= leaving) {
                 return false;
             }
-            surplus--;
+            leaving++;
             return true;
         }
 
@@ -331,7 +341,7 @@ public final class TransferQueue implements AutoCloseable {
             finish(transfer, State.CANCELLED, "");
         } finally {
             if (allowed) {
-                places.giveBack();
+                places.giveBack(false);
             }
             synchronized (this) {
                 open.remove(transfer);
@@ -498,36 +508,36 @@ public final class TransferQueue implements AutoCloseable {
             while (!ended && !refused && !transfer.isStopping() && !places.areWanted() && places.areFree()
                     && files.size() > starting.get() && places.tryTake()) {
                 starting.incrementAndGet();
-                helpers.add(Thread.ofVirtual().name("transfer-helper").start(() -> {
-                    boolean givenUp = false;
-                    try {
-                        givenUp = help();
-                    } finally {
-                        if (!givenUp) {
-                            places.giveBack();
-                        }
-                    }
-                }));
+                helpers.add(Thread.ofVirtual().name("transfer-helper").start(this::help));
             }
         }
 
         /**
-         * Copies files on one more channel. If the server refuses it, the others do all the work. Returns
-         * whether it gave up its place, see {@link Places#giveUpSurplus}.
+         * Copies files on one more channel, then gives back its place. If the server refuses the channel,
+         * the others do all the work.
          */
-        private boolean help() {
-            Channel channel;
+        private void help() {
+            boolean left = false;
             try {
-                channel = new Channel(transfer);
-            } catch (IOException | RuntimeException e) {
-                LOG.debug("No more channels for this transfer", e);
-                refused = true;
-                return false;
+                Channel channel;
+                try {
+                    channel = new Channel(transfer);
+                } catch (IOException | RuntimeException e) {
+                    LOG.debug("No more channels for this transfer", e);
+                    refused = true;
+                    return;
+                } finally {
+                    starting.decrementAndGet();
+                }
+                try (channel) {
+                    left = copy(channel.files, true);
+                }
             } finally {
-                starting.decrementAndGet();
-            }
-            try (channel) {
-                return copy(channel.files, true);
+                places.giveBack(left);
+                if (left) {
+                    // The limit may have been raised meanwhile, when this place was not free yet.
+                    crews.forEach(Crew::recruit);
+                }
             }
         }
 
@@ -555,14 +565,17 @@ public final class TransferQueue implements AutoCloseable {
             }
         }
 
-        /** Records the first problem, which also stops the other channels. Returns the same as {@link #help}. */
+        /**
+         * Records the first problem, which also stops the other channels. Returns whether it ended because
+         * of {@link Places#leaveIfSurplus}.
+         */
         private boolean copy(RemoteFiles remote, boolean extra) {
             try {
                 for (var step = files.poll(); step != null; step = files.poll()) {
                     transfer.checkRunning();
                     recruit();
                     copyFile(remote, step);
-                    if (extra && places.giveUpSurplus()) {
+                    if (extra && places.leaveIfSurplus()) {
                         return true;
                     }
                     if (extra && places.areWanted()) {
