@@ -1,0 +1,337 @@
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+
+plugins {
+    id 'java'
+}
+
+group = 'app.tessera'
+version = '0.11.0-SNAPSHOT'
+
+/** The version shown to the user. */
+def packageVersion = version.toString().replaceFirst('-SNAPSHOT$', '')
+
+def javafxVersion = providers.gradleProperty('javafxVersion').get()
+def ghosttyfxVersion = providers.gradleProperty('ghosttyfxVersion').get()
+def pty4jVersion = providers.gradleProperty('pty4jVersion').get()
+def sshdVersion = providers.gradleProperty('sshdVersion').get()
+def bouncyCastleVersion = providers.gradleProperty('bouncyCastleVersion').get()
+def jacksonVersion = providers.gradleProperty('jacksonVersion').get()
+def snakeyamlVersion = providers.gradleProperty('snakeyamlVersion').get()
+def slf4jVersion = providers.gradleProperty('slf4jVersion').get()
+def ikonliVersion = providers.gradleProperty('ikonliVersion').get()
+def junitVersion = providers.gradleProperty('junitVersion').get()
+
+// JavaFX and GhosttyFX select native artifacts through Maven profiles, which Gradle ignores.
+// Linux x86_64 is the only target for now.
+def javafxPlatform = 'linux'
+def ghosttyPlatform = 'linux-x86_64'
+
+repositories {
+    mavenCentral()
+}
+
+configurations {
+    // JavaFX goes on the module path; the application and its other libraries stay on the classpath.
+    // Do not name a variable "javafx" too: it would hide this configuration in the dependencies.
+    javafx {
+        canBeConsumed = false
+        transitive = false
+    }
+    compileClasspath { exclude group: 'org.openjfx' }
+    runtimeClasspath { exclude group: 'org.openjfx' }
+    testCompileClasspath { exclude group: 'org.openjfx' }
+    testRuntimeClasspath { exclude group: 'org.openjfx' }
+}
+
+dependencies {
+    ['base', 'graphics', 'controls'].each {
+        javafx "org.openjfx:javafx-$it:$javafxVersion:$javafxPlatform"
+    }
+    compileOnly files(configurations.javafx)
+    testCompileOnly files(configurations.javafx)
+
+    implementation "io.github.vlaaad:ghosttyfx-core:$ghosttyfxVersion"
+    implementation "io.github.vlaaad:ghosttyfx-$ghosttyPlatform:$ghosttyfxVersion"
+    implementation "org.jetbrains.pty4j:pty4j:$pty4jVersion"
+    implementation "org.apache.sshd:sshd-core:$sshdVersion"
+    implementation "org.apache.sshd:sshd-sftp:$sshdVersion"
+    // Required by SSHD for Ed25519 keys.
+    implementation "org.bouncycastle:bcprov-jdk18on:$bouncyCastleVersion"
+    implementation "tools.jackson.core:jackson-databind:$jacksonVersion"
+    // Reads the configuration of Tabby.
+    implementation "org.snakeyaml:snakeyaml-engine:$snakeyamlVersion"
+    // Font Awesome icons.
+    implementation "org.kordamp.ikonli:ikonli-javafx:$ikonliVersion"
+    implementation "org.kordamp.ikonli:ikonli-fontawesome6-pack:$ikonliVersion"
+    implementation "org.slf4j:slf4j-api:$slf4jVersion"
+    runtimeOnly "org.slf4j:slf4j-jdk14:$slf4jVersion"
+
+    testImplementation platform("org.junit:junit-bom:$junitVersion")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(27)
+    }
+}
+
+/** JVM arguments shared by the application and its tests. */
+class RuntimeArguments implements CommandLineArgumentProvider {
+
+    @Classpath
+    final FileCollection modulePath
+
+    RuntimeArguments(FileCollection modulePath) {
+        this.modulePath = modulePath
+    }
+
+    @Override
+    Iterable<String> asArguments() {
+        return [
+            '--enable-preview',
+            '--module-path', modulePath.asPath,
+            '--add-modules', 'javafx.controls',
+            '--enable-native-access=ALL-UNNAMED,javafx.graphics',
+        ]
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs.addAll(['--enable-preview', '-Xlint:deprecation,unchecked'])
+}
+
+tasks.named('processResources') {
+    def values = [version: packageVersion]
+    inputs.properties(values)
+    filesMatching('app/tessera/version.properties') { expand(values) }
+}
+
+/** An invisible screen for the test windows, which would take the focus on the desktop. Closed after the build. */
+abstract class VirtualScreen implements BuildService<BuildServiceParameters.None>, AutoCloseable {
+
+    private final Process server
+    final String display
+
+    VirtualScreen() {
+        try {
+            // Xvfb chooses a free display and writes its number to the standard output.
+            server = new ProcessBuilder('Xvfb', '-displayfd', '1', '-screen', '0', '1920x1080x24', '-nolisten', 'tcp')
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start()
+        } catch (IOException e) {
+            throw new GradleException('The tests need Xvfb: install it with "sudo apt install xvfb", ' +
+                'or use -PtestDisplay=desktop to show their windows on the desktop', e)
+        }
+        def number = server.inputReader().readLine()
+        if (number == null) {
+            throw new GradleException('Xvfb did not start')
+        }
+        display = ':' + number
+    }
+
+    @Override
+    void close() {
+        server.destroy()
+        if (!server.waitFor(5, TimeUnit.SECONDS)) {
+            server.destroyForcibly()
+        }
+    }
+}
+
+def virtualScreen = gradle.sharedServices.registerIfAbsent('virtualScreen', VirtualScreen) {}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    // The default of Gradle, 512 MiB, is not enough for the whole suite.
+    maxHeapSize = '2g'
+    if (providers.gradleProperty('testDisplay').getOrNull() != 'desktop') {
+        usesService(virtualScreen)
+        doFirst { environment('DISPLAY', virtualScreen.get().display) }
+    }
+    jvmArgumentProviders.add(new RuntimeArguments(configurations.javafx))
+    // The shells started by the tests must never change the history of the user, see TestShell.
+    environment('HISTFILE', '')
+    // Lets the tests replace the clipboard of the desktop with their own, see Fx.
+    jvmArgs('--add-opens=javafx.graphics/javafx.scene.input=ALL-UNNAMED')
+    systemProperty('tessera.expectedVersion', packageVersion)
+    // UI tests save snapshots here for visual inspection.
+    systemProperty('tessera.snapshots', layout.buildDirectory.dir('snapshots').get().asFile.path)
+}
+
+// Covers "run" and the task that IntelliJ creates to run or debug a main method.
+tasks.withType(JavaExec).configureEach {
+    jvmArgumentProviders.add(new RuntimeArguments(configurations.javafx))
+    maxHeapSize = providers.gradleProperty('maxHeap').get()
+}
+
+tasks.register('run', JavaExec) {
+    group = 'application'
+    description = 'Runs Tessera.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'app.tessera.TesseraApp'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+
+// VS Code starts Java by itself, so it does not get the options above. It reads them from this file,
+// and takes the resources from the build, because it does not fill in the version. See .vscode.
+tasks.register('ideArguments') {
+    group = 'ide'
+    description = 'Writes the Java options for editors that do not run Tessera with Gradle.'
+    dependsOn(tasks.named('processResources'))
+    def heap = providers.gradleProperty('maxHeap').get()
+    def arguments = new RuntimeArguments(configurations.javafx)
+    def target = layout.buildDirectory.file('ide/java.args')
+    inputs.files(configurations.javafx)
+    inputs.property('heap', heap)
+    outputs.file(target)
+    doLast {
+        // Java reads one quoted option from each line.
+        def lines = (["-Xmx$heap"] + arguments.asArguments()).collect {
+            '"' + it.replace('\\', '\\\\').replace('"', '\\"') + '"\n'
+        }
+        target.get().asFile.setText(lines.join(''), 'UTF-8')
+    }
+}
+
+// --- Debian package ---
+
+def licensesDirectory = layout.buildDirectory.dir('package/licenses')
+def packageInput = layout.buildDirectory.dir('package/input')
+
+/** Collects the license of every bundled library, and fails if one is missing. */
+abstract class CollectLicenses extends DefaultTask {
+
+    @InputFiles
+    @PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract ConfigurableFileCollection getLibraries()
+
+    /** "name=file name" of each library. */
+    @Input
+    abstract MapProperty<String, String> getNames()
+
+    @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getTexts()
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getOwnLicense()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutput()
+
+    @Inject
+    abstract FileSystemOperations getFiles()
+
+    @Inject
+    abstract ArchiveOperations getArchives()
+
+    @Inject
+    abstract ObjectFactory getObjects()
+
+    // The closures name their parameter, so that they do not depend on what Gradle uses as their delegate.
+    @TaskAction
+    void collect() {
+        def folders = new Properties()
+        texts.file('libraries.properties').get().asFile.withInputStream { folders.load(it) }
+        def jars = libraries.files.collectEntries { [(it.name): it] }
+        def missing = []
+        files.delete { spec -> spec.delete(output) }
+        names.get().each { name, fileName ->
+            def target = output.dir(name).get().asFile
+            files.copy { spec ->
+                spec.from(archives.zipTree(jars[fileName])) { licenses ->
+                    licenses.include('META-INF/LICENSE*', 'META-INF/NOTICE*')
+                    licenses.eachFile { details -> details.path = details.name }
+                    licenses.includeEmptyDirs = false
+                }
+                spec.into(target)
+            }
+            folders.getProperty(name)?.split(',')?.each { folder ->
+                files.copy { spec ->
+                    spec.from(folder == 'apache' ? ownLicense : texts.dir(folder))
+                    spec.into(target)
+                }
+            }
+            // A file tree is empty when the folder does not exist.
+            def copied = objects.fileTree().from(target).files
+            if (!copied.any { it.name.contains('LICENSE') && it.length() > 0 }) {
+                missing << name
+            }
+        }
+        // libffi is compiled into the native library of JNA.
+        files.copy { spec -> spec.from(texts.dir('jna')).into(output.dir('jna')) }
+        // The color schemes are in the JAR of Tessera.
+        files.copy { spec -> spec.from(texts.dir('color-schemes')).into(output.dir('color-schemes')) }
+        files.copy { spec -> spec.from(texts.file('SOURCES.txt')).into(output) }
+        if (!missing.empty) {
+            throw new GradleException("Libraries without a license, see packaging/licenses: $missing")
+        }
+    }
+}
+
+def collectLicenses = tasks.register('collectLicenses', CollectLicenses) {
+    description = 'Collects the licenses of the bundled libraries.'
+    def artifacts = [configurations.runtimeClasspath, configurations.javafx]
+    libraries.from(artifacts)
+    names = providers.provider {
+        artifacts.collectMany { it.resolvedConfiguration.resolvedArtifacts }.collectEntries { [(it.name): it.file.name] }
+    }
+    texts = layout.projectDirectory.dir(providers.gradleProperty('licenseTexts').orElse('packaging/licenses'))
+    ownLicense = layout.projectDirectory.file('LICENSE')
+    output = licensesDirectory
+}
+
+def preparePackage = tasks.register('preparePackage', Sync) {
+    description = 'Puts together the files of the Debian package.'
+    into(packageInput)
+    from(tasks.named('jar'))
+    from(configurations.runtimeClasspath)
+    // Kept apart, because JavaFX must be on the module path.
+    from(configurations.javafx) { into('javafx') }
+    from('LICENSE', 'NOTICE')
+    from(collectLicenses) { into('licenses') }
+}
+
+tasks.register('packageDeb', Exec) {
+    group = 'distribution'
+    description = 'Builds the Debian package. Use -PruntimeJdk=/path to choose the JDK 27 to bundle.'
+    dependsOn(preparePackage)
+    def destination = layout.buildDirectory.dir('distributions').get().asFile
+    def jdk = providers.gradleProperty('runtimeJdk')
+        .orElse(javaToolchains.launcherFor(java.toolchain).map { it.metadata.installationPath.asFile.path }).get()
+    def input = packageInput.get().asFile.path
+    def jarName = tasks.named('jar').flatMap { it.archiveFileName }.get()
+    doFirst { destination.mkdirs() }
+    commandLine([
+        "$jdk/bin/jpackage", '--type', 'deb', '--name', 'tessera', '--app-version', packageVersion,
+        '--description', 'Gestore di terminali locali e SSH', '--vendor', 'Tessera',
+        '--copyright', 'Copyright 2026 Andrea Tasca', '--license-file', file('LICENSE').path,
+        '--about-url', 'https://github.com/atasc/tessera',
+        '--linux-deb-maintainer', 'atasc@users.noreply.github.com',
+        '--linux-app-category', 'utils', '--linux-menu-group', 'System;TerminalEmulator;', '--linux-shortcut',
+        '--icon', file('packaging/tessera.png').path,
+        '--resource-dir', file('packaging/jpackage').path,
+        // jpackage cannot see what the native libraries inside the JARs need. GTK brings the others.
+        '--linux-package-deps', 'libgtk-3-0t64 | libgtk-3-0, libgl1, libxxf86vm1, libfontconfig1',
+        '--input', input, '--main-jar', jarName, '--main-class', 'app.tessera.TesseraApp',
+        // Java modules used by Tessera and its libraries. JavaFX is loaded from its own folder.
+        '--add-modules', providers.gradleProperty('runtimeModules').get(),
+        // Keeps the license files of the runtime, which the defaults of jpackage also do.
+        '--jlink-options', '--strip-native-commands --strip-debug --no-man-pages --no-header-files',
+        '--java-options', '-Xmx' + providers.gradleProperty('maxHeap').get(),
+        '--java-options', '--enable-preview',
+        // Single quotes, because the launcher replaces $APPDIR, not Groovy.
+        '--java-options', '--module-path=$APPDIR/javafx',
+        '--java-options', '--add-modules=javafx.controls',
+        '--java-options', '--enable-native-access=ALL-UNNAMED,javafx.graphics',
+        '--dest', destination.path,
+    ])
+}

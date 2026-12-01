@@ -39,7 +39,7 @@ Versioni lette dai repository Maven e Gradle il 30/11/2026.
 | Componente | Scelta | Stato |
 |---|---|---|
 | JDK | Oracle JDK 27.0.1 (già installato) | Provato |
-| Build | Gradle 9.9.3, Kotlin DSL, tramite wrapper | Provato su JDK 27 (il Gradle 7.2 di sistema non va usato) |
+| Build | Gradle 9.9.3, Groovy DSL, tramite wrapper | Provato su JDK 27 (il Gradle 7.2 di sistema non va usato) |
 | Struttura dell'app | `Application` JavaFX, servizi collegati nei costruttori, nessun framework | Provato |
 | Log | SLF4J 2.0.20 con `java.util.logging` | Provato |
 | Profili in JSON | Jackson 3.3.0 | Provato in M3 |
@@ -71,7 +71,7 @@ servirà sincronizzare i profili, Quarkus potrà stare in un server separato. `l
 `vault` restano indipendenti da qualunque framework.
 
 **Librerie native e Gradle.** JavaFX e GhosttyFX scelgono l'artefatto nativo con profili Maven, che
-Gradle non applica. `build.gradle.kts` dichiara quindi quelli per Linux x86_64.
+Gradle non applica. `build.gradle` dichiara quindi quelli per Linux x86_64.
 
 ## 4. Java 27
 
@@ -414,7 +414,7 @@ e dopo una sospensione.
   terminali né segreti. Le shell locali ripartono da capo; SSH chiede conferma. Massimo 10 finestre, con
   50 pannelli ciascuna (da M7).
   Solo la prima istanza di Tessera usa il file. Disattivando il ripristino, il file viene eliminato.
-- **Versione:** è in basso nelle preferenze. Gradle la prende da `build.gradle.kts`, senza `-SNAPSHOT`, e
+- **Versione:** è in basso nelle preferenze. Gradle la prende da `build.gradle`, senza `-SNAPSHOT`, e
   la scrive nelle risorse (`version.properties`).
 - **Pacchetto:** `./gradlew packageDeb` crea `build/distributions/tessera_0.11.0_amd64.deb`, con runtime
   Java e JavaFX nel module path. `-PruntimeJdk=/percorso` sceglie il JDK 27 da includere.
