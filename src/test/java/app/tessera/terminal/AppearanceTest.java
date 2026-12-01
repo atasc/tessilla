@@ -1,12 +1,43 @@
 package app.tessera.terminal;
 
+import app.tessera.settings.ColorSettings;
 import app.tessera.testing.Contrast;
+import io.github.vlaaad.ghosttyfx.TerminalTheme;
 import javafx.scene.paint.Color;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AppearanceTest {
+
+    @Test
+    void usesTheChosenSchemeOnlyForItsTheme() {
+        assertEquals(191, ColorSchemes.community().size());
+        for (var scheme : ColorSchemes.community()) {
+            var colors = ColorSettings.DEFAULT.withScheme(true, scheme);
+            var dark = Appearance.of("", 14, colors).dark();
+            assertEquals(Color.web(scheme.background()), dark.background(), scheme.name());
+            assertEquals(Color.web(scheme.foreground()), dark.foreground(), scheme.name());
+            assertEquals(Color.web(scheme.cursor()), dark.cursorColor(), scheme.name());
+            assertEquals(scheme.colors().stream().map(Color::web).toList(), dark.palette(), scheme.name());
+            assertEquals(Appearance.defaults().light(), Appearance.of("", 14, colors).light());
+        }
+        var generated = Appearance.of("", 14, ColorSettings.DEFAULT.withPalette(true, false));
+        assertEquals(256, generated.dark().palette().size());
+        assertEquals(256, generated.light().palette().size());
+    }
+
+    /** The dark scheme of Tessera did not change when the other ones were added. */
+    @Test
+    void theDefaultDarkSchemeKeepsTheStandardColors() {
+        var base = TerminalTheme.defaults();
+        var dark = Appearance.defaults().dark();
+        assertEquals(Color.web("#34455e"), dark.selectionColor());
+        assertEquals(base.scrollbarColor(), dark.scrollbarColor());
+        assertEquals(base.searchMatchColor(), dark.searchMatchColor());
+        assertEquals(base.searchCurrentMatchBorderColor(), dark.searchCurrentMatchBorderColor());
+    }
 
     @Test
     void everyColorIsReadableOnTheLightBackground() {

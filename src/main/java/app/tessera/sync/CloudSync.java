@@ -306,7 +306,7 @@ public final class CloudSync implements AutoCloseable {
         if (data.isEditing()) {
             conflict = null;
             show(Status.of(State.FAILED, "Ci sono preferenze nuove nel cloud. Per riceverle, salva o annulla le "
-                    + "modifiche nella scheda Preferenze"));
+                    + "modifiche nelle schede Preferenze e Colori"));
             return;
         }
         if (!data.settings().equals(local)) {

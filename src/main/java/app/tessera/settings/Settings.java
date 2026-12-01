@@ -12,11 +12,12 @@ import java.util.Objects;
  * @param fontFamily    font of the terminals, or an empty string to choose it automatically
  * @param lockMinutes   minutes without use after which the vault is locked
  * @param restoreLayout whether to open the tabs and panes of the previous session
- * @param theme         colors of the windows and terminals
+ * @param theme         whether windows and terminals are light or dark
+ * @param colors        colors of the terminals in both themes
  * @param shortcuts     shortcuts of the commands; those without an entry have none
  */
 public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
-                       Theme theme, Map<Command, Shortcut> shortcuts) {
+                       Theme theme, ColorSettings colors, Map<Command, Shortcut> shortcuts) {
 
     public static final int MIN_FONT_SIZE = 8;
     public static final int MAX_FONT_SIZE = 40;
@@ -25,8 +26,15 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
 
     public static final Settings DEFAULT = new Settings("", 14, 15, true, Theme.SYSTEM, defaultShortcuts());
 
+    /** Preferences with the default colors. */
+    public Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
+                    Theme theme, Map<Command, Shortcut> shortcuts) {
+        this(fontFamily, fontSize, lockMinutes, restoreLayout, theme, ColorSettings.DEFAULT, shortcuts);
+    }
+
     public Settings {
         Objects.requireNonNull(theme);
+        Objects.requireNonNull(colors);
         fontFamily = fontFamily.strip();
         if (fontSize < MIN_FONT_SIZE || fontSize > MAX_FONT_SIZE) {
             throw new IllegalArgumentException(
@@ -47,6 +55,10 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
                         + "\" sia a \"" + command.label() + "\"");
             }
         });
+    }
+
+    public Settings withColors(ColorSettings newColors) {
+        return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, newColors, shortcuts);
     }
 
     public static Map<Command, Shortcut> defaultShortcuts() {

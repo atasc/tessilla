@@ -67,6 +67,43 @@
     -fx-icon-size: 12px;
 }
 
+.colors-pane .list-view .list-cell {
+    -fx-padding: 8 12 8 12;
+}
+
+/* In the dark theme the standard color of a selected button is too similar to the other one. */
+.colors-pane .toggle-button:selected {
+    -fx-base: -tessera-selection;
+    -fx-border-color: -tessera-accent;
+    -fx-border-radius: 3;
+}
+
+.colors-pane .scheme-name {
+    -fx-font-weight: bold;
+}
+
+.scheme-preview {
+    -fx-padding: 8 10 8 10;
+}
+
+.scheme-preview .scheme-text {
+    -fx-font-family: "monospace";
+}
+
+/* Otherwise a dot with the color of the background could not be seen. */
+.scheme-dot {
+    -fx-stroke: -tessera-border;
+    -fx-stroke-width: 0.5;
+}
+
+.colors-pane .ikonli-font-icon {
+    -fx-icon-color: -tessera-text;
+}
+
+.colors-pane .scheme-chosen {
+    -fx-icon-color: -tessera-success-text;
+}
+
 .form {
     -fx-hgap: 12;
     -fx-vgap: 8;
