@@ -17,6 +17,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Moves among folders, local or remote. Paths are absolute and use {@code /}. */
 final class FolderBar extends HBox {
 
@@ -38,15 +40,15 @@ final class FolderBar extends HBox {
         current.setMnemonicParsing(false);
         current.setMinWidth(70);
         current.setMaxWidth(200);
-        current.setAccessibleText("Cartella attuale e cartelle superiori");
-        current.setTooltip(new Tooltip("Vai a una cartella superiore"));
+        current.setAccessibleText(tr("folderBar.current"));
+        current.setTooltip(new Tooltip(tr("folderBar.goUp")));
         current.textProperty().bind(folder.map(path -> RemoteFile.visible(nameOf(path))));
         current.disableProperty().bind(folder.isEmpty());
         folder.subscribe(path -> current.getItems().setAll(chain(path).stream()
                 .map(target -> item(target, target.equals(path), onOpen)).toList()));
 
-        var up = Icons.button(FontAwesomeSolid.LEVEL_UP_ALT, side + "-up", "Cartella superiore (Backspace)", onUp);
-        var root = Icons.button(FontAwesomeSolid.HDD, side + "-root", "Cartella principale (/)",
+        var up = Icons.button(FontAwesomeSolid.LEVEL_UP_ALT, side + "-up", tr("folderBar.up"), onUp);
+        var root = Icons.button(FontAwesomeSolid.HDD, side + "-root", tr("folderBar.root"),
                 () -> onOpen.accept(ROOT));
         var atTop = folder.isEmpty().or(folder.isEqualTo(ROOT));
         up.disableProperty().bind(atTop);
@@ -57,8 +59,8 @@ final class FolderBar extends HBox {
         setSpacing(4);
         getStyleClass().add("folder-bar");
         getChildren().addAll(current, places, space, up, root,
-                Icons.button(FontAwesomeSolid.HOME, side + "-home", "Cartella home", onHome),
-                Icons.button(FontAwesomeSolid.SYNC_ALT, side + "-refresh", "Aggiorna (Ctrl+R)", onRefresh));
+                Icons.button(FontAwesomeSolid.HOME, side + "-home", tr("folderBar.home"), onHome),
+                Icons.button(FontAwesomeSolid.SYNC_ALT, side + "-refresh", tr("folderBar.refresh"), onRefresh));
     }
 
     /** Shows the open folder, or nothing if the path is empty. */

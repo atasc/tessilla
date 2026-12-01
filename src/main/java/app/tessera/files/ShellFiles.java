@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static app.tessera.i18n.Texts.tr;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
@@ -139,7 +140,7 @@ final class ShellFiles implements RemoteFiles {
             channel.open().verify(OPEN_TIMEOUT);
         } catch (IOException | RuntimeException e) {
             channel.close(true);
-            throw new FilesException("Il server non ha aperto la shell per i file: " + e.getMessage(), e);
+            throw new FilesException(tr("shellFiles.notOpened", e.getMessage()), e);
         }
         var files = new ShellFiles(channel);
         try {
@@ -180,11 +181,10 @@ final class ShellFiles implements RemoteFiles {
 
     private void checkCommands() throws IOException {
         if (!run("command -v scp >/dev/null").succeeded()) {
-            throw new FilesException("Sul server manca il comando scp: installalo, oppure usa SFTP per questo host");
+            throw new FilesException(tr("shellFiles.noScp"));
         }
         if (!run("find / -maxdepth 0 -printf '' && command -v readlink >/dev/null").succeeded()) {
-            throw new FilesException("Con SCP, sul server servono i comandi GNU (find e coreutils). "
-                    + "Usa SFTP per questo host");
+            throw new FilesException(tr("shellFiles.noGnu"));
         }
     }
 
@@ -199,8 +199,8 @@ final class ShellFiles implements RemoteFiles {
             LOG.debug("Could not read the errors of the shell", e);
         }
         var message = timedOut
-                ? "La shell per i file non ha risposto in tempo"
-                : "La shell per i file non si è avviata";
+                ? tr("shellFiles.timedOut")
+                : tr("shellFiles.notStarted");
         if (!command.isEmpty()) {
             message += " (" + RemoteFile.visible(command) + ")";
         }
@@ -209,7 +209,7 @@ final class ShellFiles implements RemoteFiles {
         }
         if (text.contains("password is required") || text.contains("terminal is required")
                 || text.contains("must have a tty")) {
-            message += ". Qui sudo non può chiedere la password: sul server deve essere permesso senza (NOPASSWD)";
+            message += ". " + tr("shellFiles.sudoPassword");
         }
         return new FilesException(message, cause);
     }
@@ -224,9 +224,9 @@ final class ShellFiles implements RemoteFiles {
         }
         var bytes = answer.output();
         int end = bytes.length > 0 && bytes[bytes.length - 1] == 0 ? bytes.length - 1 : bytes.length;
-        var resolved = decode(bytes, 0, end).orElseThrow(() -> new FilesException("Il percorso non è in UTF-8"));
+        var resolved = decode(bytes, 0, end).orElseThrow(() -> new FilesException(tr("shellFiles.pathNotUtf8")));
         if (!resolved.startsWith("/")) {
-            throw new FilesException("Il server ha dato un percorso non valido");
+            throw new FilesException(tr("shellFiles.invalidPath"));
         }
         return resolved;
     }
@@ -265,7 +265,7 @@ final class ShellFiles implements RemoteFiles {
         }
         var found = describe(answer.output(), RemoteFiles.parentOf(path));
         if (found.size() != 1) {
-            throw new FilesException("Nome non valido: " + RemoteFile.visible(path));
+            throw new FilesException(tr("shellFiles.invalidNamed", RemoteFile.visible(path)));
         }
         return Optional.of(found.getFirst());
     }
@@ -323,7 +323,7 @@ final class ShellFiles implements RemoteFiles {
             return;
         }
         if (find(target).isPresent()) {
-            throw new FilesException("Esiste già: " + RemoteFile.visible(target));
+            throw new FilesException(tr("shellFiles.exists", RemoteFile.visible(target)));
         }
         var source = quote(absolute(file.path()));
         // Some versions report a success even when they leave an existing file alone.
@@ -335,7 +335,7 @@ final class ShellFiles implements RemoteFiles {
     public void delete(RemoteFile file) throws IOException {
         var path = absolute(file.path());
         if (!path.endsWith("/" + file.name())) {
-            throw new FilesException("Nome non valido: " + file.label());
+            throw new FilesException(tr("shellFiles.invalidNamed", file.label()));
         }
         perform(path, (file.folder() && !file.link() ? "rm -rf -- " : "rm -f -- ") + quote(path));
     }
@@ -378,7 +378,7 @@ final class ShellFiles implements RemoteFiles {
                 + quote(absolute(file.path())));
         if (!answer.succeeded()) {
             throw answer.text().contains("invalid user") || answer.text().contains("invalid group")
-                    ? new FilesException("Sul server non esiste questo utente o gruppo: " + RemoteFile.visible(wanted))
+                    ? new FilesException(tr("shellFiles.noOwner", RemoteFile.visible(wanted)))
                     : explain(file.path(), answer);
         }
     }
@@ -468,7 +468,7 @@ final class ShellFiles implements RemoteFiles {
             RemoteFile.checkName(entry.name());
             return Optional.of(entry);
         } catch (NumberFormatException | java.time.DateTimeException e) {
-            throw new FilesException("Il server ha risposto in un modo non previsto", e);
+            throw new FilesException(tr("shellFiles.unexpected"), e);
         } catch (IllegalArgumentException _) {
             LOG.warn("The server sent a file name that is not safe, so it was left out");
             return Optional.empty();
@@ -494,7 +494,7 @@ final class ShellFiles implements RemoteFiles {
                 throw new NumberFormatException("Negative size");
             }
         } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
-            throw broken("Risposta di scp non valida", e);
+            throw broken(tr("shellFiles.invalidScp"), e);
         }
         acknowledge();
         return new Download(path, token, size);
@@ -520,7 +520,7 @@ final class ShellFiles implements RemoteFiles {
         var token = token();
         send("echo " + ready + "; " + command + "; printf '\\n%s %s\\n' " + token + " $?\n");
         if (!readLine().equals(ready)) {
-            throw broken("La shell per i file ha risposto in un modo non previsto", null);
+            throw broken(tr("shellFiles.unexpectedShell"), null);
         }
         return token;
     }
@@ -558,7 +558,7 @@ final class ShellFiles implements RemoteFiles {
                 var answer = run("dd if=" + quote(path) + " bs=65536 iflag=skip_bytes,count_bytes,fullblock skip="
                         + offset + " count=" + READ_CHUNK_BYTES + " status=none 2>/dev/null");
                 if (!answer.succeeded()) {
-                    throw new FilesException("Impossibile leggere " + RemoteFile.visible(path));
+                    throw new FilesException(tr("shellFiles.unreadable", RemoteFile.visible(path)));
                 }
                 piece = answer.output();
                 position = 0;
@@ -723,7 +723,7 @@ final class ShellFiles implements RemoteFiles {
         private IOException changed() {
             finished = true;
             abort();
-            return new IOException("il file è cambiato, oppure l'invio si è fermato prima della fine");
+            return new IOException(tr("shellFiles.sendingStopped"));
         }
     }
 
@@ -791,7 +791,7 @@ final class ShellFiles implements RemoteFiles {
                 throw lost();
             }
             if (line.size() >= MAX_LINE_BYTES) {
-                throw broken("Il server ha inviato una riga troppo lunga", null);
+                throw broken(tr("shellFiles.longLine"), null);
             }
             line.write(value);
         }
@@ -811,7 +811,7 @@ final class ShellFiles implements RemoteFiles {
                 return answer.toAnswer(prefix.length);
             }
             if (answer.size() >= MAX_ANSWER_BYTES) {
-                throw broken("La risposta del server è troppo lunga", null);
+                throw broken(tr("shellFiles.longAnswer"), null);
             }
             answer.write(value);
         }
@@ -840,14 +840,14 @@ final class ShellFiles implements RemoteFiles {
                 // The line with the token starts with its own line break.
                 return new Answer(Arrays.copyOf(buf, Math.max(0, line - 1)), status);
             } catch (NumberFormatException e) {
-                throw new FilesException("Il server ha risposto in un modo non previsto", e);
+                throw new FilesException(tr("shellFiles.unexpected"), e);
             }
         }
     }
 
     private IOException lost() {
         abort();
-        return new FilesException("La shell per i file si è chiusa, oppure la connessione è stata persa");
+        return new FilesException(tr("shellFiles.closed"));
     }
 
     private IOException broken(String message, Exception cause) {
@@ -884,7 +884,7 @@ final class ShellFiles implements RemoteFiles {
     /** Between single quotes, a shell leaves everything as it is. */
     static String quote(String text) {
         if (text.indexOf('\0') >= 0) {
-            throw new IllegalArgumentException("Nome non valido");
+            throw new IllegalArgumentException(tr("shellFiles.invalidName"));
         }
         return "'" + text.replace("'", "'\\''") + "'";
     }
@@ -892,7 +892,7 @@ final class ShellFiles implements RemoteFiles {
     /** A relative path could look like an option. */
     private static String absolute(String path) throws FilesException {
         if (!path.startsWith("/")) {
-            throw new FilesException("Il percorso deve iniziare con /: " + RemoteFile.visible(path));
+            throw new FilesException(tr("shellFiles.notAbsolute", RemoteFile.visible(path)));
         }
         return path;
     }
@@ -913,19 +913,19 @@ final class ShellFiles implements RemoteFiles {
         var name = RemoteFile.visible(path);
         var text = answer.text();
         if (answer.status() == COMMAND_NOT_FOUND) {
-            return new FilesException("Sul server manca un comando necessario: " + shorten(text));
+            return new FilesException(tr("shellFiles.noCommand", shorten(text)));
         }
         // The shell was told to use English, and the reason is at the end.
         var reason = text.substring(text.lastIndexOf(':') + 1).strip();
         return new FilesException(switch (reason) {
-            case "Permission denied", "Operation not permitted" -> "Permesso negato: " + name;
-            case "No such file or directory" -> "Non esiste: " + name;
-            case "File exists", "cannot overwrite existing file" -> "Esiste già: " + name;
-            case "Directory not empty" -> "La cartella non è vuota: " + name;
-            case "Not a directory" -> "Non è una cartella: " + name;
-            case "No space left on device", "Disk quota exceeded" -> "Spazio esaurito sul server: " + name;
-            case "Read-only file system" -> "Sul server questo disco è in sola lettura: " + name;
-            default -> "Operazione non riuscita sul server: " + name
+            case "Permission denied", "Operation not permitted" -> tr("shellFiles.denied", name);
+            case "No such file or directory" -> tr("shellFiles.missing", name);
+            case "File exists", "cannot overwrite existing file" -> tr("shellFiles.exists", name);
+            case "Directory not empty" -> tr("shellFiles.notEmpty", name);
+            case "Not a directory" -> tr("shellFiles.notFolder", name);
+            case "No space left on device", "Disk quota exceeded" -> tr("shellFiles.noSpace", name);
+            case "Read-only file system" -> tr("shellFiles.readOnly", name);
+            default -> tr("shellFiles.failed", name)
                     + (reason.isEmpty() ? "" : " (" + shorten(reason) + ")");
         });
     }

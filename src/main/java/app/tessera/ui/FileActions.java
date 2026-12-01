@@ -43,6 +43,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import static app.tessera.i18n.Texts.tr;
 import static javafx.scene.input.KeyCombination.ALT_DOWN;
 import static javafx.scene.input.KeyCombination.CONTROL_DOWN;
 import static javafx.scene.input.KeyCombination.SHIFT_DOWN;
@@ -105,57 +106,58 @@ final class FileActions {
     // --- Menu and keys ---
 
     MenuItem duplicateItem() {
-        return item("Duplica…", "files-menu-duplicate", this::duplicate, files -> !files.isEmpty(),
-                KeyCode.F5, SHIFT_DOWN);
+        return item(tr("fileActions.duplicateMenu"), "files-menu-duplicate", this::duplicate,
+                files -> !files.isEmpty(), KeyCode.F5, SHIFT_DOWN);
     }
 
     MenuItem moveItem() {
-        return item("Sposta in…", "files-menu-move", this::move, files -> !files.isEmpty(),
+        return item(tr("fileActions.moveMenu"), "files-menu-move", this::move, files -> !files.isEmpty(),
                 KeyCode.F6, SHIFT_DOWN);
     }
 
     MenuItem copyItem() {
-        return item("Copia negli appunti", "files-menu-copy", this::copyFiles, files -> !files.isEmpty(),
+        return item(tr("fileActions.copyMenu"), "files-menu-copy", this::copyFiles, files -> !files.isEmpty(),
                 KeyCode.C, CONTROL_DOWN);
     }
 
     MenuItem pasteItem() {
-        return item("Incolla qui", "files-menu-paste", this::paste, _ -> !ClipboardFiles.get().isEmpty(),
+        return item(tr("fileActions.pasteMenu"), "files-menu-paste", this::paste, _ -> !ClipboardFiles.get().isEmpty(),
                 KeyCode.V, CONTROL_DOWN);
     }
 
     Menu commandsMenu() {
         Predicate<List<RemoteFile>> some = files -> !files.isEmpty();
-        var menu = new Menu("Comandi sui file");
+        var menu = new Menu(tr("fileActions.commandsMenu"));
         menu.setId("files-menu-commands");
         menu.getItems().addAll(
-                item("Aggiorna la data (touch)", "files-menu-touch", this::touch, some),
-                item("Comprimi (tar/gzip)…", "files-menu-compress", this::compress, some),
-                item("Estrai (tar/gzip)…", "files-menu-extract", this::extract, FileActions::allRegular),
-                item("Cerca nel contenuto (grep)…", "files-menu-search", this::search, some),
-                item("Stampa…", "files-menu-print", this::print, FileActions::allRegular),
+                item(tr("fileActions.touchMenu"), "files-menu-touch", this::touch, some),
+                item(tr("fileActions.compressMenu"), "files-menu-compress", this::compress, some),
+                item(tr("fileActions.extractMenu"), "files-menu-extract", this::extract,
+                        FileActions::allRegular),
+                item(tr("fileActions.searchMenu"), "files-menu-search", this::search, some),
+                item(tr("fileActions.printMenu"), "files-menu-print", this::print, FileActions::allRegular),
                 new SeparatorMenuItem(),
-                item("Confronta con il file locale", "files-menu-compare", this::compare, _ -> pair().isPresent(),
-                        KeyCode.C, CONTROL_DOWN, ALT_DOWN, SHIFT_DOWN),
-                item("Verifica checksum con il file locale", "files-menu-checksum", this::verifyChecksum,
+                item(tr("fileActions.compareMenu"), "files-menu-compare", this::compare,
+                        _ -> pair().isPresent(), KeyCode.C, CONTROL_DOWN, ALT_DOWN, SHIFT_DOWN),
+                item(tr("fileActions.checksumMenu"), "files-menu-checksum", this::verifyChecksum,
                         _ -> pair().isPresent()),
-                item("Rinomina multipla…", "files-menu-rename-all", this::renameAll, some),
-                item("Genera URL HTTP…", "files-menu-http", this::showWebUrls, some));
+                item(tr("fileActions.renameMenu"), "files-menu-rename-all", this::renameAll, some),
+                item(tr("fileActions.webUrlsMenu"), "files-menu-http", this::showWebUrls, some));
         return menu;
     }
 
     Menu namesMenu() {
         Predicate<List<RemoteFile>> some = files -> !files.isEmpty();
-        var menu = new Menu("Nomi dei file");
+        var menu = new Menu(tr("fileActions.namesMenu"));
         menu.setId("files-menu-names");
         menu.getItems().addAll(
-                item("Inserisci nel terminale", "files-menu-insert", this::insertPaths, some,
+                item(tr("fileActions.insertMenu"), "files-menu-insert", this::insertPaths, some,
                         KeyCode.ENTER, CONTROL_DOWN),
-                item("Copia i nomi", "files-menu-copy-names", this::copyNames, some,
+                item(tr("fileActions.copyNamesMenu"), "files-menu-copy-names", this::copyNames, some,
                         KeyCode.C, CONTROL_DOWN, SHIFT_DOWN),
-                item("Copia i percorsi completi", "files-menu-copy-paths", this::copyPaths, some,
+                item(tr("fileActions.copyPathsMenu"), "files-menu-copy-paths", this::copyPaths, some,
                         KeyCode.C, CONTROL_DOWN, ALT_DOWN),
-                item("Genera URL dei file…", "files-menu-urls", this::showUrls,
+                item(tr("fileActions.urlsMenu"), "files-menu-urls", this::showUrls,
                         files -> !files.isEmpty() && !source.url().isEmpty()));
         return menu;
     }
@@ -215,8 +217,8 @@ final class FileActions {
         var folder = pane.folder();
         var initial = chosen.size() > 1 ? withSlash(folder) : RemoteFiles.join(folder,
                 Destinations.copyName(chosen.getFirst().name(), pane.names()));
-        askDestination("Duplica sul server", initial).ifPresent(typed ->
-                run("Duplica", chosen, job -> {
+        askDestination(tr("fileActions.duplicateTitle"), initial).ifPresent(typed ->
+                run(tr("fileActions.duplicate"), chosen, job -> {
                     var plan = job.withFiles(remote -> Destinations.find(remote, chosen, folder, typed));
                     return job.withShell(chosen.getFirst().path(), shell -> {
                         for (var entry : plan.entrySet()) {
@@ -234,8 +236,8 @@ final class FileActions {
         }
         var folder = pane.folder();
         var initial = chosen.size() > 1 ? withSlash(folder) : chosen.getFirst().path();
-        askDestination("Sposta sul server", initial).filter(typed -> !typed.equals(initial)).ifPresent(typed ->
-                run("Sposta", chosen, job -> job.withFiles(remote -> {
+        askDestination(tr("fileActions.moveTitle"), initial).filter(typed -> !typed.equals(initial)).ifPresent(typed ->
+                run(tr("fileActions.move"), chosen, job -> job.withFiles(remote -> {
                     var plan = Destinations.find(remote, chosen, folder, typed);
                     for (var entry : plan.entrySet()) {
                         remote.move(entry.getKey(), entry.getValue());
@@ -245,7 +247,7 @@ final class FileActions {
     }
 
     private Optional<String> askDestination(String title, String initial) {
-        return dialogs.askText(title, "Cartella o nuovo percorso. Ciò che esiste già non viene sostituito.", initial);
+        return dialogs.askText(title, tr("fileActions.destinationHelp"), initial);
     }
 
     private static String withSlash(String folder) {
@@ -268,17 +270,17 @@ final class FileActions {
             folder = tools.scratch().create();
         } catch (IOException e) {
             LOG.debug("No folder for the clipboard", e);
-            pane.showProblem("Non è stato possibile creare una cartella temporanea: " + e.getMessage());
+            pane.showProblem(tr("fileActions.noScratch", e.getMessage()));
             return;
         }
         pane.download(chosen, folder, row -> {
             var files = chosen.stream().map(file -> folder.resolve(file.name()))
                     .filter(file -> Files.exists(file, LinkOption.NOFOLLOW_LINKS)).toList();
             if (files.isEmpty()) {
-                row.addNote("non c'è nulla da incollare");
+                row.addNote(tr("fileActions.nothingToPaste"));
             } else {
                 ClipboardFiles.put(files);
-                row.addNote("ora puoi incollare, finché Tessera è aperto");
+                row.addNote(tr("fileActions.canPaste"));
             }
         });
     }
@@ -291,7 +293,7 @@ final class FileActions {
 
     private void touch() {
         var chosen = table.selected();
-        runShell("Aggiorna la data", chosen, shell -> {
+        runShell(tr("fileActions.touch"), chosen, shell -> {
             ServerCommands.touch(shell, chosen);
             return true;
         }, _ -> pane.refresh(""));
@@ -303,11 +305,11 @@ final class FileActions {
             return;
         }
         var folder = pane.folder();
-        var name = chosen.size() == 1 ? chosen.getFirst().name() + ".tar.gz" : "archivio.tar.gz";
-        dialogs.askText("Comprimi sul server", "Archivio da creare. Se esiste già non viene sostituito.",
+        var name = chosen.size() == 1 ? chosen.getFirst().name() + ".tar.gz" : tr("fileActions.archiveName");
+        dialogs.askText(tr("fileActions.compressTitle"), tr("fileActions.compressHelp"),
                 RemoteFiles.join(folder, name)).ifPresent(typed -> {
                     var target = absolute(folder, typed);
-                    runShell("Comprimi", chosen, shell -> {
+                    runShell(tr("fileActions.compress"), chosen, shell -> {
                         ServerCommands.compress(shell, folder, names(chosen), target);
                         return true;
                     }, _ -> pane.refresh(nameIn(target, pane.folder())));
@@ -320,10 +322,10 @@ final class FileActions {
             return;
         }
         var folder = pane.folder();
-        dialogs.askText("Estrai sul server", "Cartella in cui estrarre, anche nuova. I file che esistono già "
-                + "restano come sono. Estrai solo archivi di cui ti fidi.", withSlash(folder)).ifPresent(typed -> {
+        dialogs.askText(tr("fileActions.extractTitle"), tr("fileActions.extractHelp"),
+                withSlash(folder)).ifPresent(typed -> {
                     var target = absolute(folder, typed);
-                    runShell("Estrai", chosen, shell -> {
+                    runShell(tr("fileActions.extract"), chosen, shell -> {
                         boolean kept = false;
                         for (var archive : chosen) {
                             kept |= ServerCommands.extract(shell, archive, target);
@@ -332,7 +334,7 @@ final class FileActions {
                     }, kept -> {
                         pane.refresh("");
                         if (kept) {
-                            pane.showProblem("Estratto, ma alcuni file esistevano già e sono rimasti come erano");
+                            pane.showProblem(tr("fileActions.extractKept"));
                         }
                     });
                 });
@@ -344,12 +346,12 @@ final class FileActions {
             return;
         }
         var folder = pane.folder();
-        dialogs.askText("Cerca nel contenuto", "Testo o espressione regolare di grep. Si cerca anche nelle "
-                + "sottocartelle, ma non nei file binari.", "").ifPresent(expression ->
-                runShell("Cerca", chosen, shell -> ServerCommands.search(shell, folder, names(chosen), expression),
-                        found -> showResult("Risultati per: " + expression
-                                + (found.truncated() ? " (solo una parte, perché sono troppi)" : ""),
-                                found.text().isEmpty() ? "Nessun risultato" : found.text())));
+        dialogs.askText(tr("fileActions.searchTitle"), tr("fileActions.searchHelp"), "").ifPresent(expression ->
+                runShell(tr("fileActions.search"), chosen,
+                        shell -> ServerCommands.search(shell, folder, names(chosen), expression),
+                        found -> showResult(found.truncated() ? tr("fileActions.someResults", expression)
+                                : tr("fileActions.results", expression),
+                                found.text().isEmpty() ? tr("fileActions.noResults") : found.text())));
     }
 
     private void print() {
@@ -359,12 +361,12 @@ final class FileActions {
         }
         long size = chosen.stream().mapToLong(RemoteFile::size).sum();
         if (size > MAX_PRINTED_BYTES) {
-            pane.showProblem("Si possono stampare insieme al massimo " + TransferRow.size(MAX_PRINTED_BYTES));
+            pane.showProblem(tr("fileActions.printLimit", TransferRow.size(MAX_PRINTED_BYTES)));
             return;
         }
-        run("Cerca le stampanti per", chosen, _ -> tools.programs().printers(), printers ->
-                dialogs.askPrinter("Stampare " + TransferQueue.describe(names(chosen)) + "?", printers)
-                        .ifPresent(printer -> run("Stampa", chosen, job -> {
+        run(tr("fileActions.findPrinters"), chosen, _ -> tools.programs().printers(), printers ->
+                dialogs.askPrinter(tr("fileActions.confirmPrint", TransferQueue.describe(names(chosen))), printers)
+                        .ifPresent(printer -> run(tr("fileActions.print"), chosen, job -> {
                             // All of them first, so a problem does not leave only a part printed.
                             var contents = new LinkedHashMap<RemoteFile, byte[]>();
                             job.withFiles(remote -> {
@@ -378,13 +380,13 @@ final class FileActions {
                             });
                             for (var entry : contents.entrySet()) {
                                 if (job.isCancelled()) {
-                                    throw new FilesException("Annullato");
+                                    throw new FilesException(tr("fileActions.cancelled"));
                                 }
                                 tools.programs().print(printer, entry.getKey().name(), entry.getValue());
                             }
                             return true;
-                        }, _ -> dialogs.showText("Stampa", "Inviato alla stampante " + printer + ": "
-                                + TransferQueue.describe(names(chosen))))));
+                        }, _ -> dialogs.showText(tr("fileActions.print"), tr("fileActions.printed", printer,
+                                TransferQueue.describe(names(chosen)))))));
     }
 
     private void renameAll() {
@@ -395,10 +397,10 @@ final class FileActions {
         dialogs.askRenames(names(chosen), pane.names()).ifPresent(rule -> {
             var changes = rule.preview(names(chosen), pane.names());
             if (changes.stream().anyMatch(change -> !change.problem().isEmpty())) {
-                pane.showProblem("I nomi sono cambiati nel frattempo: riprova");
+                pane.showProblem(tr("fileActions.namesChanged"));
                 return;
             }
-            run("Rinomina", chosen, job -> job.withFiles(remote -> {
+            run(tr("fileActions.rename"), chosen, job -> job.withFiles(remote -> {
                 for (int i = 0; i < chosen.size(); i++) {
                     if (changes.get(i).changes()) {
                         remote.rename(chosen.get(i), changes.get(i).after());
@@ -426,27 +428,27 @@ final class FileActions {
     private Optional<Pair> needPair() {
         var found = pair();
         if (found.isEmpty()) {
-            pane.showProblem("Con i due pannelli aperti, seleziona un file sul server e uno su questo computer");
+            pane.showProblem(tr("fileActions.needPair"));
         }
         return found;
     }
 
     private void compare() {
-        needPair().ifPresent(pair -> run("Confronta", List.of(pair.remote()), job -> {
+        needPair().ifPresent(pair -> run(tr("fileActions.compare"), List.of(pair.remote()), job -> {
             if (Files.size(pair.local().path()) > MAX_COMPARED_BYTES) {
                 throw tooLarge(MAX_COMPARED_BYTES);
             }
             var contents = job.withFiles(remote -> read(remote, pair.remote(), MAX_COMPARED_BYTES));
             return tools.programs().compare(pair.remote().path() + " (server)", contents, pair.local().path());
-        }, differences -> showResult("Differenze: − solo sul server, + solo su questo computer",
-                differences.orElse("I due file sono uguali"))));
+        }, differences -> showResult(tr("fileActions.differences"),
+                differences.orElse(tr("fileActions.same")))));
     }
 
     private void verifyChecksum() {
-        needPair().ifPresent(pair -> runShell("Verifica checksum", List.of(pair.remote()), shell ->
+        needPair().ifPresent(pair -> runShell(tr("fileActions.checksum"), List.of(pair.remote()), shell ->
                 List.of(ServerCommands.checksum(shell, pair.remote()), checksum(pair.local().path())), sums ->
                 dialogs.showText(sums.getFirst().equals(sums.getLast())
-                        ? "I due file sono uguali" : "I due file sono diversi",
+                        ? tr("fileActions.same") : tr("fileActions.different"),
                         "SHA-256\n\n" + pair.remote().path() + " (server)\n" + sums.getFirst() + "\n\n"
                                 + pair.local().path() + "\n" + sums.getLast())));
     }
@@ -475,7 +477,7 @@ final class FileActions {
     }
 
     private static FilesException tooLarge(int limit) {
-        return new FilesException("Il file è troppo grande: il massimo è " + TransferRow.size(limit));
+        return new FilesException(tr("fileActions.tooLarge", TransferRow.size(limit)));
     }
 
     // --- Names ---
@@ -484,7 +486,7 @@ final class FileActions {
         withNames(() -> {
             // Full paths, because the terminal can be in another folder. The user decides when to run them.
             if (!onInsert.test(FileNames.forShell(paths(table.selected())) + " ")) {
-                pane.showProblem("Ora il terminale non può ricevere testo");
+                pane.showProblem(tr("fileActions.cannotInsert"));
             }
         });
     }
@@ -498,7 +500,7 @@ final class FileActions {
     }
 
     private void showUrls() {
-        dialogs.showText("URL dei file", table.selected().stream()
+        dialogs.showText(tr("fileActions.urlsTitle"), table.selected().stream()
                 .map(file -> source.url() + FileNames.encodePath(file.path()) + (file.folder() ? "/" : ""))
                 .collect(Collectors.joining("\n")));
     }
@@ -519,7 +521,7 @@ final class FileActions {
                             LOG.debug("Could not remember the web site", e);
                         }
                     });
-                    dialogs.showText("URL HTTP", urls.toString());
+                    dialogs.showText(tr("fileActions.webUrlsTitle"), urls.toString());
                 } catch (FilesException e) {
                     pane.showProblem(e.getMessage());
                 }
@@ -567,7 +569,7 @@ final class FileActions {
         if (pane.showsLists()) {
             pane.showPage(new TextPage(RemoteFile.visible(title), text, pane::showLists));
         } else {
-            pane.showProblem("Il risultato è pronto, ma c'è un'altra pagina aperta: chiudila e riprova");
+            pane.showProblem(tr("fileActions.otherPage"));
         }
     }
 
@@ -583,7 +585,7 @@ final class FileActions {
         pane.showProblem("");
         var job = new ServerJob(source);
         var row = new TaskRow[1];
-        row[0] = new TaskRow(action + ": " + TransferQueue.describe(names(files)), "In corso…", () -> {
+        row[0] = new TaskRow(action + ": " + TransferQueue.describe(names(files)), tr("fileActions.running"), () -> {
             end(job, row[0]);
             Thread.ofVirtual().start(() -> {
                 job.cancel();
@@ -594,7 +596,7 @@ final class FileActions {
         running.add(job);
         pane.addRow(row[0]);
         var operation = log.start(action, files.size() == 1 ? files.getFirst().path()
-                : pane.folder() + " (" + files.size() + " elementi)");
+                : tr("fileActions.items", pane.folder(), files.size()));
         Thread.ofVirtual().name("file-command").start(() -> {
             try {
                 var result = work.run(job);
@@ -606,9 +608,9 @@ final class FileActions {
                 });
             } catch (IOException | RuntimeException e) {
                 LOG.debug("File command failed", e);
-                var problem = e.getMessage() == null ? "Operazione non riuscita" : e.getMessage();
+                var problem = e.getMessage() == null ? tr("fileActions.failed") : e.getMessage();
                 operation.end(job.isCancelled() ? Outcome.STOPPED : Outcome.FAILED,
-                        job.isCancelled() ? "Annullato" : problem);
+                        job.isCancelled() ? tr("fileActions.cancelled") : problem);
                 pane.answer(() -> {
                     if (end(job, row[0])) {
                         // A part may have been done. Asking for the list also clears the last problem.

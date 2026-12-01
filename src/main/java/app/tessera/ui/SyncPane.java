@@ -32,6 +32,8 @@ import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Compares the two open folders, shows the differences and makes one folder like the other. Use on
  * the JavaFX thread only.
@@ -67,10 +69,10 @@ final class SyncPane extends VBox {
     private final BiConsumer<FolderComparison, List<Difference>> onApply;
 
     private final ComboBox<Direction> direction = new ComboBox<>();
-    private final CheckBox sizeOnly = new CheckBox("Confronta solo le dimensioni");
-    private final CheckBox delete = new CheckBox("Elimina ciò che manca nell'origine");
-    private final Button compare = button("Confronta", "sync-compare", this::compare);
-    private final Button apply = button("Sincronizza", "sync-apply", this::apply);
+    private final CheckBox sizeOnly = new CheckBox(tr("syncPane.sizeOnly"));
+    private final CheckBox delete = new CheckBox(tr("syncPane.delete"));
+    private final Button compare = button(tr("syncPane.compare"), "sync-compare", this::compare);
+    private final Button apply = button(tr("syncPane.apply"), "sync-apply", this::apply);
     private final TableView<Row> table = new TableView<>();
     private final Label placeholder = new Label();
     private final Label summary = new Label();
@@ -94,7 +96,7 @@ final class SyncPane extends VBox {
         direction.setConverter(new StringConverter<>() {
             @Override
             public String toString(Direction value) {
-                return value == Direction.DOWNLOAD ? "Dal server a questo computer" : "Da questo computer al server";
+                return value == Direction.DOWNLOAD ? tr("syncPane.download") : tr("syncPane.upload");
             }
 
             @Override
@@ -109,14 +111,14 @@ final class SyncPane extends VBox {
         delete.setId("sync-delete");
         delete.selectedProperty().subscribe((_, _) -> showRows());
 
-        var title = new Label("Confronta e sincronizza");
+        var title = new Label(tr("syncPane.title"));
         title.getStyleClass().add("side-title");
         title.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(title, Priority.ALWAYS);
-        var top = new HBox(6, title, button("Chiudi", "sync-close", onClose));
+        var top = new HBox(6, title, button(tr("common.close"), "sync-close", onClose));
         top.setAlignment(Pos.CENTER_LEFT);
-        var folders = new Label("Questo computer: " + RemoteFile.visible(local.toString())
-                + "\nServer: " + RemoteFile.visible(remote));
+        var folders = new Label(tr("syncPane.here", RemoteFile.visible(local.toString()))
+                + "\n" + tr("syncPane.there", RemoteFile.visible(remote)));
         folders.setWrapText(true);
         folders.setMinHeight(USE_PREF_SIZE);
         var options = new FlowPane(12, 6, direction, sizeOnly, delete, compare);
@@ -127,8 +129,8 @@ final class SyncPane extends VBox {
         summary.setMinHeight(USE_PREF_SIZE);
         summary.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(summary, Priority.ALWAYS);
-        var bottom = new HBox(6, summary, button("Seleziona tutto", "sync-all", () -> choose(true)),
-                button("Deseleziona tutto", "sync-none", () -> choose(false)), apply);
+        var bottom = new HBox(6, summary, button(tr("syncPane.all"), "sync-all", () -> choose(true)),
+                button(tr("syncPane.none"), "sync-none", () -> choose(false)), apply);
         bottom.setAlignment(Pos.CENTER_LEFT);
         getChildren().addAll(top, folders, options, table, bottom);
         clear();
@@ -152,11 +154,11 @@ final class SyncPane extends VBox {
         check.setMaxWidth(40);
         check.setSortable(false);
         table.getColumns().add(check);
-        addColumn("Azione", 170, row -> action(row.difference));
-        addColumn("Percorso", 260, row ->
+        addColumn(tr("syncPane.action"), 170, row -> action(row.difference));
+        addColumn(tr("syncPane.path"), 260, row ->
                 RemoteFile.visible(row.difference.path()) + (row.difference.folder() ? "/" : ""));
-        addColumn("Origine", 190, row -> describe(row.difference.source()));
-        addColumn("Destinazione", 190, row -> describe(row.difference.target()));
+        addColumn(tr("syncPane.source"), 190, row -> describe(row.difference.source()));
+        addColumn(tr("syncPane.target"), 190, row -> describe(row.difference.target()));
     }
 
     private void addColumn(String title, double width, Function<Row, String> text) {
@@ -169,17 +171,17 @@ final class SyncPane extends VBox {
 
     private static String action(Difference difference) {
         return switch (difference.kind()) {
-            case NEW -> difference.folder() ? "Crea la cartella" : "Copia";
-            case CHANGED -> "Sostituisci";
-            case TARGET_NEWER -> "Sostituisci uno più recente";
-            case EXTRA -> "Elimina";
-            case CONFLICT -> "Tipi diversi: nessuna azione";
+            case NEW -> difference.folder() ? tr("syncPane.createFolder") : tr("syncPane.copy");
+            case CHANGED -> tr("syncPane.replace");
+            case TARGET_NEWER -> tr("syncPane.replaceNewer");
+            case EXTRA -> tr("common.delete");
+            case CONFLICT -> tr("syncPane.conflict");
         };
     }
 
     private static String describe(Optional<FileEntry> entry) {
-        return entry.map(found -> found.folder() ? "Cartella"
-                : TransferRow.size(found.size()) + ", " + DATE.format(found.modified())).orElse("Manca");
+        return entry.map(found -> found.folder() ? tr("syncPane.folder")
+                : TransferRow.size(found.size()) + ", " + DATE.format(found.modified())).orElse(tr("syncPane.missing"));
     }
 
     /** Old results do not match the new options. */
@@ -188,7 +190,7 @@ final class SyncPane extends VBox {
         comparison = null;
         compare.setDisable(false);
         table.getItems().clear();
-        placeholder.setText("Premi Confronta: per ora non cambia nulla");
+        placeholder.setText(tr("syncPane.start"));
         update();
     }
 
@@ -198,8 +200,8 @@ final class SyncPane extends VBox {
         var chosenDirection = direction.getValue();
         boolean onlySizes = sizeOnly.isSelected();
         compare.setDisable(true);
-        placeholder.setText("Confronto in corso…");
-        files.request(found -> files.log().get("Confronta cartelle", local + " ↔ " + remote,
+        placeholder.setText(tr("syncPane.comparing"));
+        files.request(found -> files.log().get(tr("syncPane.compareFolders"), local + " ↔ " + remote,
                 () -> FolderComparison.compare(found, local, remote, chosenDirection, onlySizes)), result -> {
             if (number == lastComparison) {
                 comparison = result;
@@ -209,7 +211,7 @@ final class SyncPane extends VBox {
         }, problem -> {
             if (number == lastComparison) {
                 clear();
-                files.showProblem("Confronto non riuscito: " + problem);
+                files.showProblem(tr("syncPane.failed", problem));
             }
         });
     }
@@ -232,8 +234,8 @@ final class SyncPane extends VBox {
                     });
                     return row;
                 }).toList());
-        placeholder.setText(comparison.differences().isEmpty() ? "Le due cartelle sono uguali"
-                : "Ci sono differenze solo nella destinazione, che per ora non si eliminano");
+        placeholder.setText(comparison.differences().isEmpty() ? tr("syncPane.same")
+                : tr("syncPane.onlyExtra"));
         update();
     }
 
@@ -253,11 +255,10 @@ final class SyncPane extends VBox {
 
     private void update() {
         var chosen = chosen();
-        apply.setText("Sincronizza (" + chosen.size() + ")");
+        apply.setText(tr("syncPane.applyCount", chosen.size()));
         apply.setDisable(chosen.isEmpty());
-        summary.setText(comparison == null ? "" : "Differenze: " + comparison.differences().size() + ", di cui "
-                + count(comparison.differences(), Kind.EXTRA) + " solo nella destinazione. Uguali: "
-                + comparison.equal() + ". Link e file speciali ignorati: " + comparison.ignored());
+        summary.setText(comparison == null ? "" : tr("syncPane.summary", comparison.differences().size(),
+                count(comparison.differences(), Kind.EXTRA), comparison.equal(), comparison.ignored()));
     }
 
     private void apply() {
@@ -266,19 +267,16 @@ final class SyncPane extends VBox {
             return;
         }
         boolean upload = comparison.direction() == Direction.UPLOAD;
-        var here = "Questo computer: " + RemoteFile.visible(comparison.local().toString());
-        var there = "Server: " + RemoteFile.visible(comparison.remote());
+        var here = tr("syncPane.here", RemoteFile.visible(comparison.local().toString()));
+        var there = tr("syncPane.there", RemoteFile.visible(comparison.remote()));
         long deletions = count(chosen, Kind.EXTRA);
         long newer = count(chosen, Kind.TARGET_NEWER);
-        var question = "Origine\n" + (upload ? here : there) + "\n\nDestinazione, che verrà modificata\n"
-                + (upload ? there : here)
-                + "\n\nNuovi: " + count(chosen, Kind.NEW)
-                + "\nDa sostituire: " + (count(chosen, Kind.CHANGED) + newer)
-                + (newer > 0 ? ", di cui più recenti nella destinazione: " + newer : "")
-                + "\nDa eliminare definitivamente: " + deletions
-                + "\n\nNon si può annullare. Ciò che è cambiato dopo il confronto viene saltato.";
+        long replaced = count(chosen, Kind.CHANGED) + newer;
+        var question = tr("syncPane.confirm", upload ? here : there, upload ? there : here, count(chosen, Kind.NEW),
+                newer > 0 ? tr("syncPane.toReplaceNewer", replaced, newer) : tr("syncPane.toReplace", replaced),
+                deletions);
         if (dialogs.confirm(question,
-                deletions > 0 ? "Sincronizza ed elimina" : "Sincronizza")) {
+                deletions > 0 ? tr("syncPane.applyAndDelete") : tr("syncPane.apply"))) {
             onApply.accept(comparison, chosen);
         }
     }

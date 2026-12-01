@@ -12,6 +12,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.util.Subscription;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** A terminal with the header used to identify, drag and manage it. */
 final class PaneFrame extends BorderPane {
 
@@ -32,12 +34,13 @@ final class PaneFrame extends BorderPane {
         this.terminal = terminal;
 
         titleChanges = terminal.titleProperty().subscribe((_, _) -> onTitleChange.run());
-        title.textProperty().bind(terminal.titleProperty().map(text -> text.isEmpty() ? "Terminale" : text));
+        title.textProperty().bind(terminal.titleProperty()
+                .map(text -> text.isEmpty() ? tr("paneFrame.terminal") : text));
         title.setMaxWidth(Double.MAX_VALUE);
         title.setMinWidth(0);
         HBox.setHgrow(title, Priority.ALWAYS);
         menuButton.setFocusTraversable(false);
-        menuButton.setAccessibleText("Menu del pannello");
+        menuButton.setAccessibleText(tr("paneFrame.menu"));
         header = new HBox(title, menuButton);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("pane-header");
@@ -78,7 +81,7 @@ final class PaneFrame extends BorderPane {
 
     String title() {
         var title = terminal.titleProperty().get();
-        return title.isEmpty() ? "Terminale" : title;
+        return title.isEmpty() ? tr("paneFrame.terminal") : title;
     }
 
     void setActive(boolean active) {

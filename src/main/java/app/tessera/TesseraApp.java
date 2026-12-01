@@ -2,6 +2,8 @@ package app.tessera;
 
 import app.tessera.backup.Backup;
 import app.tessera.backup.BackupService;
+import app.tessera.i18n.Language;
+import app.tessera.i18n.Texts;
 import app.tessera.profile.KeyFolder;
 import app.tessera.files.LocalPrograms;
 import app.tessera.files.PartialFiles;
@@ -69,6 +71,8 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Application entry point: creates the services and the main windows. */
 public final class TesseraApp extends Application {
 
@@ -80,7 +84,18 @@ public final class TesseraApp extends Application {
     private static final javafx.util.Duration LAYOUT_SAVE_DELAY = javafx.util.Duration.seconds(1);
 
     static void main(String[] args) {
+        Texts.use(language());
         launch(TesseraApp.class, args);
+    }
+
+    /** Read before everything else. If it cannot be, {@link #start} shows the problem. */
+    private static Language language() {
+        try {
+            return new SettingsStore(SettingsStore.defaultFile()).load().language();
+        } catch (IOException e) {
+            LOG.warn("Could not read the language", e);
+            return Language.SYSTEM;
+        }
     }
 
     private final Vault vault = new Vault(Vault.defaultFile());
@@ -133,15 +148,15 @@ public final class TesseraApp extends Application {
         saveLayout.setOnFinished(_ -> saveLayout());
         mainWindows.forEach(window -> window.workspace().setOnChange(saveLayout::playFromStart));
         LOG.info("Tessera started");
-        settingsProblem.ifPresent(problem -> showError(stage, "Impossibile leggere le impostazioni",
-                problem + "\n\nTessera usa quelle predefinite. Il file non è stato modificato."));
+        settingsProblem.ifPresent(problem -> showError(stage, tr("app.settingsUnreadable"),
+                tr("app.settingsUnreadableDetails", problem)));
     }
 
     // --- Main windows ---
 
     private MainWindow openWindow(Stage stage) {
         var workspace = new WorkspaceView(sessions.local(), Appearance.defaults(),
-                question -> confirm(stage, question, "Chiudi"), stage::close);
+                question -> confirm(stage, question, tr("common.close")), stage::close);
         workspace.setFileTools(fileTools);
         workspace.setWindows(windows);
         workspace.addCommand(Command.HOSTS, this::showHosts);
@@ -213,8 +228,7 @@ public final class TesseraApp extends Application {
     /** Closes every window, asking once. Unlike closing them one by one, all of them will open again. */
     private void quit() {
         long busy = mainWindows.stream().mapToLong(window -> window.workspace().countBusy()).sum();
-        if (busy > 0 && !confirm(current().stage(), "Pannelli con programmi o connessioni attive in tutte le "
-                + "finestre: " + busy + ". Chiudere Tessera?", "Chiudi")) {
+        if (busy > 0 && !confirm(current().stage(), tr("app.confirmQuit", busy), tr("common.close"))) {
             return;
         }
         saveLayout.stop();
@@ -265,8 +279,8 @@ public final class TesseraApp extends Application {
             store = openHosts();
         } catch (IOException e) {
             LOG.warn("Could not read the hosts", e);
-            showError(owner, "Impossibile leggere gli host salvati",
-                    e.getMessage() + "\n\nIl file non è stato modificato.");
+            showError(owner, tr("app.hostsUnreadable"),
+                    tr("app.fileUnchanged", e.getMessage()));
             return;
         }
         var window = new Stage();
@@ -280,7 +294,7 @@ public final class TesseraApp extends Application {
                 profile -> connect(target -> target.openFiles(sessions.saved(profile))),
                 host -> connect(target -> target.openTab(sessions.quick(host))));
         window.initOwner(owner);
-        window.setTitle("Connessioni - Tessera");
+        window.setTitle(tr("app.hostsTitle"));
         window.setScene(themes.install(new Scene(hosts, 620, 560)));
         hostsPane = hosts;
         hostsStore = store;
@@ -340,11 +354,11 @@ public final class TesseraApp extends Application {
         var colors = new ColorsPane(settings.colors(),
                 owner.getScene().getPreferences().getColorScheme() == ColorScheme.DARK,
                 changed -> applySettings(settings.withColors(changed)),
-                question -> confirm(window, question, "Elimina"));
+                question -> confirm(window, question, tr("common.delete")));
         var credentials = new CredentialsPane(vault,
                 id -> ProfileStore.open(ProfileStore.defaultFile()).usersOf(id),
                 System.getProperty("user.name"), current -> chooseKey(window, current),
-                question -> confirm(window, question, "Elimina"));
+                question -> confirm(window, question, tr("common.delete")));
         var backup = new BackupPane(new BackupService(new AppData(), vault), vault,
                 name -> chooseBackupTarget(window, name), () -> chooseBackup(window));
         var cloud = new CloudPane(cloudSync, vault, () -> showCredentials(owner),
@@ -353,7 +367,7 @@ public final class TesseraApp extends Application {
         colorsPane = colors;
         settingsTabs = new SettingsTabs(preferences, colors, credentials, backup, cloud);
         window.initOwner(owner);
-        window.setTitle("Impostazioni - Tessera");
+        window.setTitle(tr("app.settingsTitle"));
         window.setScene(themes.install(new Scene(settingsTabs, 620, 660)));
         window.setOnHidden(_ -> {
             credentials.close();
@@ -503,15 +517,15 @@ public final class TesseraApp extends Application {
 
     private static Optional<Path> chooseTabbyFile(Stage owner) {
         var chooser = new FileChooser();
-        chooser.setTitle("Scegli la configurazione di Tabby");
+        chooser.setTitle(tr("app.chooseTabby"));
         chooser.getExtensionFilters().addAll(
-                new FileChooser.ExtensionFilter("Configurazione di Tabby", "*.yaml", "*.yml"),
-                new FileChooser.ExtensionFilter("Tutti i file", "*"));
+                new FileChooser.ExtensionFilter(tr("app.tabbyFilter"), "*.yaml", "*.yml"),
+                new FileChooser.ExtensionFilter(tr("app.allFiles"), "*"));
         return Optional.ofNullable(chooser.showOpenDialog(owner)).map(File::toPath);
     }
 
     private static Optional<Path> chooseBackupTarget(Stage owner, String name) {
-        var chooser = backupChooser("Esporta i dati di Tessera");
+        var chooser = backupChooser(tr("app.exportTitle"));
         chooser.setInitialDirectory(
                 DocumentsFolder.find(System.getenv(), Path.of(System.getProperty("user.home"))).toFile());
         chooser.setInitialFileName(name);
@@ -519,21 +533,21 @@ public final class TesseraApp extends Application {
     }
 
     private static Optional<Path> chooseBackup(Stage owner) {
-        return Optional.ofNullable(backupChooser("Scegli il backup").showOpenDialog(owner)).map(File::toPath);
+        return Optional.ofNullable(backupChooser(tr("app.chooseBackup")).showOpenDialog(owner)).map(File::toPath);
     }
 
     private static FileChooser backupChooser(String title) {
         var chooser = new FileChooser();
         chooser.setTitle(title);
         chooser.getExtensionFilters().addAll(
-                new FileChooser.ExtensionFilter("Backup di Tessera", "*" + Backup.EXTENSION),
-                new FileChooser.ExtensionFilter("Tutti i file", "*"));
+                new FileChooser.ExtensionFilter(tr("app.backupFilter"), "*" + Backup.EXTENSION),
+                new FileChooser.ExtensionFilter(tr("app.allFiles"), "*"));
         return chooser;
     }
 
     private static Optional<Path> chooseKey(Stage owner, String current) {
         var chooser = new FileChooser();
-        chooser.setTitle("Scegli la chiave privata");
+        chooser.setTitle(tr("app.chooseKey"));
         KeyFolder.of(current, Path.of(System.getProperty("user.home")))
                 .ifPresent(folder -> chooser.setInitialDirectory(folder.toFile()));
         return Optional.ofNullable(chooser.showOpenDialog(owner)).map(File::toPath);
@@ -541,7 +555,7 @@ public final class TesseraApp extends Application {
 
     private boolean confirm(Stage owner, String question, String action) {
         var proceed = new ButtonType(action, ButtonBar.ButtonData.OK_DONE);
-        var keep = new ButtonType("Annulla", ButtonBar.ButtonData.CANCEL_CLOSE);
+        var keep = new ButtonType(tr("common.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE);
         var alert = new Alert(Alert.AlertType.CONFIRMATION, question, proceed, keep);
         alert.initOwner(owner);
         themes.install(alert.getDialogPane().getScene());

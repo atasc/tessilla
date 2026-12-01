@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Ports forwarded through one connection, which closes them when it ends. Starting and stopping
  * can wait for the server; reading the list never does.
@@ -108,13 +110,13 @@ public final class PortForwards {
 
     private static String explain(PortForward forward, Exception error) {
         if (forward.kind() == PortForward.Kind.REMOTE) {
-            return "Il server non ha aperto la porta: potrebbe essere occupata o non permessa";
+            return tr("portForwards.remoteFailed");
         }
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof BindException) {
-                return "La porta è occupata o non si può usare su questo computer";
+                return tr("portForwards.portInUse");
             }
         }
-        return "Non è stato possibile aprire la porta";
+        return tr("portForwards.failed");
     }
 }

@@ -22,6 +22,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * The differences between a local and a remote folder, and how to make the second like the first.
  * Nothing changes until {@link #apply}, which does only what was chosen, and leaves out everything
@@ -235,7 +237,7 @@ public final class FolderComparison {
         var copies = chosen.stream().filter(difference -> difference.kind() != Kind.EXTRA).toList();
         var deletions = chosen.stream().filter(difference -> difference.kind() == Kind.EXTRA)
                 .sorted(Comparator.comparing(Difference::path).reversed()).toList();
-        return queue.run(direction, "sincronizzazione", (files, transfer) -> {
+        return queue.run(direction, tr("folderComparison.sync"), (files, transfer) -> {
             var steps = steps(copies);
             checkPlaces(files, transfer, copies);
             return new Plan(steps, 0);
@@ -243,10 +245,10 @@ public final class FolderComparison {
             for (var difference : deletions) {
                 transfer.checkRunning();
                 checkPlaces(files, transfer, List.of(difference));
-                var operation = queue.log().start("Elimina", direction == Direction.UPLOAD
+                var operation = queue.log().start(tr("common.delete"), direction == Direction.UPLOAD
                         ? remotePath(difference.path()) : localPath(difference.path()).toString());
                 var outcome = OperationLog.Outcome.FAILED;
-                var detail = "Eliminazione interrotta o non riuscita";
+                var detail = tr("folderComparison.notDeleted");
                 try {
                     boolean deleted = delete(files, difference);
                     outcome = deleted ? OperationLog.Outcome.DONE : OperationLog.Outcome.SKIPPED;
@@ -318,7 +320,7 @@ public final class FolderComparison {
     }
 
     private static FilesException changed(String path) {
-        return new FilesException("Questa cartella è cambiata dopo il confronto: " + RemoteFile.visible(path));
+        return new FilesException(tr("folderComparison.changed", RemoteFile.visible(path)));
     }
 
     /** Returns false, without deleting, if it is not the same as before or the folder is not empty. */

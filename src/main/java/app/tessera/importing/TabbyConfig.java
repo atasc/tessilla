@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static app.tessera.i18n.Texts.tr;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
@@ -36,7 +37,6 @@ public final class TabbyConfig {
     private static final String DEFAULT_USER = "root";
     private static final String SSH = "ssh";
     private static final String COLORS = "terminalColorScheme";
-    private static final String UNNAMED_COLORS = "Schema di Tabby";
     private static final String FILE_PREFIX = "file://";
     private static final List<String> PROXIES = List.of("proxyCommand", "socksProxyHost", "httpProxyHost");
 
@@ -65,7 +65,7 @@ public final class TabbyConfig {
 
     public static TabbyConfig load(Path file) throws IOException {
         if (Files.size(file) > MAX_FILE_BYTES) {
-            throw new IOException("Il file di Tabby è troppo grande");
+            throw new IOException(tr("tabbyConfig.tooLarge"));
         }
         // Only plain data is created. The limits stop small files that would expand to huge ones.
         var settings = LoadSettings.builder()
@@ -80,7 +80,7 @@ public final class TabbyConfig {
         } catch (YamlEngineException | ClassCastException | StackOverflowError _) {
             // The message could quote a password, so it is not kept.
         }
-        throw new IOException("Il file non è una configurazione di Tabby valida");
+        throw new IOException(tr("tabbyConfig.invalid"));
     }
 
     /** Whether the profiles themselves are encrypted, so a passphrase is needed to read them. */
@@ -100,7 +100,7 @@ public final class TabbyConfig {
      */
     public ImportResult read(Optional<String> passphrase, String localUser) throws IOException {
         if (isEncrypted() && passphrase.isEmpty()) {
-            throw new IOException("La configurazione di Tabby è cifrata: serve la passphrase del suo vault");
+            throw new IOException(tr("tabbyConfig.encrypted"));
         }
         Map<?, ?> vault = passphrase.isPresent() && contents.get("vault") instanceof Map<?, ?> stored
                 ? TabbyVault.decrypt(stored, passphrase.get())
@@ -172,16 +172,15 @@ public final class TabbyConfig {
                 try {
                     hosts.put(key, host(key, name, profile));
                 } catch (Unsupported | IllegalArgumentException e) {
-                    warnings.add((name.isEmpty() ? "Un profilo senza nome" : name)
-                            + " non è stato importato: " + e.getMessage());
+                    warnings.add(name.isEmpty() ? tr("tabbyConfig.unnamedNotImported", e.getMessage())
+                            : tr("tabbyConfig.notImported", name, e.getMessage()));
                 }
             }
             if (others > 0) {
-                warnings.add("Profili non SSH ignorati: " + others);
+                warnings.add(tr("tabbyConfig.notSsh", others));
             }
             if (!list(map(config.get("ssh")).get("connections")).isEmpty()) {
-                warnings.add("Ci sono connessioni di una vecchia versione di Tabby: aprile prima con una versione "
-                        + "aggiornata, poi ripeti l'importazione");
+                warnings.add(tr("tabbyConfig.oldVersion"));
             }
             removeUnusable(hosts);
             return new ImportResult(List.copyOf(hosts.values()), List.copyOf(warnings));
@@ -197,8 +196,7 @@ public final class TabbyConfig {
                 }).toList();
                 unusable.forEach(host -> {
                     hosts.remove(host.key());
-                    warnings.add(host.name() + " non è stato importato: il suo jump host manca, non si può "
-                            + "importare o ne richiede un altro");
+                    warnings.add(tr("tabbyConfig.jumpUnusable", host.name()));
                 });
                 removed = !unusable.isEmpty();
             } while (removed);
@@ -208,7 +206,7 @@ public final class TabbyConfig {
             var options = options(profile);
             for (var proxy : PROXIES) {
                 if (!text(options.get(proxy)).isEmpty()) {
-                    throw new Unsupported("usa un proxy, che Tessera non supporta");
+                    throw new Unsupported(tr("tabbyConfig.proxy"));
                 }
             }
             var notes = new ArrayList<String>();
@@ -218,13 +216,13 @@ public final class TabbyConfig {
             var keyFile = keyFile(options, address, user, notes);
             var auth = auth(options, keyFile, notes);
             if (Boolean.TRUE.equals(options.get("agentForward"))) {
-                notes.add("L'inoltro dell'agent resta disattivato");
+                notes.add(tr("tabbyConfig.agentForwarding"));
             }
             if (Boolean.TRUE.equals(options.get("x11"))) {
-                notes.add("X11 non è supportato");
+                notes.add(tr("tabbyConfig.x11"));
             }
             if (!list(options.get("scripts")).isEmpty()) {
-                notes.add("Gli script di accesso non vengono importati");
+                notes.add(tr("tabbyConfig.scripts"));
             }
             // Checks the address, the port and the user.
             var checked = new SshHost(address, port, user, AuthMethod.AUTO, Optional.empty());
@@ -262,11 +260,11 @@ public final class TabbyConfig {
             var scheme = map(value.get());
             var name = text(scheme.get("name"));
             try {
-                return Optional.of(new TerminalColors(name.isEmpty() ? UNNAMED_COLORS : name,
+                return Optional.of(new TerminalColors(name.isEmpty() ? tr("tabbyConfig.unnamedColors") : name,
                         text(scheme.get("foreground")), text(scheme.get("background")), text(scheme.get("cursor")),
                         list(scheme.get("colors")).stream().map(TabbyConfig::text).toList()));
             } catch (IllegalArgumentException _) {
-                notes.add("Lo schema colori non è valido: si usa quello delle impostazioni");
+                notes.add(tr("tabbyConfig.badColors"));
                 return Optional.empty();
             }
         }
@@ -278,7 +276,7 @@ public final class TabbyConfig {
             try {
                 return Integer.parseInt(text(value));
             } catch (NumberFormatException _) {
-                throw new Unsupported("la porta non è valida");
+                throw new Unsupported(tr("tabbyConfig.badPort"));
             }
         }
 
@@ -288,10 +286,10 @@ public final class TabbyConfig {
             }
             var user = text(options.get("user"));
             if (user.startsWith("$")) {
-                throw new Unsupported("l'utente è una variabile d'ambiente");
+                throw new Unsupported(tr("tabbyConfig.userVariable"));
             }
             if (user.isEmpty()) {
-                notes.add("Tabby chiede l'utente a ogni connessione: qui si usa " + localUser);
+                notes.add(tr("tabbyConfig.localUser", localUser));
                 return localUser;
             }
             return user;
@@ -305,11 +303,11 @@ public final class TabbyConfig {
                 if (path.startsWith("/") || path.startsWith("~/")) {
                     usable.add(path);
                 } else if (!path.isEmpty()) {
-                    notes.add("Una chiave privata non è un file su questo computer, quindi va scelta di nuovo");
+                    notes.add(tr("tabbyConfig.keyNotFile"));
                 }
             }
             if (usable.size() > 1) {
-                notes.add("Delle " + usable.size() + " chiavi private si usa solo la prima");
+                notes.add(tr("tabbyConfig.firstKey", usable.size()));
             }
             return usable.isEmpty() ? "" : usable.getFirst();
         }
@@ -321,7 +319,7 @@ public final class TabbyConfig {
                 case "keyboardInteractive" -> AuthMethod.KEYBOARD_INTERACTIVE;
                 case "publicKey" -> {
                     if (keyFile.isEmpty()) {
-                        notes.add("Non c'è una chiave da usare: l'accesso diventa automatico");
+                        notes.add(tr("tabbyConfig.noKey"));
                         yield AuthMethod.AUTO;
                     }
                     yield AuthMethod.KEY;
@@ -342,7 +340,7 @@ public final class TabbyConfig {
             if (auth == AuthMethod.PASSWORD || auth == AuthMethod.AUTO && keyFile.isEmpty()) {
                 return found;
             }
-            notes.add("La password salvata non viene importata, perché l'host usa un altro tipo di accesso");
+            notes.add(tr("tabbyConfig.passwordSkipped"));
             return Optional.empty();
         }
 
@@ -371,7 +369,7 @@ public final class TabbyConfig {
                             dynamic ? "" : text(forward.get("targetAddress")),
                             dynamic ? 0 : Integer.parseInt(text(forward.get("targetPort")))));
                 } catch (IllegalArgumentException _) {
-                    notes.add("Una porta inoltrata non è valida");
+                    notes.add(tr("tabbyConfig.badForward"));
                 }
             }
             return List.copyOf(forwards);

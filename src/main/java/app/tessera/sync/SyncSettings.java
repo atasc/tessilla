@@ -9,6 +9,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Where the preferences are synchronized. User and password are in the vault.
  *
@@ -32,11 +34,10 @@ public record SyncSettings(boolean enabled, String url, String folder, UUID cred
         checkUrl(url);
         segments(folder);
         if (credential == null) {
-            throw new IllegalArgumentException("Scegli una credenziale con password");
+            throw new IllegalArgumentException(tr("syncSettings.credentialMissing"));
         }
         if (intervalSeconds < MIN_INTERVAL || intervalSeconds > MAX_INTERVAL) {
-            throw new IllegalArgumentException("L'intervallo deve essere tra " + MIN_INTERVAL + " e "
-                    + MAX_INTERVAL + " secondi");
+            throw new IllegalArgumentException(tr("syncSettings.intervalRange", MIN_INTERVAL, MAX_INTERVAL));
         }
     }
 
@@ -69,7 +70,7 @@ public record SyncSettings(boolean enabled, String url, String folder, UUID cred
             var resolved = new URI(base.getScheme(), null, base.getHost(), base.getPort(), path, null, null);
             return URI.create(resolved.toASCIIString());
         } catch (URISyntaxException e) {
-            throw new IllegalArgumentException("Indirizzo del server non valido", e);
+            throw new IllegalArgumentException(tr("syncSettings.invalidUrl"), e);
         }
     }
 
@@ -78,17 +79,17 @@ public record SyncSettings(boolean enabled, String url, String folder, UUID cred
         try {
             uri = new URI(text);
         } catch (URISyntaxException e) {
-            throw new IllegalArgumentException("Indirizzo del server non valido", e);
+            throw new IllegalArgumentException(tr("syncSettings.invalidUrl"), e);
         }
         if (uri.getHost() == null || uri.getScheme() == null) {
-            throw new IllegalArgumentException("Scrivi l'indirizzo completo, per esempio https://webdav.esempio.it");
+            throw new IllegalArgumentException(tr("syncSettings.incompleteUrl"));
         }
         if (uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null) {
-            throw new IllegalArgumentException("L'indirizzo non può contenere utente, password, ? o #");
+            throw new IllegalArgumentException(tr("syncSettings.forbiddenUrl"));
         }
         boolean local = uri.getScheme().equalsIgnoreCase("http") && LOOPBACK.contains(uri.getHost());
         if (!uri.getScheme().equalsIgnoreCase("https") && !local) {
-            throw new IllegalArgumentException("Usa un indirizzo https: senza, la password non sarebbe protetta");
+            throw new IllegalArgumentException(tr("syncSettings.needsHttps"));
         }
     }
 
@@ -96,7 +97,7 @@ public record SyncSettings(boolean enabled, String url, String folder, UUID cred
         var segments = Stream.of(folder.split("/")).filter(part -> !part.isEmpty()).toList();
         if (segments.stream().anyMatch(part -> part.equals(".") || part.equals("..") || part.indexOf('\\') >= 0
                 || part.chars().anyMatch(Character::isISOControl))) {
-            throw new IllegalArgumentException("Cartella non valida");
+            throw new IllegalArgumentException(tr("syncSettings.invalidFolder"));
         }
         return segments;
     }

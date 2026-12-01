@@ -32,6 +32,8 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** The files of this computer, beside the remote ones. Use on the JavaFX thread only. */
 final class LocalFilesPane extends VBox implements AutoCloseable {
 
@@ -51,8 +53,6 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
     private interface Change {
         void run() throws FilesException;
     }
-
-    private static final String HERE = " (questo computer)";
 
     private final FileDialogs dialogs;
     private final OperationLog log;
@@ -81,7 +81,7 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
         this.log = log;
         this.onMessage = onMessage;
         path.setId("local-path");
-        path.setAccessibleText("Cartella locale");
+        path.setAccessibleText(tr("localFilesPane.path"));
         path.setOnAction(_ -> openTyped());
         var favorites = new PlacesButton("local-places", new PlacesButton.Store() {
             @Override
@@ -102,17 +102,21 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
                 () -> FilesPane.type(path), onMessage);
         bar = new FolderBar("local", favorites, chosen -> open(Path.of(chosen)), this::goUp,
                 () -> open(home()), this::refresh);
-        var upload = Icons.button(FontAwesomeSolid.UPLOAD, "local-upload", "Carica sul server (F5)", onUpload);
+        var upload = Icons.button(FontAwesomeSolid.UPLOAD, "local-upload", tr("localFilesPane.upload"), onUpload);
         upload.disableProperty().bind(table.selectedCount().isEqualTo(0).or(remoteReady.not()));
-        var rename = Icons.button(FontAwesomeSolid.I_CURSOR, "local-rename", "Rinomina (F2)", this::rename);
+        var rename = Icons.button(FontAwesomeSolid.I_CURSOR, "local-rename", tr("localFilesPane.renameButton"),
+                this::rename);
         rename.disableProperty().bind(table.selectedCount().isNotEqualTo(1));
-        var delete = Icons.button(FontAwesomeSolid.TRASH, "local-delete", "Elimina (F8)", this::delete);
+        var delete = Icons.button(FontAwesomeSolid.TRASH, "local-delete", tr("localFilesPane.deleteButton"),
+                this::delete);
         delete.disableProperty().bind(table.selectedCount().isEqualTo(0));
-        var newFile = Icons.button(FontAwesomeSolid.FILE, "local-new-file", "Nuovo file (Shift+F4)", this::makeFile);
+        var newFile = Icons.button(FontAwesomeSolid.FILE, "local-new-file",
+                tr("localFilesPane.newFileButton"), this::makeFile);
         newFile.setGraphic(Icons.icons(FontAwesomeSolid.FILE, FontAwesomeSolid.PLUS));
         var actions = new FlowPane(6, 6);
         Stream.of(upload,
-                Icons.button(FontAwesomeSolid.FOLDER_PLUS, "local-new-folder", "Nuova cartella (F7)", this::makeFolder),
+                Icons.button(FontAwesomeSolid.FOLDER_PLUS, "local-new-folder",
+                        tr("localFilesPane.newFolderButton"), this::makeFolder),
                 newFile, rename, delete)
                 .map(IconSlot::new).forEach(actions.getChildren()::add);
 
@@ -120,7 +124,7 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
         table.setPlaceholder(placeholder);
         table.setDetailed(true);
         VBox.setVgrow(table, Priority.ALWAYS);
-        var title = new Label("Questo computer");
+        var title = new Label(tr("localFilesPane.title"));
         title.getStyleClass().add("side-title");
         getChildren().addAll(title, bar, path, actions, table);
         getStyleClass().add("files-side");
@@ -192,47 +196,55 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
     }
 
     void makeFolder() {
-        make("Nuova cartella", "Crea cartella", "Cartella non creata. ", LocalFiles::makeFolder);
+        make(tr("localFilesPane.newFolder"), tr("localFilesPane.createFolder"), "localFilesPane.folderNotCreated",
+                LocalFiles::makeFolder);
     }
 
     void makeFile() {
-        make("Nuovo file", "Crea file", "File non creato. ", LocalFiles::makeFile);
+        make(tr("localFilesPane.newFile"), tr("localFilesPane.createFile"), "localFilesPane.fileNotCreated",
+                LocalFiles::makeFile);
     }
 
+    /** @param failure key of the text for a problem */
     private void make(String title, String action, String failure, Maker maker) {
         if (folder == null) {
             return;
         }
         var parent = folder;
-        dialogs.askName(title + " su questo computer", "")
+        dialogs.askName(title, "")
                 .ifPresent(name -> {
                     onMessage.accept("");
                     request(() -> {
-                        log.run(action, parent + "/" + name + HERE, () -> maker.make(parent, name));
+                        log.run(action, here(parent + "/" + name), () -> maker.make(parent, name));
                         return true;
                     }, _ -> open(folder, folder.equals(parent) ? name : ""), problem -> {
                         refresh();
-                        onMessage.accept(failure + problem);
+                        onMessage.accept(tr(failure, problem));
                     });
                 });
     }
 
     void rename() {
-        table.selectedOne().ifPresent(file -> dialogs.askName("Rinomina su questo computer", file.name())
-                .ifPresent(name -> change(() -> log.run("Rinomina", file.path() + " → " + name + HERE,
-                        () -> LocalFiles.rename(file, name)))));
+        table.selectedOne().ifPresent(file -> dialogs.askName(tr("localFilesPane.renameTitle"), file.name())
+                .ifPresent(name -> change(() -> log.run(tr("localFilesPane.rename"),
+                        here(file.path() + " → " + name), () -> LocalFiles.rename(file, name)))));
     }
 
     void delete() {
         var chosen = table.selected();
         if (!chosen.isEmpty() && dialogs.confirm(
-                FilesPane.deleteQuestion("Eliminare definitivamente da questo computer?", chosen), "Elimina")) {
+                FilesPane.deleteQuestion(tr("localFilesPane.confirmDelete"), chosen), tr("common.delete"))) {
             change(() -> {
                 for (var file : chosen) {
-                    log.run("Elimina", file.path() + HERE, () -> LocalFiles.delete(file));
+                    log.run(tr("common.delete"), here(file.path()), () -> LocalFiles.delete(file));
                 }
             });
         }
+    }
+
+    /** Distinguishes it from the remote files in the log. */
+    private static String here(Object target) {
+        return tr("localFilesPane.here", target);
     }
 
     private static Path home() {
@@ -246,7 +258,7 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
                     ? System.getProperty("user.home") + text.substring(1) : text);
             open(folder == null ? typed : folder.resolve(typed));
         } catch (InvalidPathException _) {
-            onMessage.accept("Percorso non valido");
+            onMessage.accept(tr("localFilesPane.badPath"));
         }
     }
 
@@ -257,9 +269,9 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
     /** @param toReveal name of a file to select, or an empty string */
     private void open(Path target, String toReveal) {
         int number = ++lastListing;
-        placeholder.setText("Caricamento…");
+        placeholder.setText(tr("localFilesPane.loading"));
         request(() -> {
-            return log.get("Apri cartella", target + HERE, () -> {
+            return log.get(tr("localFilesPane.openFolder"), here(target), () -> {
                 var resolved = LocalFiles.resolve(target);
                 return new Listing(resolved, LocalFiles.list(resolved));
             });
@@ -268,7 +280,7 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
                 folder = listing.folder();
                 path.setText(folder.toString());
                 bar.show(folder.toString());
-                placeholder.setText("La cartella è vuota");
+                placeholder.setText(tr("localFilesPane.empty"));
                 table.show(listing.files(), folder.getParent() != null);
                 table.reveal(toReveal);
             }
@@ -306,7 +318,7 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
                     answer(() -> onResult.accept(result));
                 } catch (FilesException | RuntimeException e) {
                     LOG.debug("Local file request failed", e);
-                    var text = e.getMessage() == null ? "Operazione non riuscita" : e.getMessage();
+                    var text = e.getMessage() == null ? tr("localFilesPane.failed") : e.getMessage();
                     answer(() -> onProblem.accept(text));
                 }
             });

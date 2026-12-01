@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.TreeSet;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Adds, changes, deletes and sorts the favorite folders of one side. It works on a copy: nothing
  * is saved here.
@@ -50,10 +52,10 @@ final class FavoritesEditor extends VBox {
         this.local = local;
         path.setId("favorite-path");
         path.setText(here);
-        path.setPromptText("Percorso completo, per esempio /etc/httpd");
+        path.setPromptText(tr("favoritesEditor.prompt"));
         // With this action, Enter does not press the button that saves and closes the window.
         path.setOnAction(_ -> shown().add());
-        var label = new Label("Cartella:");
+        var label = new Label(tr("favoritesEditor.folder"));
         label.setLabelFor(path);
         problem.setId("favorite-problem");
         problem.setWrapText(true);
@@ -68,10 +70,11 @@ final class FavoritesEditor extends VBox {
             getChildren().add(own);
         } else {
             shared = new Side("shared", start.shared());
-            own.moveTo(shared, "→ Condivisi", "Usa le cartelle selezionate con tutti gli host");
-            shared.moveTo(own, "→ Questo host", "Usa le cartelle selezionate solo con questo host");
-            tabs.getTabs().addAll(new Tab("Questo host", own), new Tab("Condivisi", shared));
-            tabs.getTabs().getLast().setTooltip(new Tooltip("Compaiono con tutti gli host"));
+            own.moveTo(shared, tr("favoritesEditor.toShared"), tr("favoritesEditor.toSharedHelp"));
+            shared.moveTo(own, tr("favoritesEditor.toOwn"), tr("favoritesEditor.toOwnHelp"));
+            tabs.getTabs().addAll(new Tab(tr("favoritesEditor.own"), own),
+                    new Tab(tr("favoritesEditor.shared"), shared));
+            tabs.getTabs().getLast().setTooltip(new Tooltip(tr("favoritesEditor.sharedHelp")));
             tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
             tabs.getSelectionModel().selectedItemProperty().subscribe((_, _) -> {
                 problem.setText("");
@@ -124,7 +127,7 @@ final class FavoritesEditor extends VBox {
             text = System.getProperty("user.home") + text.substring(1);
         }
         if (!text.startsWith("/")) {
-            throw new IllegalArgumentException("Scrivi un percorso completo, che inizia con /");
+            throw new IllegalArgumentException(tr("favoritesEditor.notAbsolute"));
         }
         while (text.length() > 1 && text.endsWith("/")) {
             text = text.substring(0, text.length() - 1);
@@ -150,7 +153,7 @@ final class FavoritesEditor extends VBox {
             list.setId("favorites-" + id);
             list.getItems().setAll(folders);
             list.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
-            list.setPlaceholder(new Label("Nessun preferito"));
+            list.setPlaceholder(new Label(tr("favoritesEditor.empty")));
             list.setCellFactory(_ -> new ListCell<>() {
                 {
                     setOnMouseClicked(event -> {
@@ -182,15 +185,14 @@ final class FavoritesEditor extends VBox {
             });
             HBox.setHgrow(list, Priority.ALWAYS);
 
-            change = button("Modifica", id + "-change", "Sostituisce la cartella selezionata con quella scritta sopra",
-                    this::change);
-            delete = button("Elimina", id + "-delete", "Elimina dai preferiti le cartelle selezionate (Canc). "
-                    + "Le cartelle vere restano dove sono", this::delete);
-            up = button("Su", id + "-up", "Sposta in su (Alt+↑)", () -> move(-1));
-            down = button("Giù", id + "-down", "Sposta in giù (Alt+↓)", () -> move(1));
-            sort = button("Ordina A-Z", id + "-sort", "Mette tutto l'elenco in ordine alfabetico", this::sort);
+            change = button(tr("common.edit"), id + "-change", tr("favoritesEditor.changeHelp"), this::change);
+            delete = button(tr("common.delete"), id + "-delete", tr("favoritesEditor.deleteHelp"), this::delete);
+            up = button(tr("favoritesEditor.up"), id + "-up", tr("favoritesEditor.upHelp"), () -> move(-1));
+            down = button(tr("favoritesEditor.down"), id + "-down", tr("favoritesEditor.downHelp"),
+                    () -> move(1));
+            sort = button(tr("favoritesEditor.sort"), id + "-sort", tr("favoritesEditor.sortHelp"), this::sort);
             buttons.getChildren().addAll(
-                    button("Aggiungi", id + "-add", "Aggiunge la cartella scritta sopra (Invio)", this::add),
+                    button(tr("favoritesEditor.add"), id + "-add", tr("favoritesEditor.addHelp"), this::add),
                     change, delete, up, down, sort);
             buttons.setMinWidth(USE_PREF_SIZE);
             buttons.setFillWidth(true);
@@ -267,7 +269,7 @@ final class FavoritesEditor extends VBox {
 
         private void checkNew(String folder) {
             if (list.getItems().contains(folder)) {
-                throw new IllegalArgumentException("Questa cartella è già nell'elenco");
+                throw new IllegalArgumentException(tr("favoritesEditor.repeated"));
             }
         }
 

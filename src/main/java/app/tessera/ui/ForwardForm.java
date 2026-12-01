@@ -12,6 +12,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.util.StringConverter;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Fields for one forwarded port. The rules are in {@link PortForward}. */
 final class ForwardForm extends GridPane {
 
@@ -33,9 +35,9 @@ final class ForwardForm extends GridPane {
             @Override
             public String toString(Kind value) {
                 return switch (value) {
-                    case LOCAL -> "Locale: da questo computer al server";
-                    case REMOTE -> "Remota: dal server a questo computer";
-                    case DYNAMIC -> "Dinamica: proxy SOCKS";
+                    case LOCAL -> tr("forwardForm.local");
+                    case REMOTE -> tr("forwardForm.remote");
+                    case DYNAMIC -> tr("forwardForm.dynamic");
                     case null -> "";
                 };
             }
@@ -46,11 +48,11 @@ final class ForwardForm extends GridPane {
             }
         });
         kind.setMaxWidth(Double.MAX_VALUE);
-        row("Tipo", kind);
-        row("In ascolto su", address(bindHost, bindPort));
+        row(tr("forwardForm.kind"), kind);
+        row(tr("forwardForm.listening"), address(bindHost, bindPort));
         var target = address(targetHost, targetPort);
         target.disableProperty().bind(kind.valueProperty().isEqualTo(Kind.DYNAMIC));
-        row("Destinazione", target);
+        row(tr("forwardForm.target"), target);
 
         kind.setId("forward-kind");
         bindHost.setId("forward-bind-host");
@@ -76,12 +78,12 @@ final class ForwardForm extends GridPane {
         try {
             return Integer.parseInt(field.getText().strip());
         } catch (NumberFormatException _) {
-            throw new IllegalArgumentException("Le porte devono essere tra 1 e 65535");
+            throw new IllegalArgumentException(tr("forwardForm.portRange"));
         }
     }
 
     private static HBox address(TextField host, TextField port) {
-        port.setPromptText("Porta");
+        port.setPromptText(tr("common.port"));
         port.setPrefColumnCount(6);
         port.setMinWidth(USE_PREF_SIZE);
         host.setMinWidth(0);

@@ -4,6 +4,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Colors of the terminals. The chosen schemes are whole copies, so they stay the same even if a
  * scheme of Tessera, or one of the user, later changes.
@@ -24,7 +26,7 @@ public record ColorSettings(TerminalColors light, TerminalColors dark, List<Term
         custom = List.copyOf(custom);
         var names = new HashSet<String>();
         if (!custom.stream().allMatch(scheme -> names.add(scheme.name().toLowerCase(Locale.ROOT)))) {
-            throw new IllegalArgumentException("Due schemi hanno lo stesso nome");
+            throw new IllegalArgumentException(tr("colorSettings.repeated"));
         }
     }
 

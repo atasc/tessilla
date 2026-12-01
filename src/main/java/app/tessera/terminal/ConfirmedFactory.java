@@ -7,6 +7,8 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Asks before opening the first session. The next ones are opened by the user, so they need no
  * confirmation.
@@ -25,7 +27,7 @@ public final class ConfirmedFactory implements TerminalSession.Factory {
     @Override
     public TerminalSession open(int columns, int rows, UserPrompts prompts) throws Exception {
         if (asked.compareAndSet(false, true) && !confirm(prompts)) {
-            throw new SessionCancelled("Non connesso");
+            throw new SessionCancelled(tr("confirmedFactory.notConnected"));
         }
         return factory.open(columns, rows, prompts);
     }

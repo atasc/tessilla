@@ -27,6 +27,8 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Creates, unlocks and edits the vault. Locking it closes any form and forgets what was typed. */
 public final class CredentialsPane extends BorderPane implements AutoCloseable {
 
@@ -68,7 +70,7 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
 
         list.setId("credential-list");
         list.setCellFactory(_ -> new Cell());
-        list.setPlaceholder(new Label("Nessuna credenziale"));
+        list.setPlaceholder(new Label(tr("credentialsPane.empty")));
         listPage = createListPage();
 
         error.setId("credential-error");
@@ -113,18 +115,17 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
     private void showCreation() {
         var password = passwordField("new-password");
         var repeated = passwordField("repeat-password");
-        var create = button("Crea il vault", "create-vault", () -> {
+        var create = button(tr("credentialsPane.create"), "create-vault", () -> {
             if (check(password, repeated)) {
                 var text = password.getText();
                 runSlowly(() -> vault.create(text));
             }
         });
         create.setDefaultButton(true);
-        showPage(page(title("Crea il vault"),
-                wrap(new Label("Il vault contiene le credenziali, cifrate con una password principale. "
-                        + "Se la dimentichi, non c'è modo di recuperarle.")),
-                new Label("Password principale (almeno " + Vault.MIN_PASSWORD_LENGTH + " caratteri)"), password,
-                new Label("Ripeti la password"), repeated, buttons(create)), () -> {
+        showPage(page(title(tr("credentialsPane.create")),
+                wrap(new Label(tr("credentialsPane.createHelp"))),
+                new Label(tr("credentialsPane.newMaster", Vault.MIN_PASSWORD_LENGTH)), password,
+                new Label(tr("credentialsPane.repeat")), repeated, buttons(create)), () -> {
             password.clear();
             repeated.clear();
         });
@@ -133,28 +134,29 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
 
     private void showUnlock() {
         var password = passwordField("master-password");
-        var unlock = button("Sblocca", "unlock-vault", () -> {
+        var unlock = button(tr("credentialsPane.unlock"), "unlock-vault", () -> {
             var text = password.getText();
             password.clear();
             runSlowly(() -> vault.unlock(text));
         });
         unlock.setDefaultButton(true);
-        showPage(page(title("Vault bloccato"), new Label("Password principale"), password, buttons(unlock)),
-                password::clear);
+        showPage(page(title(tr("credentialsPane.locked")), new Label(tr("credentialsPane.master")), password,
+                buttons(unlock)), password::clear);
         password.requestFocus();
     }
 
     private Node createListPage() {
         VBox.setVgrow(list, Priority.ALWAYS);
-        var edit = button("Modifica", "edit-credential", () -> showEditor(selected()));
-        var delete = button("Elimina", "delete-credential", () -> delete(selected()));
+        var edit = button(tr("common.edit"), "edit-credential", () -> showEditor(selected()));
+        var delete = button(tr("common.delete"), "delete-credential", () -> delete(selected()));
         var none = list.getSelectionModel().selectedItemProperty().isNull();
         edit.disableProperty().bind(none);
         delete.disableProperty().bind(none);
-        return page(title("Credenziali"), list,
-                new HBox(8, button("Nuova", "new-credential", () -> showEditor(null)), edit, delete, spacer(),
-                        button("Cambia password…", "change-password", this::showPasswordChange),
-                        button("Blocca", "lock-vault", vault::lock)));
+        return page(title(tr("credentialsPane.title")), list,
+                new HBox(8, button(tr("credentialsPane.new"), "new-credential", () -> showEditor(null)),
+                        edit, delete, spacer(),
+                        button(tr("credentialsPane.changePasswordMenu"), "change-password", this::showPasswordChange),
+                        button(tr("credentialsPane.lock"), "lock-vault", vault::lock)));
     }
 
     private void showList() {
@@ -186,15 +188,15 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
         // Leaving the list empties it, so remember what to select when coming back.
         var previous = selectedId();
         var editor = new CredentialEditor(credential, defaultUser, keyChooser);
-        var save = button("Salva", "save-credential", () -> attempt(() -> {
+        var save = button(tr("common.save"), "save-credential", () -> attempt(() -> {
             var changed = editor.toCredential();
             vault.save(changed);
             showList(changed.id());
         }));
         save.setDefaultButton(true);
-        showPage(page(title(credential == null ? "Nuova credenziale" : "Modifica credenziale"), editor,
-                wrap(new Label("Di una chiave si salvano solo il percorso e la passphrase: "
-                        + "il file resta dov'è.")),
+        showPage(page(title(credential == null
+                        ? tr("credentialsPane.newCredential") : tr("credentialsPane.editCredential")), editor,
+                wrap(new Label(tr("credentialsPane.keyHelp"))),
                 buttons(cancelButton(previous), save)), editor::clear);
         editor.focusFirst();
     }
@@ -204,7 +206,7 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
         var current = passwordField("current-password");
         var password = passwordField("new-password");
         var repeated = passwordField("repeat-password");
-        var change = button("Cambia password", "confirm-password", () -> {
+        var change = button(tr("credentialsPane.changePassword"), "confirm-password", () -> {
             if (check(password, repeated)) {
                 var old = current.getText();
                 var text = password.getText();
@@ -212,12 +214,11 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
             }
         });
         change.setDefaultButton(true);
-        showPage(page(title("Cambia la password principale"),
-                new Label("Password attuale"), current,
-                new Label("Nuova password (almeno " + Vault.MIN_PASSWORD_LENGTH + " caratteri)"), password,
-                new Label("Ripeti la nuova password"), repeated,
-                wrap(new Label("Le vecchie copie del vault, per esempio nei backup, si aprono ancora con la "
-                        + "vecchia password. Se qualcuno la conosce, cambia anche le password salvate.")),
+        showPage(page(title(tr("credentialsPane.changeTitle")),
+                new Label(tr("credentialsPane.currentPassword")), current,
+                new Label(tr("credentialsPane.newPassword", Vault.MIN_PASSWORD_LENGTH)), password,
+                new Label(tr("credentialsPane.repeatNew")), repeated,
+                wrap(new Label(tr("credentialsPane.oldCopies"))),
                 buttons(cancelButton(previous), change)), () -> {
             current.clear();
             password.clear();
@@ -231,10 +232,9 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
             var users = hosts.usersOf(credential.id()).stream().map(HostProfile::name)
                     .collect(Collectors.joining(", "));
             if (!users.isEmpty()) {
-                throw new IllegalArgumentException(
-                        "È usata da questi host: " + users + ". Prima scegli per loro un'altra credenziale");
+                throw new IllegalArgumentException(tr("credentialsPane.used", users));
             }
-            if (confirmation.test("Eliminare la credenziale \"" + credential.name() + "\"? Non si può annullare.")) {
+            if (confirmation.test(tr("credentialsPane.confirmDelete", credential.name()))) {
                 vault.delete(credential.id());
             }
         });
@@ -242,7 +242,7 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
 
     private boolean check(PasswordField password, PasswordField repeated) {
         boolean equal = password.getText().equals(repeated.getText());
-        error.setText(equal ? "" : "Le due password sono diverse");
+        error.setText(equal ? "" : tr("credentialsPane.different"));
         return equal;
     }
 
@@ -271,7 +271,7 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
             } catch (IllegalArgumentException | IOException e) {
                 problem = e;
             } catch (OutOfMemoryError _) {
-                problem = new IOException("Memoria insufficiente per aprire il vault");
+                problem = new IOException(tr("credentialsPane.noMemory"));
             }
             var result = problem;
             Platform.runLater(() -> {
@@ -296,7 +296,7 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
     }
 
     private Button cancelButton(UUID toSelect) {
-        var cancel = button("Annulla", "cancel-credential", () -> showList(toSelect));
+        var cancel = button(tr("common.cancel"), "cancel-credential", () -> showList(toSelect));
         cancel.setCancelButton(true);
         return cancel;
     }
@@ -350,7 +350,7 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
             super.updateItem(credential, empty);
             setText(empty || credential == null ? null : credential.name() + "   " + credential.user() + "   "
                     + switch (credential) {
-                        case Credential.PasswordCredential _ -> "password";
+                        case Credential.PasswordCredential _ -> tr("credentialsPane.withPassword");
                         case Credential.KeyCredential key -> key.keyFile();
                     });
         }

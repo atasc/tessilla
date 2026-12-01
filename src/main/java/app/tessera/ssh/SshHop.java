@@ -48,6 +48,8 @@ import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * An authenticated connection to one host. Each hop has its own client, so host keys and
  * credentials of a host can never be used for another one.
@@ -197,16 +199,14 @@ final class SshHop implements AutoCloseable {
             Thread.currentThread().interrupt();
             throw new SshCancelled();
         } catch (TimeoutException e) {
-            throw new SshUnreachable("L'indirizzo di " + host.host() + " non è stato trovato in tempo. "
-                    + "Controlla la rete, il DNS e l'eventuale VPN", e);
+            throw new SshUnreachable(tr("sshHop.lookupTimeout", host.host()), e);
         } catch (ExecutionException e) {
             throw e.getCause() instanceof IOException known ? known : new IOException(e.getCause());
         }
     }
 
     private SshUnreachable silent(Throwable cause) {
-        return new SshUnreachable("Il server " + host.address() + " non risponde. Controlla che sia acceso, "
-                + "che indirizzo e porta siano giusti e che rete ed eventuale VPN funzionino", cause);
+        return new SshUnreachable(tr("sshHop.noAnswer", host.address()), cause);
     }
 
     // --- Host key ---
@@ -222,21 +222,19 @@ final class SshHop implements AutoCloseable {
             switch (environment.knownHosts().check(host, key)) {
                 case TRUSTED -> { }
                 case UNKNOWN -> {
-                    prompts.ask(new Prompt("Host sconosciuto: " + host.address(),
-                            "Non ti sei mai collegato a questo host. Controlla che l'impronta sia quella giusta, "
-                                    + "per esempio chiedendola a chi lo gestisce.\n\n" + type + "\n" + fingerprint,
-                            List.of(), "Considera affidabile"));
+                    prompts.ask(new Prompt(tr("sshHop.unknownHost", host.address()),
+                            tr("sshHop.checkFingerprint", type, fingerprint),
+                            List.of(), tr("sshHop.trust")));
                     environment.knownHosts().add(host, key);
                 }
                 case CHANGED -> throw new HostKeyChanged(host, key, environment.knownHosts().keys(host));
-                case REVOKED -> throw new SshFailure("CHIAVE DELL'HOST REVOCATA: connessione a " + host.address()
-                        + " bloccata. Impronta: " + fingerprint);
+                case REVOKED -> throw new SshFailure(tr("sshHop.revoked", host.address(), fingerprint));
             }
             hostVerified = true;
             return true;
         } catch (IOException e) {
             fail(e instanceof SshFailure known ? known
-                    : new SshFailure("Impossibile verificare la chiave di " + host.address(), e));
+                    : new SshFailure(tr("sshHop.notVerified", host.address()), e));
             return false;
         }
     }
@@ -278,7 +276,7 @@ final class SshHop implements AutoCloseable {
         if (socket.isPresent()) {
             client.setAgentFactory(UnixAgent.factory(socket.get()));
         } else if (host.auth() == AuthMethod.AGENT) {
-            throw new SshFailure("Nessun agent SSH attivo: SSH_AUTH_SOCK non indica un socket esistente");
+            throw new SshFailure(tr("sshHop.noAgent"));
         }
     }
 
@@ -329,7 +327,7 @@ final class SshHop implements AutoCloseable {
 
     private List<KeyPair> loadChosenKey(SessionContext context, Path file) throws SshFailure {
         if (!Files.isReadable(file)) {
-            throw new SshFailure("Impossibile leggere la chiave " + file);
+            throw new SshFailure(tr("sshHop.unreadableKey", file));
         }
         var saved = host.secret().filter(secret -> !secret.isEmpty());
         var passphrase = saved.map(Secret::reveal).orElse(null);
@@ -347,21 +345,21 @@ final class SshHop implements AutoCloseable {
             } catch (IOException | GeneralSecurityException | RuntimeException e) {
                 // SSHD reports a wrong passphrase as a corrupted file: what matters is whether it asked for one.
                 if (!encrypted[0]) {
-                    throw new SshFailure("Formato della chiave " + file + " non supportato", e);
+                    throw new SshFailure(tr("sshHop.unsupportedKey", file), e);
                 }
             }
             if (!encrypted[0]) {
-                throw new SshFailure("Il file " + file + " non contiene una chiave privata");
+                throw new SshFailure(tr("sshHop.notPrivateKey", file));
             }
             if (attempt < PASSPHRASE_ATTEMPTS) {
-                passphrase = prompts.ask(new Prompt("Passphrase della chiave",
-                        (attempt > 0 ? "Passphrase errata, riprova.\n"
-                                : saved.isPresent() ? "La passphrase salvata non è corretta.\n" : "")
-                                + "Chiave: " + file,
-                        List.of(new Field("Passphrase", true)), "Sblocca")).getFirst();
+                passphrase = prompts.ask(new Prompt(tr("sshHop.keyPassphrase"),
+                        attempt > 0 ? tr("sshHop.passphraseRetry", file)
+                                : saved.isPresent() ? tr("sshHop.savedPassphraseWrong", file)
+                                : tr("sshHop.key", file),
+                        List.of(new Field(tr("sshHop.passphrase"), true)), tr("sshHop.unlock"))).getFirst();
             }
         }
-        throw new SshFailure("Passphrase errata per la chiave " + file);
+        throw new SshFailure(tr("sshHop.passphraseWrong", file));
     }
 
     private static List<KeyPair> read(SessionContext context, Path file, FilePasswordProvider passwords)
@@ -398,8 +396,9 @@ final class SshHop implements AutoCloseable {
             if (saved.isPresent()) {
                 return saved.get();
             }
-            return ask(new Prompt("Password per " + host.label(), passwordProblem(),
-                    List.of(new Field("Password", true)), "Accedi")).map(List::getFirst).orElse(null);
+            return ask(new Prompt(tr("sshHop.passwordFor", host.label()), passwordProblem(),
+                    List.of(new Field(tr("common.password"), true)), tr("sshHop.logIn")))
+                    .map(List::getFirst).orElse(null);
         }
 
         @Override
@@ -420,16 +419,15 @@ final class SshHop implements AutoCloseable {
                     .mapToObj(i -> new Field(clean(prompt[i]), !echo[i]))
                     .toList();
             var text = (clean(name) + "\n" + clean(instruction)).strip();
-            var message = text.isEmpty() ? problem : (problem + "\n\nMessaggio del server:\n" + text).strip();
-            return ask(new Prompt("Richiesta di " + host.label(), message, fields, "Invia"))
+            var message = text.isEmpty() ? problem : (problem + "\n\n" + tr("sshHop.serverMessage", text)).strip();
+            return ask(new Prompt(tr("sshHop.request", host.label()), message, fields, tr("sshHop.send")))
                     .map(answers -> answers.toArray(String[]::new))
                     .orElse(null);
         }
 
         @Override
         public String getUpdatedPassword(ClientSession current, String prompt, String language) {
-            fail(new SshFailure("Password scaduta su " + host.address()
-                    + ": cambiala con un altro client SSH, poi riprova"));
+            fail(new SshFailure(tr("sshHop.passwordExpired", host.address())));
             return null;
         }
 
@@ -437,14 +435,12 @@ final class SshHop implements AutoCloseable {
         private String passwordProblem() {
             boolean root = host.user().equals("root");
             if (passwordAttempts++ > 0) {
-                return "Password errata, riprova." + (root
-                        ? " Il server potrebbe anche non permettere a root di accedere con la password." : "");
+                return root ? tr("sshHop.rootPasswordRetry") : tr("sshHop.passwordRetry");
             }
             if (!savedPasswordUsed) {
                 return "";
             }
-            return "Il server ha rifiutato la password salvata. Potrebbe essere errata" + (root
-                    ? ", oppure il server potrebbe non permettere a root di accedere con la password." : ".");
+            return root ? tr("sshHop.rootSavedPasswordRefused") : tr("sshHop.savedPasswordRefused");
         }
 
         /** Empty after a refusal. Throwing here would make SSHD log the user's choice as an error. */
@@ -496,17 +492,16 @@ final class SshHop implements AutoCloseable {
                     return new SshCancelled();
                 }
                 case UnknownHostException _ -> {
-                    return new SshUnreachable("Host " + host.host() + " non trovato", error);
+                    return new SshUnreachable(tr("sshHop.notFound", host.host()), error);
                 }
                 case UnresolvedAddressException _ -> {
-                    return new SshUnreachable("Host " + host.host() + " non trovato", error);
+                    return new SshUnreachable(tr("sshHop.notFound", host.host()), error);
                 }
                 case ConnectException _ -> {
-                    return new SshUnreachable("Connessione a " + host.address() + " rifiutata", error);
+                    return new SshUnreachable(tr("sshHop.refused", host.address()), error);
                 }
                 case NoRouteToHostException _ -> {
-                    return new SshUnreachable("Host " + host.address() + " non raggiungibile. Controlla che sia "
-                            + "acceso e che rete ed eventuale VPN funzionino", error);
+                    return new SshUnreachable(tr("sshHop.unreachable", host.address()), error);
                 }
                 case TimeoutException _ -> {
                     return silent(error);
@@ -515,8 +510,8 @@ final class SshHop implements AutoCloseable {
             }
         }
         if (hostVerified) {
-            return new SshFailure("Accesso rifiutato per " + host.label(), error);
+            return new SshFailure(tr("sshHop.accessDenied", host.label()), error);
         }
-        return new SshFailure("Connessione a " + host.address() + " non riuscita: " + error.getMessage(), error);
+        return new SshFailure(tr("sshHop.failed", host.address(), error.getMessage()), error);
     }
 }

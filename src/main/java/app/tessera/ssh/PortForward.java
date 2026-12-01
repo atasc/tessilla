@@ -2,6 +2,8 @@ package app.tessera.ssh;
 
 import java.util.regex.Pattern;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * A port to forward through a connection.
  *
@@ -25,7 +27,7 @@ public record PortForward(Kind kind, String bindHost, int bindPort, String targe
 
     public PortForward {
         if (kind == null) {
-            throw new IllegalArgumentException("Scegli il tipo di porta");
+            throw new IllegalArgumentException(tr("portForward.chooseKind"));
         }
         bindHost = bindHost == null || bindHost.isBlank() ? LOOPBACK : bindHost.strip();
         checkAddress(bindHost);
@@ -52,8 +54,8 @@ public record PortForward(Kind kind, String bindHost, int bindPort, String targe
     public String label() {
         var bind = address(bindHost, bindPort);
         return switch (kind) {
-            case LOCAL -> "Locale " + bind + " → " + address(targetHost, targetPort);
-            case REMOTE -> "Remota " + bind + " → " + address(targetHost, targetPort);
+            case LOCAL -> tr("portForward.local", bind, address(targetHost, targetPort));
+            case REMOTE -> tr("portForward.remote", bind, address(targetHost, targetPort));
             case DYNAMIC -> "SOCKS " + bind;
         };
     }
@@ -64,13 +66,13 @@ public record PortForward(Kind kind, String bindHost, int bindPort, String targe
 
     private static void checkAddress(String address) {
         if (!ADDRESS.matcher(address).matches() || address.startsWith("-")) {
-            throw new IllegalArgumentException("Indirizzo della porta non valido");
+            throw new IllegalArgumentException(tr("portForward.badAddress"));
         }
     }
 
     private static void checkPort(int port) {
         if (port < 1 || port > 65_535) {
-            throw new IllegalArgumentException("Le porte devono essere tra 1 e 65535");
+            throw new IllegalArgumentException(tr("portForward.portRange"));
         }
     }
 }

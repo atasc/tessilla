@@ -33,6 +33,8 @@ import java.util.Locale;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Shows the operations on the files, the last one first. Like the transfers, they are read
  * regularly, so many fast operations do not slow down the interface.
@@ -45,7 +47,7 @@ final class OperationLogPane extends VBox {
     private static final double HEIGHT = 220;
 
     private final OperationLog log;
-    private final CheckBox onlyProblems = new CheckBox("Solo errori");
+    private final CheckBox onlyProblems = new CheckBox(tr("operationLogPane.onlyProblems"));
     private final TableView<Entry> table = new TableView<>();
     private final Label placeholder = new Label();
     private final Timeline updates = new Timeline(new KeyFrame(UPDATE_INTERVAL, _ -> update()));
@@ -56,32 +58,32 @@ final class OperationLogPane extends VBox {
         this.log = log;
         onlyProblems.setId("log-problems");
         onlyProblems.setOnAction(_ -> show());
-        var title = new Label("Registro operazioni");
+        var title = new Label(tr("operationLogPane.title"));
         title.getStyleClass().add("side-title");
         var spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        var copy = new Button("Copia");
+        var copy = new Button(tr("operationLogPane.copy"));
         copy.setId("log-copy");
-        copy.setTooltip(new Tooltip("Copia le operazioni mostrate, dalla prima all'ultima"));
+        copy.setTooltip(new Tooltip(tr("operationLogPane.copyHelp")));
         copy.setOnAction(_ -> copy());
-        var clear = new Button("Svuota");
+        var clear = new Button(tr("operationLogPane.clear"));
         clear.setId("log-clear");
         clear.setOnAction(_ -> {
             log.clear();
             show();
         });
         var header = new HBox(8, title, spacer, onlyProblems, copy, clear,
-                Icons.button(FontAwesomeSolid.TIMES, "log-close", "Chiudi il registro", onClose));
+                Icons.button(FontAwesomeSolid.TIMES, "log-close", tr("operationLogPane.close"), onClose));
         header.setAlignment(Pos.CENTER_LEFT);
 
         table.setId("log-table");
         table.setPlaceholder(placeholder);
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        fix(addColumn("Ora", 80, entry -> TIME.format(entry.started())));
-        fix(addColumn("Operazione", 180, Entry::action));
-        addColumn("Elemento", 420, Entry::target);
-        fix(addColumn("Durata", 80, OperationLogPane::duration));
-        var outcome = addColumn("Esito", 240, OperationLogPane::describe);
+        fix(addColumn(tr("operationLogPane.time"), 80, entry -> TIME.format(entry.started())));
+        fix(addColumn(tr("operationLogPane.operation"), 180, Entry::action));
+        addColumn(tr("operationLogPane.item"), 420, Entry::target);
+        fix(addColumn(tr("operationLogPane.duration"), 80, OperationLogPane::duration));
+        var outcome = addColumn(tr("operationLogPane.outcome"), 240, OperationLogPane::describe);
         outcome.setCellFactory(_ -> new OutcomeCell());
         table.setRowFactory(_ -> new Row());
         VBox.setVgrow(table, Priority.ALWAYS);
@@ -114,7 +116,8 @@ final class OperationLogPane extends VBox {
     private void show() {
         // Read first: a change after this is shown the next time.
         shown = log.version();
-        placeholder.setText(onlyProblems.isSelected() ? "Nessun errore" : "Nessuna operazione");
+        placeholder.setText(onlyProblems.isSelected()
+                ? tr("operationLogPane.noProblems") : tr("operationLogPane.empty"));
         var selected = table.getSelectionModel().getSelectedItem();
         var entries = log.entries().reversed().stream()
                 .filter(entry -> !onlyProblems.isSelected() || entry.outcome() == Outcome.FAILED).toList();
@@ -164,16 +167,16 @@ final class OperationLogPane extends VBox {
     private static String duration(Entry entry) {
         long millis = entry.duration().toMillis();
         return entry.outcome() == Outcome.RUNNING ? ""
-                : millis < 1000 ? millis + " ms" : String.format(Locale.ITALIAN, "%.1f s", millis / 1000.0);
+                : millis < 1000 ? millis + " ms" : String.format(Locale.getDefault(), "%.1f s", millis / 1000.0);
     }
 
     private static String describe(Entry entry) {
         var text = switch (entry.outcome()) {
-            case RUNNING -> "In corso…";
-            case DONE -> "Riuscita";
-            case SKIPPED -> "Saltata";
-            case STOPPED -> "Interrotta";
-            case FAILED -> "Non riuscita";
+            case RUNNING -> tr("operationLogPane.running");
+            case DONE -> tr("operationLogPane.done");
+            case SKIPPED -> tr("operationLogPane.skipped");
+            case STOPPED -> tr("operationLogPane.stopped");
+            case FAILED -> tr("operationLogPane.failed");
         };
         return entry.detail().isEmpty() ? text : text + ": " + entry.detail();
     }

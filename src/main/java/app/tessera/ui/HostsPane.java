@@ -49,6 +49,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Lists, edits and opens the saved hosts, and connects to hosts that are not saved. */
 public final class HostsPane extends BorderPane {
 
@@ -125,15 +127,15 @@ public final class HostsPane extends BorderPane {
         this.onQuickConnect = onQuickConnect;
 
         quick.setId("quick-connect");
-        quick.setPromptText("utente@host:porta");
+        quick.setPromptText(tr("hostsPane.quickPrompt"));
         quick.setOnAction(_ -> quickConnect());
         search.setId("host-search");
-        search.setPromptText("Cerca per nome, gruppo, host o utente");
+        search.setPromptText(tr("hostsPane.searchPrompt"));
         search.textProperty().subscribe((_, _) -> refresh(null));
         list.setId("host-list");
         list.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         list.setCellFactory(_ -> new Cell());
-        list.setPlaceholder(new Label("Nessun host"));
+        list.setPlaceholder(new Label(tr("hostsPane.noHosts")));
         // A filter, because otherwise the list would use some of these keys itself.
         list.addEventFilter(KeyEvent.KEY_PRESSED, this::changeGroup);
         list.setOnKeyPressed(event -> {
@@ -148,33 +150,33 @@ public final class HostsPane extends BorderPane {
         VBox.setVgrow(list, Priority.ALWAYS);
         HBox.setHgrow(quick, Priority.ALWAYS);
 
-        var quickRow = new HBox(8, quick, button("Connetti", "quick-button", this::quickConnect));
-        var edit = button("Modifica", "edit-button", () -> selected().ifPresent(this::edit));
-        var duplicate = button("Duplica", "duplicate-button", () -> selected().ifPresent(this::duplicate));
-        duplicate.setTooltip(new Tooltip("Crea un nuovo host con le stesse impostazioni"));
-        var delete = button("Elimina", "delete-button", () -> delete(selectedHosts()));
-        delete.setTooltip(new Tooltip("Elimina tutti gli host selezionati"));
-        var connect = button("Connetti", "connect-button", () -> connect(selectedHosts()));
-        connect.setTooltip(new Tooltip("Apre un tab per ogni host selezionato. "
-                + "Per sceglierne più di uno usa Ctrl o Maiusc"));
-        var files = button("File", "files-button", () -> selected().ifPresent(onFiles));
-        files.setTooltip(new Tooltip("Apre l'host con il gestore file"));
+        var quickRow = new HBox(8, quick, button(tr("common.connect"), "quick-button", this::quickConnect));
+        var edit = button(tr("common.edit"), "edit-button", () -> selected().ifPresent(this::edit));
+        var duplicate = button(tr("hostsPane.duplicate"), "duplicate-button",
+                () -> selected().ifPresent(this::duplicate));
+        duplicate.setTooltip(new Tooltip(tr("hostsPane.duplicateHelp")));
+        var delete = button(tr("common.delete"), "delete-button", () -> delete(selectedHosts()));
+        delete.setTooltip(new Tooltip(tr("hostsPane.deleteHelp")));
+        var connect = button(tr("common.connect"), "connect-button", () -> connect(selectedHosts()));
+        connect.setTooltip(new Tooltip(tr("hostsPane.connectHelp")));
+        var files = button(tr("hostsPane.files"), "files-button", () -> selected().ifPresent(onFiles));
+        files.setTooltip(new Tooltip(tr("hostsPane.filesHelp")));
         var count = Bindings.createIntegerBinding(() -> selectedHosts().size(),
                 list.getSelectionModel().getSelectedItems());
         var notOne = count.isNotEqualTo(1);
         connect.textProperty().bind(Bindings.createStringBinding(
-                () -> count.get() > 1 ? "Connetti (" + count.get() + ")" : "Connetti", count));
+                () -> count.get() > 1 ? tr("hostsPane.connectCount", count.get()) : tr("common.connect"), count));
         edit.disableProperty().bind(notOne);
         duplicate.disableProperty().bind(notOne);
         delete.textProperty().bind(Bindings.createStringBinding(
-                () -> count.get() > 1 ? "Elimina (" + count.get() + ")" : "Elimina", count));
+                () -> count.get() > 1 ? tr("hostsPane.deleteCount", count.get()) : tr("common.delete"), count));
         delete.disableProperty().bind(count.isEqualTo(0));
         connect.disableProperty().bind(count.isEqualTo(0));
         files.disableProperty().bind(notOne);
-        var buttons = new HBox(8, button("Nuovo", "new-button", () -> showEditor("Nuovo host", null, null)), edit,
-                duplicate, delete,
-                button("Importa…", "import-button", this::importHosts), spacer(), files, connect);
-        listPage = new VBox(8, new Label("Connessione rapida"), quickRow, new Label("Host salvati"),
+        var buttons = new HBox(8, button(tr("hostsPane.newButton"), "new-button",
+                () -> showEditor(tr("hostsPane.newHost"), null, null)), edit, duplicate, delete,
+                button(tr("hostsPane.importButton"), "import-button", this::importHosts), spacer(), files, connect);
+        listPage = new VBox(8, new Label(tr("hostsPane.quick")), quickRow, new Label(tr("hostsPane.saved")),
                 search, selectAll, list, notice, buttons);
 
         notice.setId("host-notice");
@@ -291,7 +293,7 @@ public final class HostsPane extends BorderPane {
     private void showSelection() {
         int total = hostRows().length;
         int selected = selectedHosts().size();
-        selectAll.setText("Seleziona tutti (" + total + ")");
+        selectAll.setText(tr("hostsPane.selectAll", total));
         selectAll.setDisable(total == 0);
         selectAll.setSelected(total > 0 && selected == total);
         selectAll.setIndeterminate(selected > 0 && selected < total);
@@ -318,7 +320,7 @@ public final class HostsPane extends BorderPane {
 
     private void connect(List<HostProfile> hosts) {
         if (!hosts.isEmpty() && (hosts.size() <= MAX_UNCONFIRMED || confirmation.test(
-                "Connettersi a " + hosts.size() + " host? Ognuno si apre in un nuovo tab.", "Connetti"))) {
+                tr("hostsPane.confirmConnect", hosts.size()), tr("common.connect")))) {
             onConnect.accept(hosts);
         }
     }
@@ -328,12 +330,12 @@ public final class HostsPane extends BorderPane {
     }
 
     private void edit(HostProfile profile) {
-        showEditor("Modifica host", profile, profile);
+        showEditor(tr("hostsPane.editHost"), profile, profile);
     }
 
     /** The copy is saved only if the user confirms it. */
     private void duplicate(HostProfile profile) {
-        showEditor("Duplica host", store.duplicate(profile), profile);
+        showEditor(tr("hostsPane.duplicateHost"), store.duplicate(profile), profile);
     }
 
     /**
@@ -346,22 +348,22 @@ public final class HostsPane extends BorderPane {
                 vault::credentials, onCredentials, customSchemes.get());
         var title = new Label(heading);
         title.getStyleClass().add("page-title");
-        var note = new Label("Con una credenziale, utente e accesso vengono dal vault. "
-                + "Altrimenti password e passphrase ti saranno chieste quando ti connetti.");
+        var note = new Label(tr("hostsPane.loginNote"));
         note.setWrapText(true);
         note.setMinHeight(Region.USE_PREF_SIZE);
-        var save = button("Salva", "save-button", () -> attempt(() -> {
+        var save = button(tr("common.save"), "save-button", () -> attempt(() -> {
             var changed = editor.toProfile();
             store.save(changed);
             showList(changed);
         }));
         save.setDefaultButton(true);
-        var cancel = button("Annulla", "cancel-button", () -> showList(selected));
+        var cancel = button(tr("common.cancel"), "cancel-button", () -> showList(selected));
         cancel.setCancelButton(true);
         var form = new ScrollPane(editor);
         form.setFitToWidth(true);
         var general = new VBox(8, form, note);
-        var tabs = new TabPane(new Tab("Generale", general), new Tab("Colori", editor.colors()));
+        var tabs = new TabPane(new Tab(tr("hostsPane.general"), general),
+                new Tab(tr("hostsPane.colors"), editor.colors()));
         tabs.getTabs().forEach(tab -> tab.getContent().getStyleClass().add("host-tab"));
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         VBox.setVgrow(form, Priority.ALWAYS);
@@ -383,7 +385,7 @@ public final class HostsPane extends BorderPane {
 
     /** Deletes all the given hosts, or none of them. */
     private void delete(List<HostProfile> hosts) {
-        if (!hosts.isEmpty() && confirmation.test(deleteQuestion(hosts), "Elimina")) {
+        if (!hosts.isEmpty() && confirmation.test(deleteQuestion(hosts), tr("common.delete"))) {
             attempt(() -> {
                 store.deleteAll(hosts.stream().map(HostProfile::id).collect(Collectors.toSet()));
                 showList(null);
@@ -393,12 +395,12 @@ public final class HostsPane extends BorderPane {
 
     private static String deleteQuestion(List<HostProfile> hosts) {
         if (hosts.size() == 1) {
-            return "Eliminare l'host \"" + hosts.getFirst().name() + "\"? Non si può annullare.";
+            return tr("hostsPane.confirmDelete", hosts.getFirst().name());
         }
         var names = hosts.stream().limit(MAX_NAMES).map(HostProfile::name).collect(Collectors.joining(", "));
         int others = hosts.size() - MAX_NAMES;
-        return "Eliminare " + hosts.size() + " host? Non si può annullare.\n\n" + names
-                + (others > 0 ? " e altri " + others : "");
+        return others > 0 ? tr("hostsPane.confirmDeleteMore", hosts.size(), names, others)
+                : tr("hostsPane.confirmDeleteAll", hosts.size(), names);
     }
 
     private interface Action {
@@ -413,7 +415,7 @@ public final class HostsPane extends BorderPane {
             error.setText(e.getMessage());
         } catch (IOException e) {
             LOG.warn("Could not save the hosts", e);
-            error.setText("Salvataggio non riuscito: " + e.getMessage());
+            error.setText(tr("hostsPane.notSaved", e.getMessage()));
         }
     }
 
@@ -497,7 +499,8 @@ public final class HostsPane extends BorderPane {
                 }
                 case GroupRow(var name, int hosts, boolean collapsed, boolean searching) -> {
                     setText(name + " (" + hosts + ")");
-                    setAccessibleText(getText() + (searching ? "" : collapsed ? ", chiuso" : ", aperto"));
+                    setAccessibleText(searching ? getText() : collapsed
+                            ? tr("hostsPane.collapsed", getText()) : tr("hostsPane.expanded", getText()));
                     arrow.getChildren().setAll(Icons.icon(collapsed
                             ? FontAwesomeSolid.CHEVRON_RIGHT : FontAwesomeSolid.CHEVRON_DOWN));
                     setGraphic(searching ? null : arrow);
@@ -506,7 +509,7 @@ public final class HostsPane extends BorderPane {
                 case HostRow(var profile) -> {
                     setText(profile.name() + "   " + profile.label());
                     setGraphic(choiceArea);
-                    choice.setAccessibleText("Seleziona " + profile.name());
+                    choice.setAccessibleText(tr("hostsPane.select", profile.name()));
                 }
             }
         }

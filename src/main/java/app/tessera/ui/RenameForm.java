@@ -16,6 +16,8 @@ import javafx.scene.layout.VBox;
 import java.util.Collection;
 import java.util.List;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Form to rename several files together. It always shows what would happen. */
 final class RenameForm extends VBox {
 
@@ -23,8 +25,8 @@ final class RenameForm extends VBox {
     private final Collection<String> all;
     private final TextField find = new TextField();
     private final TextField replacement = new TextField();
-    private final CheckBox regex = new CheckBox("Espressione regolare ($1 indica il primo gruppo)");
-    private final CheckBox ignoreCase = new CheckBox("Ignora maiuscole e minuscole");
+    private final CheckBox regex = new CheckBox(tr("renameForm.regex"));
+    private final CheckBox ignoreCase = new CheckBox(tr("renameForm.ignoreCase"));
     private final ListView<String> preview = new ListView<>();
     private final Label status = new Label();
     private final SimpleBooleanProperty valid = new SimpleBooleanProperty();
@@ -48,8 +50,8 @@ final class RenameForm extends VBox {
         status.setWrapText(true);
         status.setMinHeight(USE_PREF_SIZE);
         var fields = new GridPane(12, 6);
-        fields.addRow(0, new Label("Trova"), find);
-        fields.addRow(1, new Label("Sostituisci con"), replacement);
+        fields.addRow(0, new Label(tr("renameForm.find")), find);
+        fields.addRow(1, new Label(tr("renameForm.replacement")), replacement);
         GridPane.setHgrow(find, Priority.ALWAYS);
         GridPane.setHgrow(replacement, Priority.ALWAYS);
         getChildren().addAll(fields, regex, ignoreCase, preview, status);
@@ -76,7 +78,7 @@ final class RenameForm extends VBox {
             long changed = changes.stream().filter(BatchRename.Change::changes).count();
             long wrong = changes.stream().filter(change -> !change.problem().isEmpty()).count();
             valid.set(changed > 0 && wrong == 0);
-            status.setText(wrong > 0 ? "Nomi da correggere: " + wrong : "File da rinominare: " + changed);
+            status.setText(wrong > 0 ? tr("renameForm.wrong", wrong) : tr("renameForm.changed", changed));
         } catch (IllegalArgumentException e) {
             valid.set(false);
             status.setText(e.getMessage());
@@ -85,7 +87,7 @@ final class RenameForm extends VBox {
 
     private static String describe(BatchRename.Change change) {
         var before = RemoteFile.visible(change.before());
-        return !change.changes() ? before + "  (resta così)"
+        return !change.changes() ? tr("renameForm.same", before)
                 : before + " → " + RemoteFile.visible(change.after())
                         + (change.problem().isEmpty() ? "" : "  ⚠ " + change.problem());
     }

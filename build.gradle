@@ -160,6 +160,11 @@ tasks.named('test') {
     environment('HISTFILE', '')
     // Lets the tests replace the clipboard of the desktop with their own, see Fx.
     jvmArgs('--add-opens=javafx.graphics/javafx.scene.input=ALL-UNNAMED')
+    // The tests check the Italian texts, whatever the language of the system. With -PtestLanguage=en some
+    // fail, but their snapshots show the English ones.
+    def testLanguage = providers.gradleProperty('testLanguage').getOrElse('it')
+    systemProperty('user.language', testLanguage)
+    systemProperty('user.country', testLanguage == 'it' ? 'IT' : 'US')
     systemProperty('tessera.expectedVersion', packageVersion)
     // UI tests save snapshots here for visual inspection.
     systemProperty('tessera.snapshots', layout.buildDirectory.dir('snapshots').get().asFile.path)

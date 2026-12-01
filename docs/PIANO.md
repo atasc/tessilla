@@ -557,6 +557,8 @@ non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniz
   volta. **Annulla** e **✕** lo eliminano; se il server non è raggiungibile, può restare.
 - **Permessi e proprietario** (`F9` o tasto destro): anche per il contenuto delle cartelle, dopo una
   conferma e senza seguire i link. Con SFTP, proprietario e gruppo si indicano con UID e GID.
+- **Pulsanti dei due elenchi:** icone di Font Awesome con una descrizione, che compare anche se il pulsante
+  è disabilitato.
 - **Registro** (pulsante **Registro**): operazioni sui file, locali e remote, con ora, elemento, durata,
   esito ed eventuale errore; nei trasferimenti c'è una riga per file. Si può copiare, svuotare o limitare
   agli errori. Resta in memoria, separato per ogni terminale, fino a 5.000 operazioni, anche se si
@@ -575,7 +577,7 @@ non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniz
   non si potrebbero salvare esattamente. Prima di salvare si confronta **tutto il contenuto**. Se è
   cambiato, si chiede che cosa fare. Il salvataggio avviene in un solo passaggio. Si può sempre salvare
   una copia sul computer, anche senza connessione.
-- **Confronto e sincronizzazione** (**Confronta…**): in una direzione, sempre con anteprima e conferma.
+- **Confronto e sincronizzazione** (**Confronta le cartelle…**): in una direzione, sempre con anteprima e conferma.
   - Per default non elimina nulla. I file più recenti nella destinazione si scelgono uno per uno.
   - Le eliminazioni avvengono solo dopo tutte le copie. Le cartelle si eliminano solo se vuote.
   - Prima di ogni azione si ricontrolla il file: se è cambiato dopo l'anteprima, si salta. Link, file
@@ -622,6 +624,22 @@ non ha ricerca né colori; con SFTP il salvataggio può cambiare il proprietario
 programma esterno.
 
 **Totale indicativo dopo M0:** 24-31 giornate.
+
+### M10 · Italiano e inglese
+- **Testi:** sono in `messages_it.properties` e `messages_en.properties` (`app/tessera/i18n`), con le stesse
+  chiavi, e si leggono con `Texts.tr("chiave", valori…)`. Non si usa `MessageFormat`: gli apostrofi sono
+  caratteri normali. Ogni frase è un testo intero, perché l'ordine delle parole cambia.
+- **Scelta:** nelle impostazioni, **Sistema**, **Italiano** o **English**. Vale **dal prossimo avvio**, quindi un
+  testo non si tiene mai in un campo statico. Sistema usa l'inglese se la lingua non è l'italiano. La
+  lingua vale anche per i testi di JavaFX e per i decimali.
+- **Aggiornamento:** un `settings.json` senza lingua resta in italiano, perché prima c'era solo quello. Senza
+  file, si segue il sistema. Il campo `language` fa rifiutare il file alle versioni precedenti: con la
+  sincronizzazione, prima si aggiornano tutti i computer.
+- Non si traducono i dati salvati, come i nomi degli schemi di colori, né i messaggi dei programmi
+  e dei server.
+- **Test:** le due lingue devono avere le stesse chiavi e gli stessi valori, ogni testo usato deve esistere e ogni
+  testo deve essere usato. Gli altri test controllano i testi italiani, con qualunque lingua del sistema.
+- **Nuova lingua:** un nuovo file, più una voce in `Language` e la scelta del file in `Texts`.
 
 ### Dopo la prima versione
 Secret Service, trascinamento fra finestre, Windows e macOS.

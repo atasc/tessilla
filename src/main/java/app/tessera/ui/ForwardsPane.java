@@ -15,6 +15,8 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Shows and changes the ports of an open connection, without changing the saved host. Use on the
  * JavaFX thread only.
@@ -37,7 +39,7 @@ final class ForwardsPane extends VBox {
     ForwardsPane(PortForwards forwards, FileDialogs dialogs, Runnable onClose) {
         this.forwards = forwards;
         this.dialogs = dialogs;
-        var title = new Label("Porte inoltrate");
+        var title = new Label(tr("forwardsPane.title"));
         title.getStyleClass().add("side-title");
         title.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(title, Priority.ALWAYS);
@@ -51,9 +53,8 @@ final class ForwardsPane extends VBox {
         message.getStyleClass().add("problem-text");
         message.managedProperty().bind(message.textProperty().isNotEmpty());
         getChildren().addAll(top,
-                wrapped("Le modifiche valgono per questa connessione, anche per gli altri terminali che la "
-                        + "usano. L'host salvato non cambia."),
-                scroll, form, message, button("Apri porta", "forwards-start", this::add));
+                wrapped(tr("forwardsPane.help")),
+                scroll, form, message, button(tr("forwardsPane.open"), "forwards-start", this::add));
         getStyleClass().add("files-pane");
         setMinWidth(0);
         showForwards();
@@ -74,7 +75,7 @@ final class ForwardsPane extends VBox {
     /** Returns whether it started, which the user can refuse. */
     private boolean start(PortForward forward) {
         if (forward.reachableByOthers() && !dialogs.confirm(
-                forward.label() + "\n\nQuesta porta potrebbe essere raggiunta da altri computer. Aprirla?", "Apri")) {
+                tr("forwardsPane.confirmReachable", forward.label()), tr("forwardsPane.confirmOpen"))) {
             return false;
         }
         perform(() -> forwards.start(forward));
@@ -84,7 +85,7 @@ final class ForwardsPane extends VBox {
     private void showForwards() {
         rows.getChildren().setAll(forwards.list().stream().map(this::row).toList());
         if (rows.getChildren().isEmpty()) {
-            rows.getChildren().add(wrapped("Nessuna porta"));
+            rows.getChildren().add(wrapped(tr("forwardsPane.none")));
         }
     }
 
@@ -96,9 +97,9 @@ final class ForwardsPane extends VBox {
         var buttons = new HBox(6, label);
         buttons.setAlignment(Pos.CENTER_LEFT);
         if (!status.active()) {
-            buttons.getChildren().add(button("Riprova", null, () -> start(forward)));
+            buttons.getChildren().add(button(tr("forwardsPane.retry"), null, () -> start(forward)));
         }
-        buttons.getChildren().add(button(status.active() ? "Chiudi" : "Togli", null,
+        buttons.getChildren().add(button(status.active() ? tr("common.close") : tr("forwardsPane.remove"), null,
                 () -> perform(() -> forwards.stop(forward))));
 
         var row = new VBox(4, buttons);
@@ -108,7 +109,7 @@ final class ForwardsPane extends VBox {
             row.getChildren().add(wrapped(status.problem()));
         } else {
             row.getChildren().add(wrapped(forward.reachableByOthers()
-                    ? "Attiva, forse raggiungibile da altri computer" : "Attiva"));
+                    ? tr("forwardsPane.activeReachable") : tr("forwardsPane.active")));
         }
         return row;
     }
@@ -124,7 +125,7 @@ final class ForwardsPane extends VBox {
                 action.run();
             } catch (IOException | RuntimeException e) {
                 LOG.warn("Could not change a port: {}", e.getClass().getSimpleName());
-                problem = "Operazione non riuscita: la connessione potrebbe essere chiusa";
+                problem = tr("forwardsPane.failed");
             }
             var result = problem;
             Platform.runLater(() -> {

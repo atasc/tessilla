@@ -43,6 +43,8 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * The tabs and panes of a window. It keeps the current {@link Workspace}, shows it, and owns the
  * terminals: one is closed only when its pane leaves the workspace.
@@ -285,15 +287,14 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
     public void closePane(PaneId pane) {
         if (!frames.get(pane).terminal().busy()
-                || confirmation.test("In questo pannello c'è un programma o una connessione attiva. Chiuderlo?")) {
+                || confirmation.test(tr("workspaceView.confirmClosePane"))) {
             apply(workspace.closePane(pane));
         }
     }
 
     public void closeTab(TabId tab) {
         long busy = countBusy(workspace.tab(tab).root().panes());
-        if (busy == 0 || confirmation.test(
-                "Pannelli con programmi o connessioni attive in questo tab: " + busy + ". Chiudere il tab?")) {
+        if (busy == 0 || confirmation.test(tr("workspaceView.confirmCloseTab", busy))) {
             apply(workspace.closeTab(tab));
         }
     }
@@ -301,8 +302,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     /** Asks for confirmation if closing the window would interrupt a program. */
     public boolean confirmClose() {
         long busy = countBusy(workspace.panes());
-        return busy == 0 || confirmation.test(
-                "Pannelli con programmi o connessioni attive: " + busy + ". Chiudere la finestra?");
+        return busy == 0 || confirmation.test(tr("workspaceView.confirmCloseWindow", busy));
     }
 
     /** Number of panes where closing would interrupt something. */
@@ -483,8 +483,8 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     }
 
     private Menu windowMenu(Stream<PaneId> panes, Runnable toNewWindow, Supplier<DetachedTab> detach) {
-        var menu = new Menu("Sposta nella finestra");
-        var toNew = item("Nuova finestra", toNewWindow);
+        var menu = new Menu(tr("workspaceView.moveToWindow"));
+        var toNew = item(tr("workspaceView.newWindow"), toNewWindow);
         toNew.setDisable(windows == null || isOnly(panes));
         menu.getItems().add(toNew);
         if (windows != null) {
@@ -543,15 +543,15 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         var tab = workspace.tabOf(pane);
         boolean alone = tab.root() instanceof LayoutNode.Leaf;
 
-        var swap = new Menu("Scambia con il pannello");
+        var swap = new Menu(tr("workspaceView.swap"));
         for (var side : Side.values()) {
             Layouts.neighbor(tab.root(), pane, side).ifPresent(other ->
                     swap.getItems().add(item(name(side), () -> apply(workspace.swapPanes(pane, other)))));
         }
         swap.setDisable(swap.getItems().isEmpty());
 
-        var move = new Menu("Sposta in");
-        var toNewTab = item("Nuovo tab", () -> moveToNewTab(pane));
+        var move = new Menu(tr("workspaceView.moveTo"));
+        var toNewTab = item(tr("workspaceView.newTab"), () -> moveToNewTab(pane));
         toNewTab.setDisable(alone);
         move.getItems().add(toNewTab);
         for (var other : workspace.tabs()) {
@@ -560,31 +560,31 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
             }
         }
 
-        var maximize = item(tab.maximized() ? "Ripristina" : "Ingrandisci",
+        var maximize = item(tab.maximized() ? tr("workspaceView.restore") : tr("workspaceView.maximize"),
                 () -> apply(workspace.toggleMaximized(pane)));
         maximize.setDisable(alone);
 
-        var files = item("File remoti", () -> toggleFiles(pane));
+        var files = item(tr("workspaceView.files"), () -> toggleFiles(pane));
         files.setDisable(fileTools == null || !frames.get(pane).terminal().hasFiles());
 
-        var forwards = item("Porte inoltrate", () -> toggleForwards(pane));
+        var forwards = item(tr("workspaceView.forwards"), () -> toggleForwards(pane));
         forwards.setDisable(fileTools == null || !frames.get(pane).terminal().hasForwards());
 
-        var manager = item("Gestore file (locale e remoto)", () -> toggleFileManager(pane));
+        var manager = item(tr("workspaceView.fileManager"), () -> toggleFileManager(pane));
         manager.disableProperty().bind(files.disableProperty());
 
         return new ContextMenu(
                 files, forwards, manager,
                 new SeparatorMenuItem(),
-                item("Dividi a destra", () -> split(pane, Side.RIGHT)),
-                item("Dividi sotto", () -> split(pane, Side.BOTTOM)),
-                item("Dividi a sinistra", () -> split(pane, Side.LEFT)),
-                item("Dividi sopra", () -> split(pane, Side.TOP)),
+                item(tr("workspaceView.splitRight"), () -> split(pane, Side.RIGHT)),
+                item(tr("workspaceView.splitDown"), () -> split(pane, Side.BOTTOM)),
+                item(tr("workspaceView.splitLeft"), () -> split(pane, Side.LEFT)),
+                item(tr("workspaceView.splitUp"), () -> split(pane, Side.TOP)),
                 new SeparatorMenuItem(),
                 maximize, swap, move,
                 windowMenu(Stream.of(pane), () -> movePaneToNewWindow(pane), () -> detachPane(pane)),
                 new SeparatorMenuItem(),
-                item("Chiudi pannello", () -> closePane(pane)));
+                item(tr("workspaceView.closePane"), () -> closePane(pane)));
     }
 
     /** Menu for a right click inside a terminal: only what is used most often. */
@@ -595,33 +595,34 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         var paste = item(Command.PASTE.label(), terminal::paste);
         paste.setDisable(!terminal.canPaste());
 
-        var split = new Menu("Dividi");
+        var split = new Menu(tr("workspaceView.split"));
         for (var side : List.of(Side.RIGHT, Side.BOTTOM, Side.LEFT, Side.TOP)) {
             split.getItems().add(item(name(side), () -> split(pane, side)));
         }
 
         var menu = new ContextMenu(copy, paste, new SeparatorMenuItem());
         if (terminal.canReconnect()) {
-            var disconnect = item("Disconnetti", terminal::disconnect);
+            var disconnect = item(tr("workspaceView.disconnect"), terminal::disconnect);
             disconnect.setDisable(!terminal.canDisconnect());
-            menu.getItems().addAll(disconnect, item("Riconnetti", terminal::reconnect), new SeparatorMenuItem());
+            menu.getItems().addAll(disconnect, item(tr("workspaceView.reconnect"), terminal::reconnect),
+                    new SeparatorMenuItem());
         }
         menu.getItems().addAll(
-                item("Nuovo terminale", this::newTab),
+                item(tr("workspaceView.newTerminal"), this::newTab),
                 new SeparatorMenuItem(),
-                item("Chiudi", () -> closePane(pane)),
+                item(tr("common.close"), () -> closePane(pane)),
                 split);
         return menu;
     }
 
     ContextMenu tabMenu(TabId tab) {
         int index = workspace.tabs().indexOf(workspace.tab(tab));
-        var left = item("Sposta a sinistra", () -> moveTab(tab, -1));
+        var left = item(tr("workspaceView.moveLeft"), () -> moveTab(tab, -1));
         left.setDisable(index == 0);
-        var right = item("Sposta a destra", () -> moveTab(tab, 1));
+        var right = item(tr("workspaceView.moveRight"), () -> moveTab(tab, 1));
         right.setDisable(index == workspace.tabs().size() - 1);
 
-        var merge = new Menu("Unisci al tab");
+        var merge = new Menu(tr("workspaceView.merge"));
         for (var other : workspace.tabs()) {
             if (!other.id().equals(tab)) {
                 merge.getItems().add(item(titleOf(other), () ->
@@ -631,19 +632,19 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         merge.setDisable(merge.getItems().isEmpty());
 
         return new ContextMenu(
-                item("Rinomina", () -> rename(tab)),
+                item(tr("workspaceView.rename"), () -> rename(tab)),
                 left, right, merge,
                 windowMenu(workspace.tab(tab).root().panes(), () -> moveTabToNewWindow(tab), () -> detachTab(tab)),
                 new SeparatorMenuItem(),
-                item("Chiudi tab", () -> closeTab(tab)));
+                item(tr("workspaceView.closeTab"), () -> closeTab(tab)));
     }
 
     private static String name(Side side) {
         return switch (side) {
-            case LEFT -> "A sinistra";
-            case RIGHT -> "A destra";
-            case TOP -> "Sopra";
-            case BOTTOM -> "Sotto";
+            case LEFT -> tr("workspaceView.left");
+            case RIGHT -> tr("workspaceView.right");
+            case TOP -> tr("workspaceView.above");
+            case BOTTOM -> tr("workspaceView.below");
         };
     }
 

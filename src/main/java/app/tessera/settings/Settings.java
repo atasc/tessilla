@@ -1,10 +1,14 @@
 package app.tessera.settings;
 
+import app.tessera.i18n.Language;
+
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+
+import static app.tessera.i18n.Texts.tr;
 
 /**
  * User preferences.
@@ -16,9 +20,11 @@ import java.util.Objects;
  * @param colors        colors of the terminals in both themes
  * @param shortcuts     shortcuts of the commands; those without an entry have none
  * @param transfers     greatest number of files that each file manager copies at the same time
+ * @param language      language of the texts, used the next time Tessera starts
  */
 public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
-                       Theme theme, ColorSettings colors, Map<Command, Shortcut> shortcuts, int transfers) {
+                       Theme theme, ColorSettings colors, Map<Command, Shortcut> shortcuts, int transfers,
+                       Language language) {
 
     public static final int MIN_FONT_SIZE = 8;
     public static final int MAX_FONT_SIZE = 40;
@@ -33,28 +39,27 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
 
     public static final Settings DEFAULT = new Settings("", 14, 15, true, Theme.SYSTEM, defaultShortcuts());
 
-    /** Preferences with the default colors and number of files. */
+    /** Preferences with the default colors, number of files and language. */
     public Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
                     Theme theme, Map<Command, Shortcut> shortcuts) {
         this(fontFamily, fontSize, lockMinutes, restoreLayout, theme, ColorSettings.DEFAULT, shortcuts,
-                DEFAULT_TRANSFERS);
+                DEFAULT_TRANSFERS, Language.SYSTEM);
     }
 
     public Settings {
         Objects.requireNonNull(theme);
         Objects.requireNonNull(colors);
+        Objects.requireNonNull(language);
         fontFamily = fontFamily.strip();
         if (fontSize < MIN_FONT_SIZE || fontSize > MAX_FONT_SIZE) {
             throw new IllegalArgumentException(
-                    "La dimensione del font deve essere tra " + MIN_FONT_SIZE + " e " + MAX_FONT_SIZE);
+                    tr("settings.fontSizeRange", MIN_FONT_SIZE, MAX_FONT_SIZE));
         }
         if (lockMinutes < MIN_LOCK_MINUTES || lockMinutes > MAX_LOCK_MINUTES) {
-            throw new IllegalArgumentException("Il blocco del vault deve avvenire dopo "
-                    + MIN_LOCK_MINUTES + "-" + MAX_LOCK_MINUTES + " minuti");
+            throw new IllegalArgumentException(tr("settings.lockRange", MIN_LOCK_MINUTES, MAX_LOCK_MINUTES));
         }
         if (transfers < MIN_TRANSFERS || transfers > MAX_TRANSFERS) {
-            throw new IllegalArgumentException("I file da copiare insieme devono essere tra "
-                    + MIN_TRANSFERS + " e " + MAX_TRANSFERS);
+            throw new IllegalArgumentException(tr("settings.transfersRange", MIN_TRANSFERS, MAX_TRANSFERS));
         }
         var sorted = new EnumMap<Command, Shortcut>(Command.class);
         sorted.putAll(shortcuts);
@@ -63,18 +68,25 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
         shortcuts.forEach((command, shortcut) -> {
             var other = owners.put(shortcut, command);
             if (other != null) {
-                throw new IllegalArgumentException(shortcut.label() + " è assegnata sia a \"" + other.label()
-                        + "\" sia a \"" + command.label() + "\"");
+                throw new IllegalArgumentException(tr("settings.sharedShortcut", shortcut.label(), other.label(),
+                        command.label()));
             }
         });
     }
 
     public Settings withColors(ColorSettings newColors) {
-        return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, newColors, shortcuts, transfers);
+        return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, newColors, shortcuts, transfers,
+                language);
     }
 
     public Settings withTransfers(int newTransfers) {
-        return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, newTransfers);
+        return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, newTransfers,
+                language);
+    }
+
+    public Settings withLanguage(Language newLanguage) {
+        return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
+                newLanguage);
     }
 
     public static Map<Command, Shortcut> defaultShortcuts() {

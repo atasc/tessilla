@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Lets the user replace the known keys of a host, after checking the new one elsewhere. Tessera
  * cannot tell a new server from an intercepted connection. So a button is not enough: the user must
@@ -38,8 +40,7 @@ final class HostKeyReview {
         try {
             var obstacle = knownHosts.replaceProblem(host);
             if (obstacle.isPresent()) {
-                throw new SshFailure(change.getMessage() + ". " + obstacle.get()
-                        + ". Verifica l'impronta con chi gestisce l'host; solo dopo, correggi il file", change);
+                throw new SshFailure(tr("hostKeyReview.fixFile", change.getMessage(), obstacle.get()), change);
             }
             var problem = "";
             for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
@@ -49,10 +50,7 @@ final class HostKeyReview {
                     LOG.info("Replaced the known keys of {} after a check by the user", host.address());
                     return;
                 }
-                problem = typed.isBlank()
-                        ? "Incolla l'impronta che hai verificato.\n\n"
-                        : "L'IMPRONTA NON COINCIDE. Se l'hai copiata dal server giusto, non collegarti: premi Annulla "
-                        + "e avvisa chi lo gestisce.\n\n";
+                problem = (typed.isBlank() ? tr("hostKeyReview.paste") : tr("hostKeyReview.different")) + "\n\n";
             }
         } catch (SshCancelled e) {
             if (Thread.currentThread().isInterrupted()) {
@@ -62,24 +60,19 @@ final class HostKeyReview {
         } catch (SshFailure e) {
             throw e;
         } catch (IOException e) {
-            throw new SshFailure("La chiave di " + host.address() + " non è stata sostituita in "
-                    + knownHosts.userFile() + ": " + e.getMessage(), e);
+            throw new SshFailure(
+                    tr("hostKeyReview.notReplaced", host.address(), knownHosts.userFile(), e.getMessage()), e);
         }
         throw change;
     }
 
     private static Prompt prompt(SshHost host, HostKeyChanged change, KnownHosts knownHosts, String problem) {
         var type = KeyUtils.getKeyType(change.key());
-        return new Prompt("Chiave cambiata: " + host.address(), problem
-                + "La connessione è stata chiusa e a questo host non è stata inviata nessuna password. Il server "
-                + "potrebbe essere stato reinstallato, oppure qualcuno sta intercettando la connessione.\n\n"
-                + "Salvata:\n" + change.known().stream().map(HostKeyReview::describe).collect(Collectors.joining("\n"))
-                + "\n\nRicevuta:\n" + describe(change.key())
-                + "\n\nVerifica la chiave ricevuta da un'altra fonte, per esempio dalla console del fornitore. Non "
-                + "usare ssh-keyscan: passa dalla stessa rete. Esegui il comando sul server e incolla qui il "
-                + "risultato.\n\nSe coincide, Tessera sostituisce le chiavi di questo host e salva il file precedente "
-                + "in " + knownHosts.backupFile().getFileName() + ".",
-                List.of(new Field("Impronta verificata", false)), "Sostituisci la chiave", command(type));
+        return new Prompt(tr("hostKeyReview.title", host.address()), problem + tr("hostKeyReview.message",
+                change.known().stream().map(HostKeyReview::describe).collect(Collectors.joining("\n")),
+                describe(change.key()), knownHosts.backupFile().getFileName()),
+                List.of(new Field(tr("hostKeyReview.fingerprint"), false)), tr("hostKeyReview.replace"),
+                command(type));
     }
 
     private static String describe(PublicKey key) {

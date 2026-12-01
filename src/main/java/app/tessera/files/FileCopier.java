@@ -26,6 +26,8 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.util.Arrays;
 import java.util.EnumSet;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Copies one file. It is written with a temporary name and takes its real name only when it is
  * complete, so an interruption never damages an existing file. A large incomplete file can be
@@ -42,7 +44,7 @@ final class FileCopier {
     private static final class Changed extends IOException {
 
         private Changed(String name) {
-            super("il file è cambiato durante la copia (" + RemoteFile.visible(name) + ")");
+            super(tr("fileCopier.changed", RemoteFile.visible(name)));
         }
     }
 
@@ -114,7 +116,7 @@ final class FileCopier {
         if (existing.isEmpty()) {
             remote.makeFolder(path);
         } else if (!existing.get().folder()) {
-            throw new FilesException("Esiste già un file con il nome della cartella: " + RemoteFile.visible(path));
+            throw new FilesException(tr("fileCopier.remoteFileInPlace", RemoteFile.visible(path)));
         }
     }
 
@@ -126,16 +128,15 @@ final class FileCopier {
             return false;
         }
         var original = LocalFiles.find(step.source()).filter(file -> file.regular() && !file.link())
-                .orElseThrow(() -> new FilesException("Non è più un file: " + step.source()));
+                .orElseThrow(() -> new FilesException(tr("fileCopier.notFile", step.source())));
         var target = step.target();
         int permissions = original.permissions();
         if (existing.isPresent()) {
             if (!existing.get().regular()) {
-                throw new FilesException("Non è un file e non si può sostituire: " + RemoteFile.visible(target));
+                throw new FilesException(tr("fileCopier.cannotReplace", RemoteFile.visible(target)));
             }
             if (!remote.canReplace()) {
-                throw new FilesException("Il server non può sostituire i file in modo sicuro: "
-                        + RemoteFile.visible(target) + " non è stato modificato");
+                throw new FilesException(tr("fileCopier.unsafeReplace", RemoteFile.visible(target)));
             }
             // Replace the file a link points to, not the link, and keep its permissions.
             target = existing.get().link() ? remote.resolve(target) : target;
@@ -169,7 +170,7 @@ final class FileCopier {
                 throw new Changed(name);
             }
             if (remote.find(temporary).filter(file -> file.size() == original.size()).isEmpty()) {
-                throw new FilesException("File inviato solo in parte: " + RemoteFile.visible(name));
+                throw new FilesException(tr("fileCopier.partlySent", RemoteFile.visible(name)));
             }
             remote.setPermissions(temporary, permissions);
             remote.setModified(temporary, original.modified());
@@ -213,7 +214,7 @@ final class FileCopier {
         if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
             Files.createDirectory(path);
         } else if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
-            throw new FilesException("Esiste già un file o un link con il nome della cartella: " + path);
+            throw new FilesException(tr("fileCopier.localFileInPlace", path));
         }
     }
 
@@ -226,7 +227,7 @@ final class FileCopier {
             return false;
         }
         if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
-            throw new FilesException("Esiste già una cartella con il nome del file: " + target);
+            throw new FilesException(tr("fileCopier.folderInPlace", target));
         }
         var claim = partials.claim(new PartialFiles.Key(source.id(), Direction.DOWNLOAD, original.path(),
                 original.size(), original.modified().toEpochMilli(), target.toString()));
@@ -250,7 +251,7 @@ final class FileCopier {
             }
             // A file that only grew, like a log, is still good, unless it comes from two attempts.
             if (copied < original.size()) {
-                throw new FilesException("File ricevuto solo in parte: " + original.label());
+                throw new FilesException(tr("fileCopier.partlyReceived", original.label()));
             }
             if (offset > 0 && (copied != original.size() || !isSame(remote, original))) {
                 throw new Changed(original.name());
@@ -335,8 +336,8 @@ final class FileCopier {
             LOG.warn("Could not remove a temporary file: {}", e.getClass().getSimpleName());
             partials.release(partial);
             if (created) {
-                problem.addSuppressed(new FilesException("Potrebbe essere rimasto il file temporaneo "
-                        + RemoteFile.visible(partial.temporary())));
+                problem.addSuppressed(new FilesException(tr("fileCopier.leftover",
+                        RemoteFile.visible(partial.temporary()))));
             }
         }
     }

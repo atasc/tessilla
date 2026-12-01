@@ -22,11 +22,13 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Form for one credential. Saved secrets are never shown: an empty field keeps the saved one. */
 final class CredentialEditor extends GridPane {
 
-    private static final String PASSWORD = "Password";
-    private static final String KEY = "Chiave privata";
+    private final String passwordType = tr("common.password");
+    private final String keyType = tr("credentialEditor.privateKey");
 
     private final Credential existing;
     private final TextField name = new TextField();
@@ -35,7 +37,7 @@ final class CredentialEditor extends GridPane {
     private final PasswordField password = new PasswordField();
     private final TextField keyFile = new TextField();
     private final PasswordField passphrase = new PasswordField();
-    private final CheckBox withoutPassphrase = new CheckBox("La chiave non ha una passphrase");
+    private final CheckBox withoutPassphrase = new CheckBox(tr("credentialEditor.noPassphrase"));
 
     /** @param existing the credential to change, or null to create one */
     CredentialEditor(Credential existing, String defaultUser, Function<String, Optional<Path>> keyChooser) {
@@ -45,41 +47,41 @@ final class CredentialEditor extends GridPane {
         grow.setHgrow(Priority.ALWAYS);
         getColumnConstraints().addAll(new ColumnConstraints(), grow);
 
-        type.getItems().setAll(PASSWORD, KEY);
-        type.setValue(PASSWORD);
+        type.getItems().setAll(passwordType, keyType);
+        type.setValue(passwordType);
         user.setText(defaultUser);
         switch (existing) {
             case null -> { }
             case PasswordCredential saved -> {
                 fill(saved);
-                password.setPromptText("Lascia vuoto per non cambiarla");
+                password.setPromptText(tr("credentialEditor.keepSaved"));
             }
             case KeyCredential saved -> {
                 fill(saved);
-                type.setValue(KEY);
+                type.setValue(keyType);
                 keyFile.setText(saved.keyFile());
                 withoutPassphrase.setSelected(saved.passphrase().isEmpty());
                 if (!saved.passphrase().isEmpty()) {
-                    passphrase.setPromptText("Lascia vuoto per non cambiarla");
+                    passphrase.setPromptText(tr("credentialEditor.keepSaved"));
                 }
             }
         }
         passphrase.disableProperty().bind(withoutPassphrase.selectedProperty());
 
-        var browse = new Button("Sfoglia…");
+        var browse = new Button(tr("common.browse"));
         browse.setMinWidth(USE_PREF_SIZE);
         browse.setOnAction(_ -> keyChooser.apply(keyFile.getText())
                 .ifPresent(path -> keyFile.setText(path.toString())));
         HBox.setHgrow(keyFile, Priority.ALWAYS);
 
         // Fixed rows: getRowCount() ignores hidden ones. Only one type is visible, so they share row 3.
-        row(0, "Nome", name);
-        row(1, "Tipo", type);
-        row(2, "Utente", user);
-        var isKey = type.valueProperty().isEqualTo(KEY);
-        show(row(3, "Password", password), isKey.not());
-        show(row(3, "Chiave privata", new HBox(8, keyFile, browse)), isKey);
-        show(row(4, "Passphrase", passphrase), isKey);
+        row(0, tr("common.name"), name);
+        row(1, tr("credentialEditor.type"), type);
+        row(2, tr("common.user"), user);
+        var isKey = type.valueProperty().isEqualTo(keyType);
+        show(row(3, tr("common.password"), password), isKey.not());
+        show(row(3, tr("credentialEditor.privateKey"), new HBox(8, keyFile, browse)), isKey);
+        show(row(4, tr("credentialEditor.passphrase"), passphrase), isKey);
         show(row(5, "", withoutPassphrase), isKey);
 
         name.setId("credential-name");
@@ -94,14 +96,14 @@ final class CredentialEditor extends GridPane {
     /** Creates the credential, or throws an exception whose message explains what is wrong. */
     Credential toCredential() {
         var id = existing == null ? UUID.randomUUID() : existing.id();
-        if (type.getValue().equals(PASSWORD)) {
+        if (type.getValue().equals(passwordType)) {
             var saved = existing instanceof PasswordCredential old ? old.password() : new Secret("");
             return new PasswordCredential(id, name.getText(), user.getText(), typedOr(password, saved));
         }
         var saved = existing instanceof KeyCredential old ? old.passphrase() : new Secret("");
         var chosen = withoutPassphrase.isSelected() ? new Secret("") : typedOr(passphrase, saved);
         if (chosen.isEmpty() && !withoutPassphrase.isSelected()) {
-            throw new IllegalArgumentException("Scrivi la passphrase, oppure indica che la chiave non ne ha una");
+            throw new IllegalArgumentException(tr("credentialEditor.passphraseMissing"));
         }
         return new KeyCredential(id, name.getText(), user.getText(), keyFile.getText(), chosen);
     }

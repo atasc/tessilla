@@ -23,6 +23,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * A small file on a WebDAV server. It never follows redirects, so the password is never sent to
  * another server. Every method waits for the server.
@@ -94,7 +96,7 @@ final class WebDavFile implements AutoCloseable {
             default -> throw unexpected(response);
         }
         if (!read().map(saved -> Arrays.equals(saved.bytes(), bytes)).orElse(false)) {
-            throw new SyncException(Kind.TEMPORARY, "Il server non ha salvato correttamente le preferenze");
+            throw new SyncException(Kind.TEMPORARY, tr("webDavFile.notSaved"));
         }
     }
 
@@ -138,7 +140,7 @@ final class WebDavFile implements AutoCloseable {
             throw new InterruptedIOException();
         } catch (TimeoutException e) {
             answer.cancel(true);
-            throw new SyncException(Kind.TEMPORARY, "Il server non risponde in tempo");
+            throw new SyncException(Kind.TEMPORARY, tr("webDavFile.timeout"));
         } catch (ExecutionException e) {
             throw explain(e.getCause());
         }
@@ -147,29 +149,24 @@ final class WebDavFile implements AutoCloseable {
     private SyncException explain(Throwable error) {
         for (var cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof SSLException) {
-                return new SyncException(Kind.TEMPORARY,
-                        "La connessione sicura con " + file.getHost() + " non è riuscita: controlla l'indirizzo e "
-                                + "il certificato del server");
+                return new SyncException(Kind.TEMPORARY, tr("webDavFile.notSecure", file.getHost()));
             }
         }
-        return new SyncException(Kind.TEMPORARY, "Il server " + file.getHost()
-                + " non è raggiungibile o ha dato una risposta non valida");
+        return new SyncException(Kind.TEMPORARY, tr("webDavFile.unreachable", file.getHost()));
     }
 
     private static SyncException changed() {
-        return new SyncException(Kind.CHANGED, "Le preferenze nel cloud sono cambiate nel frattempo");
+        return new SyncException(Kind.CHANGED, tr("webDavFile.changed"));
     }
 
     private static SyncException unexpected(HttpResponse<?> response) {
         int status = response.statusCode();
         return switch (status) {
-            case 401 -> new SyncException(Kind.REFUSED, "Il server ha rifiutato utente o password");
-            case 403 -> new SyncException(Kind.REFUSED, "Il server non permette di usare questa cartella");
-            case 507 -> new SyncException(Kind.TEMPORARY, "Nel cloud non c'è più spazio");
+            case 401 -> new SyncException(Kind.REFUSED, tr("webDavFile.loginRefused"));
+            case 403 -> new SyncException(Kind.REFUSED, tr("webDavFile.folderRefused"));
+            case 507 -> new SyncException(Kind.TEMPORARY, tr("webDavFile.full"));
             default -> new SyncException(Kind.TEMPORARY, status / 100 == 3
-                    ? "Il server rimanda a un altro indirizzo, a cui la password non viene inviata: correggi "
-                    + "l'indirizzo"
-                    : "Risposta del server non prevista (" + status + ")");
+                    ? tr("webDavFile.redirect") : tr("webDavFile.unexpected", status));
         };
     }
 

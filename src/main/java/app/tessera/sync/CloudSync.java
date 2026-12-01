@@ -15,6 +15,8 @@ import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Keeps the preferences the same on several computers, through a file on a WebDAV server. It
  * compares the preferences here and there with the last ones that were the same. If only one side
@@ -155,7 +157,7 @@ public final class CloudSync implements AutoCloseable {
         }
         if (vault.credentials().isEmpty()) {
             // As soon as it is unlocked, it will be time to synchronize.
-            show(Status.of(State.LOCKED, "In attesa: sblocca il vault, che contiene la password"));
+            show(Status.of(State.LOCKED, tr("cloudSync.waiting")));
             return;
         }
         lastRun = now.toNanos();
@@ -196,14 +198,14 @@ public final class CloudSync implements AutoCloseable {
         var credentials = vault.credentials();
         if (credentials.isEmpty()) {
             show(new Status(conflict == null ? State.LOCKED : State.CONFLICT,
-                    "Sblocca il vault, che contiene la password, poi riprova", status.canUseRemote()));
+                    tr("cloudSync.locked"), status.canUseRemote()));
             return;
         }
         var login = credentials.get().stream()
                 .filter(credential -> credential.id().equals(current.credential())).findFirst();
         if (!(login.orElse(null) instanceof PasswordCredential(_, _, var user, var password))) {
             refused = true;
-            show(Status.of(State.FAILED, "La credenziale non esiste più o non ha una password: scegline un'altra"));
+            show(Status.of(State.FAILED, tr("cloudSync.noCredential")));
             return;
         }
         Settings local;
@@ -217,7 +219,7 @@ public final class CloudSync implements AutoCloseable {
         var seen = Optional.ofNullable(conflict);
         int started = ++generation;
         running = true;
-        show(Status.of(State.RUNNING, "Sincronizzazione in corso…"));
+        show(Status.of(State.RUNNING, tr("cloudSync.running")));
         Thread.ofVirtual().name("settings-sync").start(() -> {
             try (var file = new WebDavFile(current.file(), current.folders(), user, password)) {
                 var result = contact(file, local, last, choice, seen);
@@ -285,16 +287,15 @@ public final class CloudSync implements AutoCloseable {
                 case NOTHING, UPLOAD -> {
                     store.setLast(current.place(), local);
                     done(result.plan() == Plan.UPLOAD
-                            ? "Preferenze inviate al cloud" : "Le preferenze sono aggiornate");
+                            ? tr("cloudSync.sent") : tr("cloudSync.upToDate"));
                 }
                 case DOWNLOAD -> download(current, local, result.remote().orElseThrow().settings().orElseThrow());
                 case CONFLICT -> {
                     conflict = result.remote().orElseThrow();
                     boolean valid = conflict.settings().isPresent();
                     show(new Status(State.CONFLICT, valid
-                            ? "Le preferenze qui e nel cloud sono diverse. Scegli quali tenere."
-                            : "Le preferenze nel cloud non sono valide, oppure vengono da una versione più recente di "
-                            + "Tessera. Puoi sostituirle con quelle di questo computer.", valid));
+                            ? tr("cloudSync.conflict")
+                            : tr("cloudSync.invalidRemote"), valid));
                 }
             }
         } catch (IOException e) {
@@ -305,20 +306,19 @@ public final class CloudSync implements AutoCloseable {
     private void download(SyncSettings current, Settings local, Settings remote) throws IOException {
         if (data.isEditing()) {
             conflict = null;
-            show(Status.of(State.FAILED, "Ci sono preferenze nuove nel cloud. Per riceverle, salva o annulla le "
-                    + "modifiche nelle schede Preferenze e Colori"));
+            show(Status.of(State.FAILED, tr("cloudSync.editing")));
             return;
         }
         if (!data.settings().equals(local)) {
             // The user changed them in the meantime. The next time, they will be compared again.
             conflict = null;
-            show(Status.of(State.FAILED, "Le preferenze sono cambiate durante la sincronizzazione: verrà ripetuta"));
+            show(Status.of(State.FAILED, tr("cloudSync.changed")));
             return;
         }
         store.backUp(local);
         data.apply(remote);
         store.setLast(current.place(), remote);
-        done("Preferenze ricevute dal cloud");
+        done(tr("cloudSync.received"));
     }
 
     private void done(String message) {
@@ -332,9 +332,8 @@ public final class CloudSync implements AutoCloseable {
         conflict = null;
         refused = error instanceof SyncException known && known.kind() == Kind.REFUSED;
         var message = error instanceof IOException && error.getMessage() != null
-                ? error.getMessage() : "Sincronizzazione non riuscita";
-        show(Status.of(State.FAILED, message + (refused
-                ? ". Per non bloccare l'account, la sincronizzazione automatica è sospesa" : "")));
+                ? error.getMessage() : tr("cloudSync.failed");
+        show(Status.of(State.FAILED, refused ? tr("cloudSync.suspended", message) : message));
     }
 
     private void show(Status changed) {

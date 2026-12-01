@@ -5,6 +5,8 @@ import javafx.scene.Node;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** The content of the settings window: preferences, colors, credentials, backups and synchronization. */
 public final class SettingsTabs extends TabPane {
 
@@ -15,10 +17,11 @@ public final class SettingsTabs extends TabPane {
     public SettingsTabs(SettingsPane preferences, ColorsPane colors, CredentialsPane credentials, BackupPane backup,
                         CloudPane cloud) {
         this.credentials = credentials;
-        preferencesTab = new Tab("Preferenze", preferences);
-        credentialsTab = new Tab("Credenziali", credentials);
-        getTabs().addAll(preferencesTab, new Tab("Colori", colors), credentialsTab, new Tab("Backup", backup),
-                new Tab("Cloud", cloud));
+        preferencesTab = new Tab(tr("settingsTabs.preferences"), preferences);
+        credentialsTab = new Tab(tr("settingsTabs.credentials"), credentials);
+        getTabs().addAll(preferencesTab, new Tab(tr("settingsTabs.colors"), colors), credentialsTab,
+                new Tab(tr("settingsTabs.backup"), backup),
+                new Tab(tr("settingsTabs.cloud"), cloud));
         setTabClosingPolicy(TabClosingPolicy.UNAVAILABLE);
     }
 

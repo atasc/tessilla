@@ -27,6 +27,8 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Exports and imports the data of Tessera. The rules are in {@link BackupService}. */
 public final class BackupPane extends BorderPane implements AutoCloseable {
 
@@ -74,25 +76,23 @@ public final class BackupPane extends BorderPane implements AutoCloseable {
     }
 
     private void showStart() {
-        var settings = choice("Preferenze", "export-settings");
-        var hosts = choice("Host SSH", "export-hosts");
-        var credentials = choice("Vault con le credenziali", "export-credentials");
+        var settings = choice(tr("backupPane.settings"), "export-settings");
+        var hosts = choice(tr("backupPane.hosts"), "export-hosts");
+        var credentials = choice(tr("backupPane.vault"), "export-credentials");
         settings.setSelected(true);
         hosts.setSelected(true);
         credentials.setSelected(vault.state() != Vault.State.MISSING);
         show(() -> credentials.setDisable(vault.state() == Vault.State.MISSING), () -> { },
-                title("Esporta"),
-                wrapped("Salva i dati scelti in un solo file."),
+                title(tr("backupPane.export")),
+                wrapped(tr("backupPane.exportHelp")),
                 settings, hosts, credentials,
-                wrapped("Il vault resta cifrato: per importarlo servirà la password principale di adesso, anche se "
-                        + "poi la cambi. Preferenze e host non sono cifrati. I file delle chiavi SSH non sono "
-                        + "compresi."),
-                buttons(button("Esporta…", "export-button", () -> export(new Parts(
+                wrapped(tr("backupPane.exportWarning")),
+                buttons(button(tr("backupPane.exportButton"), "export-button", () -> export(new Parts(
                         settings.isSelected(), hosts.isSelected(), isChosen(credentials))))),
-                title("Importa"),
-                wrapped("Aggiunge i dati di un backup a quelli presenti, senza eliminare host o credenziali. Prima "
-                        + "di importare, vedrai che cosa contiene."),
-                buttons(button("Scegli il backup…", "import-button", () -> openChooser.get().ifPresent(this::open))));
+                title(tr("common.import")),
+                wrapped(tr("backupPane.importHelp")),
+                buttons(button(tr("backupPane.choose"), "import-button",
+                        () -> openChooser.get().ifPresent(this::open))));
     }
 
     private void export(Parts parts) {
@@ -103,10 +103,10 @@ public final class BackupPane extends BorderPane implements AutoCloseable {
             var target = saveChooser.apply("tessera-" + LocalDate.now() + Backup.EXTENSION);
             if (target.isPresent()) {
                 backup.save(target.get());
-                notice.setText("Backup salvato: " + target.get());
+                notice.setText(tr("backupPane.saved", target.get()));
             }
         } catch (IOException | IllegalArgumentException e) {
-            showError("Non è stato esportato nulla: ", e);
+            showError(tr("backupPane.notExported", e.getMessage()), e);
         }
     }
 
@@ -115,14 +115,15 @@ public final class BackupPane extends BorderPane implements AutoCloseable {
         try {
             showContents(file, Backup.load(file));
         } catch (IOException e) {
-            showError("", e);
+            showError(String.valueOf(e.getMessage()), e);
         }
     }
 
     private void showContents(Path file, Backup backup) {
-        var settings = choice("Preferenze (sostituiscono quelle attuali)", "import-settings");
-        var hosts = choice("Host SSH (" + backup.hosts().map(list -> list.size()).orElse(0) + ")", "import-hosts");
-        var credentials = choice("Credenziali del vault", "import-credentials");
+        var settings = choice(tr("backupPane.replaceSettings"), "import-settings");
+        var hosts = choice(tr("backupPane.hostCount", backup.hosts().map(list -> list.size()).orElse(0)),
+                "import-hosts");
+        var credentials = choice(tr("backupPane.credentials"), "import-credentials");
         settings.setSelected(backup.settings().isPresent());
         settings.setDisable(backup.settings().isEmpty());
         hosts.setSelected(backup.hosts().isPresent());
@@ -132,37 +133,34 @@ public final class BackupPane extends BorderPane implements AutoCloseable {
         vaultNote.setId("import-vault-note");
         var password = new PasswordField();
         password.setId("import-password");
-        var passwordLabel = new Label("Password principale del backup");
+        var passwordLabel = new Label(tr("backupPane.password"));
         passwordLabel.setLabelFor(password);
         var passwordNeeded = credentials.selectedProperty().and(credentials.disabledProperty().not());
         password.disableProperty().bind(passwordNeeded.not());
-        var replace = choice("Sostituisci gli host e le credenziali già presenti", "import-replace");
+        var replace = choice(tr("backupPane.replace"), "import-replace");
 
         Runnable refresh = () -> {
             var state = vault.state();
             credentials.setDisable(backup.vault().isEmpty() || state == Vault.State.LOCKED);
-            vaultNote.setText(backup.vault().isEmpty() ? "Il backup non contiene il vault." : switch (state) {
-                case MISSING -> "Verrà creato un vault con la password principale del backup.";
-                case LOCKED -> "Per importare le credenziali, sblocca il vault nella scheda Credenziali.";
-                case UNLOCKED -> "Le credenziali verranno aggiunte al vault, che mantiene la sua password "
-                        + "principale.";
+            vaultNote.setText(backup.vault().isEmpty() ? tr("backupPane.noVault") : switch (state) {
+                case MISSING -> tr("backupPane.vaultMissing");
+                case LOCKED -> tr("backupPane.vaultLocked");
+                case UNLOCKED -> tr("backupPane.vaultUnlocked");
             });
         };
-        var cancel = button("Annulla", "import-cancel", this::showStart);
+        var cancel = button(tr("common.cancel"), "import-cancel", this::showStart);
         cancel.setCancelButton(true);
-        var start = button("Importa", "import-start", () -> {
+        var start = button(tr("common.import"), "import-start", () -> {
             var text = password.getText();
             password.clear();
             startImport(backup, new Parts(isChosen(settings), isChosen(hosts), isChosen(credentials)), text,
                     replace.isSelected());
         });
         show(refresh, password::clear,
-                title("Importa il backup"), wrapped(file.toString()),
+                title(tr("backupPane.importTitle")), wrapped(file.toString()),
                 settings, hosts, credentials, vaultNote, passwordLabel, password, replace,
-                wrapped("Senza questa opzione, gli host e le credenziali già presenti restano come sono. Gli host "
-                        + "che usano una credenziale funzionano solo se è nel vault."),
-                wrapped("Importa solo backup di cui ti fidi: gli host possono contenere comandi da eseguire quando "
-                        + "ti connetti."),
+                wrapped(tr("backupPane.replaceHelp")),
+                wrapped(tr("backupPane.trustWarning")),
                 buttons(cancel, start));
     }
 
@@ -171,7 +169,7 @@ public final class BackupPane extends BorderPane implements AutoCloseable {
         try {
             service.check(backup, parts, replace);
         } catch (IOException | IllegalArgumentException e) {
-            showError("Non è stato importato nulla: ", e);
+            showError(tr("backupPane.notImported", e.getMessage()), e);
             return;
         }
         if (!parts.credentials()) {
@@ -188,7 +186,7 @@ public final class BackupPane extends BorderPane implements AutoCloseable {
             } catch (IOException | IllegalArgumentException e) {
                 fail(e);
             } catch (OutOfMemoryError _) {
-                fail(new IOException("Memoria insufficiente per aprire il vault"));
+                fail(new IOException(tr("backupPane.noMemory")));
             }
         });
     }
@@ -196,7 +194,7 @@ public final class BackupPane extends BorderPane implements AutoCloseable {
     private void fail(Exception problem) {
         Platform.runLater(() -> {
             getCenter().setDisable(false);
-            showError("Non è stato importato nulla: ", problem);
+            showError(tr("backupPane.notImported", problem.getMessage()), problem);
         });
     }
 
@@ -204,28 +202,28 @@ public final class BackupPane extends BorderPane implements AutoCloseable {
     private void finishImport(Backup backup, Parts parts, boolean replace, Optional<Integer> credentials) {
         getCenter().setDisable(false);
         var done = new ArrayList<String>();
-        credentials.ifPresent(count -> done.add("credenziali: " + count));
+        credentials.ifPresent(count -> done.add(tr("backupPane.doneCredentials", count)));
         try {
             if (parts.hosts()) {
-                done.add("host: " + service.importHosts(backup, replace));
+                done.add(tr("backupPane.doneHosts", service.importHosts(backup, replace)));
             }
             if (parts.settings()) {
                 service.importSettings(backup);
-                done.add("preferenze");
+                done.add(tr("backupPane.doneSettings"));
             }
         } catch (IOException | IllegalArgumentException e) {
-            showError(done.isEmpty() ? "Non è stato importato nulla: "
-                    : "Importazione incompleta (" + String.join(", ", done) + "): ", e);
+            showError(done.isEmpty() ? tr("backupPane.notImported", e.getMessage())
+                    : tr("backupPane.incomplete", String.join(", ", done), e.getMessage()), e);
             return;
         }
         showStart();
-        notice.setText("Importazione completata (" + String.join(", ", done) + ")");
+        notice.setText(tr("backupPane.done", String.join(", ", done)));
     }
 
-    private void showError(String prefix, Exception problem) {
+    private void showError(String text, Exception problem) {
         // The cause could quote the file, so it is not logged.
         LOG.warn("Backup operation failed: {}", problem.getClass().getSimpleName());
-        error.setText(prefix + problem.getMessage());
+        error.setText(text);
     }
 
     private void clearMessages() {

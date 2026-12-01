@@ -20,13 +20,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Covers a terminal while its session waits for the user. */
 final class PromptForm extends StackPane {
 
     private final CompletableFuture<Optional<List<String>>> result;
     private final List<TextField> fields = new ArrayList<>();
     private final Button accept;
-    private final Button refuse = new Button("Annulla");
+    private final Button refuse = new Button(tr("common.cancel"));
 
     PromptForm(Prompt prompt, CompletableFuture<Optional<List<String>>> result) {
         this.result = result;
@@ -44,9 +46,9 @@ final class PromptForm extends StackPane {
             // Not among the fields to fill in: it can only be selected and copied.
             var command = new TextField(prompt.command());
             command.setEditable(false);
-            command.setAccessibleText("Comando da eseguire sul server");
+            command.setAccessibleText(tr("promptForm.command"));
             command.getStyleClass().add("prompt-command");
-            card.getChildren().addAll(label("Comando da eseguire sul server", "prompt-label"), command);
+            card.getChildren().addAll(label(tr("promptForm.command"), "prompt-label"), command);
         }
         for (var field : prompt.fields()) {
             var input = field.secret() ? new PasswordField() : new TextField();

@@ -18,6 +18,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Data of Tessera in a single file. Each part is optional and has the same format as its own file:
  * preferences and hosts are readable, the vault stays encrypted with its master password.
@@ -52,8 +54,7 @@ public record Backup(Optional<Settings> settings, Optional<List<HostProfile>> ho
             try {
                 load(file);
             } catch (IOException e) {
-                throw new IOException("Esiste già e non è un backup leggibile, quindi non viene sostituito: "
-                        + file, e);
+                throw new IOException(tr("backup.notReplaced", file), e);
             }
         }
         var bytes = JSON.writeValueAsBytes(new Contents(TYPE, VERSION,
@@ -61,7 +62,7 @@ public record Backup(Optional<Settings> settings, Optional<List<HostProfile>> ho
                 hosts.map(ProfileStore::format).map(JSON::readTree).orElse(null),
                 vault.map(JSON::readTree).orElse(null)));
         if (bytes.length > MAX_BYTES) {
-            throw new IOException("Il backup è troppo grande");
+            throw new IOException(tr("backup.tooLarge"));
         }
         PrivateFile.replace(file, bytes);
     }
@@ -69,26 +70,26 @@ public record Backup(Optional<Settings> settings, Optional<List<HostProfile>> ho
     /** Reads and checks every part, except for what is encrypted. */
     public static Backup load(Path file) throws IOException {
         if (!Files.isRegularFile(file)) {
-            throw new IOException("Non è un file: " + file);
+            throw new IOException(tr("backup.notFile", file));
         }
         byte[] bytes;
         try (var input = Files.newInputStream(file)) {
             bytes = input.readNBytes(MAX_BYTES + 1);
         }
         if (bytes.length > MAX_BYTES) {
-            throw new IOException("Il file è troppo grande per essere un backup di Tessera: " + file);
+            throw new IOException(tr("backup.fileTooLarge", file));
         }
         Contents contents;
         try {
             contents = JSON.readValue(bytes, Contents.class);
         } catch (JacksonException e) {
-            throw new IOException("Il file non è un backup di Tessera, oppure è danneggiato: " + file, e);
+            throw new IOException(tr("backup.invalid", file), e);
         }
         if (contents == null || !TYPE.equals(contents.type())) {
-            throw new IOException("Il file non è un backup di Tessera: " + file);
+            throw new IOException(tr("backup.notBackup", file));
         }
         if (contents.version() != VERSION) {
-            throw new IOException("Versione del backup non supportata: " + file);
+            throw new IOException(tr("backup.version", file));
         }
         var settings = part(contents.settings());
         var hosts = part(contents.hosts());
@@ -101,7 +102,7 @@ public record Backup(Optional<Settings> settings, Optional<List<HostProfile>> ho
                 hosts.isPresent() ? Optional.of(ProfileStore.parse(hosts.get(), file)) : Optional.empty(),
                 vault);
         if (backup.isEmpty()) {
-            throw new IOException("Il backup è vuoto: " + file);
+            throw new IOException(tr("backup.empty", file));
         }
         return backup;
     }

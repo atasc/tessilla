@@ -7,6 +7,8 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Where and how to log in.
  *
@@ -27,16 +29,16 @@ public record SshHost(String host, int port, String user, AuthMethod auth, Optio
         host = host.strip().toLowerCase(Locale.ROOT);
         user = user.strip();
         if (!HOST.matcher(host).matches()) {
-            throw new IllegalArgumentException("Indirizzo dell'host non valido");
+            throw new IllegalArgumentException(tr("sshHost.badAddress"));
         }
         if (port < 1 || port > 65_535) {
-            throw new IllegalArgumentException("La porta deve essere tra 1 e 65535");
+            throw new IllegalArgumentException(tr("sshHost.portRange"));
         }
         if (user.isEmpty() || user.chars().anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c))) {
-            throw new IllegalArgumentException("Nome utente non valido");
+            throw new IllegalArgumentException(tr("sshHost.badUser"));
         }
         if (auth == AuthMethod.KEY && keyFile.isEmpty()) {
-            throw new IllegalArgumentException("Scegli il file della chiave privata");
+            throw new IllegalArgumentException(tr("sshHost.chooseKey"));
         }
     }
 
@@ -48,7 +50,7 @@ public record SshHost(String host, int port, String user, AuthMethod auth, Optio
     public static SshHost parse(String text, String defaultUser) {
         var match = ADDRESS.matcher(text.strip());
         if (!match.matches()) {
-            throw new IllegalArgumentException("Scrivi utente@host oppure utente@host:porta");
+            throw new IllegalArgumentException(tr("sshHost.format"));
         }
         var host = match.group("v6") != null ? match.group("v6") : match.group("host");
         var user = match.group("user") != null ? match.group("user") : defaultUser;

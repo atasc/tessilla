@@ -6,6 +6,7 @@ import java.nio.charset.CharacterCodingException;
 import java.util.Arrays;
 import java.util.Optional;
 
+import static app.tessera.i18n.Texts.tr;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
@@ -36,12 +37,12 @@ public final class RemoteText {
             decoded = decoded.substring(1);
         }
         if (decoded.indexOf('\0') >= 0) {
-            throw new FilesException("Non è un file di testo");
+            throw new FilesException(tr("remoteText.notText"));
         }
         var unix = decoded.replace("\r\n", "\n");
         if (unix.indexOf('\r') >= 0 || unix.length() != decoded.length()
                 && !unix.replace("\n", "\r\n").equals(decoded)) {
-            throw new FilesException("Il file usa diversi tipi di fine riga, che l'editor non può conservare");
+            throw new FilesException(tr("remoteText.mixedLines"));
         }
         windowsLines = unix.length() != decoded.length();
         text = unix;
@@ -50,11 +51,10 @@ public final class RemoteText {
     /** Reads a file. Fails if it could not be saved safely later. */
     public static RemoteText load(RemoteFiles remote, RemoteFile file) throws IOException {
         if (!remote.canReplace()) {
-            throw new FilesException("Il server non può sostituire i file in modo sicuro, quindi non si possono "
-                    + "modificare qui");
+            throw new FilesException(tr("remoteText.unsafeReplace"));
         }
         var found = remote.find(file.path()).filter(RemoteFile::regular)
-                .orElseThrow(() -> new FilesException("Non è più un file: " + file.label()));
+                .orElseThrow(() -> new FilesException(tr("remoteText.notFile", file.label())));
         if (found.size() > MAX_BYTES) {
             throw tooLarge();
         }
@@ -77,7 +77,7 @@ public final class RemoteText {
         var lines = windowsLines ? changed.replace("\n", "\r\n") : changed;
         var bytes = ((marked ? BYTE_ORDER_MARK : "") + lines).getBytes(UTF_8);
         if (!decode(bytes).equals((marked ? BYTE_ORDER_MARK : "") + lines)) {
-            throw new FilesException("Il testo contiene caratteri che non si possono salvare");
+            throw new FilesException(tr("remoteText.cannotEncode"));
         }
         return bytes;
     }
@@ -101,7 +101,7 @@ public final class RemoteText {
             return Optional.empty();
         }
         if (found.isPresent() && (!found.get().regular() || found.get().link())) {
-            throw new FilesException("Al posto del file ora c'è qualcos'altro: " + RemoteFile.visible(path));
+            throw new FilesException(tr("remoteText.somethingElse", RemoteFile.visible(path)));
         }
         int wanted = found.map(RemoteFile::permissions).orElse(permissions);
         var temporary = RemoteFiles.join(RemoteFiles.parentOf(path), PartialFiles.newName());
@@ -147,14 +147,14 @@ public final class RemoteText {
     }
 
     private static FilesException tooLarge() {
-        return new FilesException("L'editor apre file fino a " + MAX_BYTES / 1024 / 1024 + " MB");
+        return new FilesException(tr("remoteText.tooLarge", MAX_BYTES / 1024 / 1024));
     }
 
     private static String decode(byte[] bytes) throws FilesException {
         try {
             return UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
         } catch (CharacterCodingException e) {
-            throw new FilesException("Non è un file di testo in UTF-8", e);
+            throw new FilesException(tr("remoteText.notUtf8"), e);
         }
     }
 }

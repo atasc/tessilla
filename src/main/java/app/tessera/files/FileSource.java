@@ -2,6 +2,8 @@ package app.tessera.files;
 
 import java.io.IOException;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Opens channels to the files of a host, on a connection that is already authenticated. */
 @FunctionalInterface
 public interface FileSource {
@@ -11,7 +13,7 @@ public interface FileSource {
 
     /** Opens a new channel for commands, as the user of the files. It may block. */
     default ServerShell openShell() throws IOException {
-        throw new FilesException("Questa sessione non può eseguire comandi sul server");
+        throw new FilesException(tr("fileSource.noCommands"));
     }
 
     /** Start of the URLs of the files, without secrets, or an empty string if there are none. */

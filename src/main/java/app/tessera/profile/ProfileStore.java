@@ -21,6 +21,8 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Saved hosts. Each change is written to disk before it becomes visible, so a failed save changes
  * nothing. Use on one thread only.
@@ -28,7 +30,8 @@ import java.util.stream.Collectors;
 public final class ProfileStore {
 
     private static final int VERSION = 1;
-    private static final Pattern COPY_SUFFIX = Pattern.compile("(?<=\\S) \\(copia( \\d+)?\\)$");
+    /** In every language, because the copy could have been made with another one. */
+    private static final Pattern COPY_SUFFIX = Pattern.compile("(?<=\\S) \\((copia|copy)( \\d+)?\\)$");
     private static final Comparator<HostProfile> ORDER = Comparator
             .comparing(HostProfile::group, String.CASE_INSENSITIVE_ORDER)
             .thenComparing(HostProfile::name, String.CASE_INSENSITIVE_ORDER)
@@ -125,9 +128,9 @@ public final class ProfileStore {
         var names = hosts.stream().map(host -> host.name().toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
         // Copying a copy must not repeat the suffix.
         var base = COPY_SUFFIX.matcher(profile.name()).replaceFirst("");
-        var name = base + " (copia)";
+        var name = tr("profileStore.copy", base);
         for (int i = 2; names.contains(name.toLowerCase(Locale.ROOT)); i++) {
-            name = base + " (copia " + i + ")";
+            name = tr("profileStore.copyNumber", base, i);
         }
         return profile.copy(name);
     }
@@ -145,7 +148,8 @@ public final class ProfileStore {
             var users = staying.stream().filter(other -> host.id().equals(other.jump())).map(HostProfile::name)
                     .collect(Collectors.joining(", "));
             if (ids.contains(host.id()) && !users.isEmpty()) {
-                problems.add((ids.size() == 1 ? "È" : host.name() + " è") + " il jump host di: " + users);
+                problems.add(ids.size() == 1 ? tr("profileStore.usedAsJump", users)
+                        : tr("profileStore.namedUsedAsJump", host.name(), users));
             }
         }
         if (!problems.isEmpty()) {
@@ -175,17 +179,17 @@ public final class ProfileStore {
     private static void validate(List<HostProfile> hosts) {
         var ids = new HashSet<UUID>();
         if (!hosts.stream().map(HostProfile::id).allMatch(ids::add)) {
-            throw new IllegalArgumentException("Due host hanno lo stesso identificativo");
+            throw new IllegalArgumentException(tr("profileStore.sameId"));
         }
         for (var host : hosts) {
             if (host.jump() == null) {
                 continue;
             }
             var jump = hosts.stream().filter(other -> other.id().equals(host.jump())).findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("Il jump host di " + host.name() + " non esiste"));
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            tr("profileStore.noJump", host.name())));
             if (jump.jump() != null) {
-                throw new IllegalArgumentException("Si può usare un solo jump host: " + jump.name()
-                        + " (usato da " + host.name() + ") ne ha già uno");
+                throw new IllegalArgumentException(tr("profileStore.oneJump", jump.name(), host.name()));
             }
         }
     }
@@ -202,12 +206,12 @@ public final class ProfileStore {
         try {
             var contents = JSON.readValue(text, Contents.class);
             if (contents == null || contents.version() != VERSION || contents.hosts() == null) {
-                throw new IOException("Versione o formato del file non supportati: " + source);
+                throw new IOException(tr("profileStore.version", source));
             }
             validate(contents.hosts());
             return contents.hosts().stream().sorted(ORDER).toList();
         } catch (JacksonException | IllegalArgumentException | NullPointerException e) {
-            throw new IOException("Il file dei profili non è valido: " + source, e);
+            throw new IOException(tr("profileStore.invalid", source), e);
         }
     }
 }

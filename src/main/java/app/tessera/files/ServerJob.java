@@ -3,6 +3,8 @@ package app.tessera.files;
 import java.io.IOException;
 import java.util.List;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Something that takes time on the server, through channels of its own. It can be cancelled from any thread. */
 public final class ServerJob {
 
@@ -50,7 +52,7 @@ public final class ServerJob {
     private static void checkPath(RemoteFiles files, ServerShell shell, String known) throws IOException {
         for (int i = 0; i < PATH_ATTEMPTS; i++) {
             var found = files.find(known).orElseThrow(() ->
-                    new FilesException("Non esiste: " + RemoteFile.visible(known)));
+                    new FilesException(tr("serverJob.missing", RemoteFile.visible(known))));
             var seen = shell.run("stat -c '%Y %s' -- \"$1\"", List.of(known));
             if (seen.status() == ShellFiles.COMMAND_NOT_FOUND) {
                 throw ShellFiles.explain(known, seen);
@@ -62,8 +64,7 @@ public final class ServerJob {
             }
             // It may have changed between the two answers, like the log of a program.
         }
-        throw new FilesException("I percorsi di SFTP non corrispondono a quelli della shell del server, oppure il "
-                + "file cambia di continuo. Il comando non è stato eseguito, per non agire su altri file");
+        throw new FilesException(tr("serverJob.differentPaths"));
     }
 
     private <T> T use(AutoCloseable used, OperationLog.Work<T, IOException> work) throws IOException {
@@ -85,7 +86,7 @@ public final class ServerJob {
 
     private synchronized void checkCancelled() throws FilesException {
         if (cancelled) {
-            throw new FilesException("Annullato");
+            throw new FilesException(tr("serverJob.cancelled"));
         }
     }
 

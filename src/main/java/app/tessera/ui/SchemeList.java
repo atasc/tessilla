@@ -20,6 +20,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Color schemes to choose from, with a search and an example of each one. */
 final class SchemeList extends VBox {
 
@@ -39,13 +41,13 @@ final class SchemeList extends VBox {
         this.onChoose = onChoose;
         this.onDelete = onDelete;
         search.setId("scheme-search");
-        search.setPromptText("Cerca uno schema");
+        search.setPromptText(tr("schemeList.search"));
         search.textProperty().subscribe((_, _) -> refresh());
         // Otherwise this key would press the default button, which saves and closes the form of a host.
         search.setOnAction(_ -> { });
         list.setId("scheme-list");
         list.setCellFactory(_ -> new Cell());
-        list.setPlaceholder(new Label("Nessuno schema corrisponde alla ricerca"));
+        list.setPlaceholder(new Label(tr("schemeList.noMatches")));
         // Only moving in the list must not choose a scheme.
         list.setOnKeyPressed(event -> {
             var selected = list.getSelectionModel().getSelectedItem();
@@ -97,7 +99,7 @@ final class SchemeList extends VBox {
 
         private final Label name = new Label();
         private final Node check = Icons.icon(FontAwesomeSolid.CHECK, "scheme-chosen");
-        private final Button delete = Icons.button(FontAwesomeSolid.TRASH, "", "Elimina schema",
+        private final Button delete = Icons.button(FontAwesomeSolid.TRASH, "", tr("schemeList.delete"),
                 () -> onDelete.accept(getItem()));
         private final HBox dots = new HBox();
         private final SchemePreview preview = new SchemePreview();
@@ -136,7 +138,7 @@ final class SchemeList extends VBox {
             delete.setVisible(deletable.contains(scheme));
             dots.getChildren().setAll(SchemePreview.dots(scheme));
             preview.show(scheme);
-            setAccessibleText(scheme.name() + (check.isVisible() ? ", in uso" : ""));
+            setAccessibleText(check.isVisible() ? tr("schemeList.inUse", scheme.name()) : scheme.name());
             setGraphic(content);
         }
     }

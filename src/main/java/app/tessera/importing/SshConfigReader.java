@@ -23,6 +23,8 @@ import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Reads the hosts of an OpenSSH client configuration. Like OpenSSH, it uses the first value found
  * for most options. It never runs commands from the file, so conditions that need them are left out.
@@ -90,10 +92,10 @@ public final class SshConfigReader {
 
     private void parse(Path file, List<Predicate<String>> outer, int depth) throws IOException {
         if (depth > MAX_DEPTH || ++filesRead > MAX_FILES) {
-            throw new IOException("Troppi file inclusi nella configurazione SSH");
+            throw new IOException(tr("sshConfigReader.tooManyFiles"));
         }
         if (Files.size(file) > MAX_FILE_BYTES) {
-            throw new IOException("File troppo grande: " + file);
+            throw new IOException(tr("sshConfigReader.tooLarge", file));
         }
         var conditions = outer;
         // Bytes that are not valid UTF-8 are replaced, so a strange comment cannot hide the other lines.
@@ -106,7 +108,7 @@ public final class SshConfigReader {
             var name = words.getFirst().toLowerCase(Locale.ROOT);
             var values = words.subList(1, words.size());
             if (values.isEmpty()) {
-                warnings.add("Una riga con \"" + name + "\" non ha un valore ed è stata ignorata");
+                warnings.add(tr("sshConfigReader.noValue", name));
                 continue;
             }
             switch (name) {
@@ -120,8 +122,7 @@ public final class SshConfigReader {
                     boolean all = values.size() == 1 && values.getFirst().equalsIgnoreCase("all");
                     conditions = with(outer, _ -> all);
                     if (!all) {
-                        warnings.add("Le sezioni Match non sono supportate e sono state ignorate: "
-                                + "alcuni host potrebbero avere opzioni diverse");
+                        warnings.add(tr("sshConfigReader.match"));
                     }
                 }
                 case "include" -> {
@@ -145,7 +146,7 @@ public final class SshConfigReader {
     /** Finds the files of an Include, sorted by name. Missing ones are normal. */
     private List<Path> find(String value) {
         if (VARIABLE.matcher(value).find()) {
-            warnings.add("Un Include con una variabile d'ambiente è stato ignorato");
+            warnings.add(tr("sshConfigReader.includeVariable"));
             return List.of();
         }
         var pattern = value.startsWith("~/") ? home.resolve(value.substring(2)) : home.resolve(".ssh").resolve(value);
@@ -284,7 +285,7 @@ public final class SshConfigReader {
             try {
                 hosts.put(name, resolve(name, hosts));
             } catch (Unsupported | IllegalArgumentException e) {
-                warnings.add(name + " non è stato importato: " + e.getMessage());
+                warnings.add(tr("sshConfigReader.notImported", name, e.getMessage()));
             }
         }
         removeUnusable(hosts);
@@ -300,14 +301,14 @@ public final class SshConfigReader {
             }
             var jump = hosts.get(host.jumpKey());
             if (jump == null) {
-                problems.put(host.key(), "il suo jump host non si può importare");
+                problems.put(host.key(), tr("sshConfigReader.jumpUnusable"));
             } else if (!jump.jumpKey().isEmpty()) {
-                problems.put(host.key(), "servirebbero più jump host uno dopo l'altro");
+                problems.put(host.key(), tr("sshConfigReader.manyJumps"));
             }
         }
         problems.forEach((key, problem) -> {
             hosts.remove(key);
-            warnings.add(key + " non è stato importato: " + problem);
+            warnings.add(tr("sshConfigReader.notImported", key, problem));
         });
         if (!problems.isEmpty()) {
             // Other hosts may go through the ones just removed.
@@ -329,13 +330,13 @@ public final class SshConfigReader {
             }
         }
         if (value(first, "proxycommand").filter(text -> !text.equalsIgnoreCase("none")).isPresent()) {
-            throw new Unsupported("usa ProxyCommand, che Tessera non supporta");
+            throw new Unsupported(tr("sshConfigReader.proxyCommand"));
         }
         var notes = new ArrayList<String>();
         int port = port(value(first, "port").orElse(Integer.toString(SshHost.DEFAULT_PORT)));
         var user = value(first, "user").orElse(localUser);
         var address = expand(value(first, "hostname").orElse("%h"), Map.of('h', alias, 'n', alias))
-                .orElseThrow(() -> new Unsupported("l'indirizzo usa variabili non supportate"));
+                .orElseThrow(() -> new Unsupported(tr("sshConfigReader.addressVariables")));
         var keyFile = keyFile(repeated.getOrDefault("identityfile", List.of()), alias, address, port, user, notes);
         boolean onlyKey = !keyFile.isEmpty()
                 && value(first, "identitiesonly").filter("yes"::equalsIgnoreCase).isPresent();
@@ -356,7 +357,7 @@ public final class SshConfigReader {
         try {
             return Integer.parseInt(text);
         } catch (NumberFormatException _) {
-            throw new Unsupported("la porta non è valida");
+            throw new Unsupported(tr("sshConfigReader.badPort"));
         }
     }
 
@@ -371,7 +372,7 @@ public final class SshConfigReader {
             var expanded = expand(file, Map.of('d', home.toString(), 'h', address, 'n', alias,
                     'p', Integer.toString(port), 'r', user, 'u', localUser));
             if (expanded.isEmpty()) {
-                notes.add("Una chiave privata usa variabili non supportate");
+                notes.add(tr("sshConfigReader.keyVariables"));
                 continue;
             }
             var path = expanded.get();
@@ -379,7 +380,7 @@ public final class SshConfigReader {
                     : home.resolve(path).toString());
         }
         if (usable.size() > 1) {
-            notes.add("Delle " + usable.size() + " chiavi private si usa solo la prima");
+            notes.add(tr("sshConfigReader.firstKey", usable.size()));
         }
         return usable.isEmpty() ? "" : usable.getFirst();
     }
@@ -415,13 +416,13 @@ public final class SshConfigReader {
             return "";
         }
         if (text.contains(",")) {
-            throw new Unsupported("servirebbero più jump host uno dopo l'altro");
+            throw new Unsupported(tr("sshConfigReader.manyJumps"));
         }
         if (text.startsWith("ssh://")) {
-            throw new Unsupported("il jump host è scritto in un formato non supportato");
+            throw new Unsupported(tr("sshConfigReader.jumpFormat"));
         }
         if (text.equals(alias)) {
-            throw new Unsupported("sarebbe il jump host di se stesso");
+            throw new Unsupported(tr("sshConfigReader.ownJump"));
         }
         if (aliases.stream().anyMatch(known -> known.name().equals(text))) {
             return text;
@@ -429,16 +430,16 @@ public final class SshConfigReader {
         // As in OpenSSH, the name may be an alias, and what is written here wins over its options.
         var match = JUMP.matcher(text);
         if (!match.matches()) {
-            throw new Unsupported("il jump host è scritto in un formato non supportato");
+            throw new Unsupported(tr("sshConfigReader.jumpFormat"));
         }
         var name = match.group("v6") != null ? match.group("v6") : match.group("host");
         if (name.equals(alias)) {
-            throw new Unsupported("sarebbe il jump host di se stesso");
+            throw new Unsupported(tr("sshConfigReader.ownJump"));
         }
         var key = "jump:" + text;
         if (!hosts.containsKey(key)) {
             if (jumpDepth >= MAX_JUMPS) {
-                throw new Unsupported("servirebbero più jump host uno dopo l'altro");
+                throw new Unsupported(tr("sshConfigReader.manyJumps"));
             }
             ImportedHost base;
             jumpDepth++;
@@ -488,7 +489,7 @@ public final class SshConfigReader {
                     target.group("v6") != null ? target.group("v6") : target.group("host"),
                     Integer.parseInt(target.group("port"))));
         } catch (IllegalArgumentException _) {
-            notes.add("Una porta inoltrata ha un formato non supportato");
+            notes.add(tr("sshConfigReader.badForward"));
         }
     }
 }

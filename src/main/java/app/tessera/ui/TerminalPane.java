@@ -47,6 +47,8 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * One terminal and its session. It can be moved to another parent without affecting the session,
  * which ends only with its program or with {@link #close()}. Use on the JavaFX thread only.
@@ -61,13 +63,12 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private static final double SIDE_WIDTH = 0.45;
     /** Seconds after which the pane shows how long it has been waiting. */
     private static final int SHOW_WAIT_AFTER = 3;
-    private static final String RECONNECT_HINT = "Premi Spazio per riconnetterti";
 
     /** Stays when the files are closed, or the session is opened again. */
     private final OperationLog fileLog = new OperationLog();
     private final StackPane content = new StackPane();
     private final Label openingText = new Label();
-    private final Button cancelOpening = new Button("Annulla");
+    private final Button cancelOpening = new Button(tr("common.cancel"));
     private final VBox opening = new VBox(10, openingText, cancelOpening);
     private final Timeline openingClock = new Timeline(new KeyFrame(Duration.seconds(1), _ -> updateOpening()));
     private long openingSince;
@@ -375,12 +376,12 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         if (problems.isEmpty()) {
             return;
         }
-        var text = new Label("Porte non aperte. " + String.join(". ", problems));
+        var text = new Label(tr("terminalPane.portsNotOpened", String.join(". ", problems)));
         text.setWrapText(true);
         text.setMinHeight(USE_PREF_SIZE);
         text.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(text, Priority.ALWAYS);
-        var hide = new Button("Nascondi");
+        var hide = new Button(tr("terminalPane.hide"));
         hide.setMinWidth(USE_PREF_SIZE);
         hide.setFocusTraversable(false);
         var bar = new HBox(text, hide);
@@ -433,11 +434,11 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         requestFocus();
         if (run.cancelOpening()) {
             hideOpening();
-            showEnded(withHint("Connessione annullata"), false);
+            showEnded(withHint(tr("terminalPane.canceled")), false);
         } else {
             // Shown at once, because a server that does not answer can delay the real end.
             run.disconnect();
-            showEnded("Disconnesso", false);
+            showEnded(tr("terminalPane.disconnected"), false);
         }
     }
 
@@ -522,11 +523,12 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
                     showEnded(withHint(describe(error)), false);
             case TerminalState.Failed(var error) -> {
                 LOG.warn("Terminal session failed", error);
-                showEnded(withHint("Sessione non riuscita: " + describe(error)), true);
+                showEnded(withHint(tr("terminalPane.failed", describe(error))), true);
             }
             case TerminalState.Closed() -> {
                 var code = source.exitCode();
-                showEnded(code < 0 ? "Sessione terminata" : "Sessione terminata (codice " + code + ")", code > 0);
+                showEnded(code < 0 ? tr("terminalPane.ended") : tr("terminalPane.endedWithCode", code),
+                        code > 0);
             }
             case null, default -> {
                 if (getBottom() != null && !getBottom().getStyleClass().contains("session-warning")) {
@@ -541,7 +543,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
 
     /** Adds how to connect. After a session that was open, {@link #withFinalMessage} explains it. */
     private String withHint(String text) {
-        return factory.reconnects() ? text.replaceFirst("\\.$", "") + ". " + RECONNECT_HINT + "." : text;
+        return factory.reconnects() ? tr("terminalPane.withHint", text.replaceFirst("\\.$", "")) : text;
     }
 
     private Terminal withFinalMessage(TerminalSession session) throws Exception {
@@ -550,7 +552,8 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         }
         // The name of a host must not send commands to the terminal.
         var name = factory.title().replaceAll("\\p{Cc}", "");
-        return new FinalMessage(session, "\033[7m SSH \033[0m " + name + ": sessione chiusa", RECONNECT_HINT);
+        return new FinalMessage(session, "\033[7m SSH \033[0m " + tr("terminalPane.sessionClosed", name),
+                tr("terminalPane.reconnectHint"));
     }
 
     private void showEnded(String text, boolean problem) {
@@ -565,7 +568,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         var restart = new Button(factory.restartLabel());
         restart.setMinWidth(USE_PREF_SIZE);
         restart.setOnAction(_ -> restart());
-        var close = new Button("Chiudi");
+        var close = new Button(tr("common.close"));
         close.setMinWidth(USE_PREF_SIZE);
         close.setOnAction(_ -> onCloseRequest.run());
 
@@ -611,15 +614,15 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
             openingSince = System.nanoTime();
         }
         long seconds = (System.nanoTime() - openingSince) / 1_000_000_000;
-        openingText.setText("Connessione a " + factory.title() + "…"
-                + (seconds < SHOW_WAIT_AFTER ? "" : "\nIn attesa da " + seconds + " secondi"));
+        openingText.setText(seconds < SHOW_WAIT_AFTER ? tr("terminalPane.connecting", factory.title())
+                : tr("terminalPane.connectingFor", factory.title(), seconds));
     }
 
     /** Takes effect at once, even if what is being waited for cannot be interrupted. */
     private void cancelOpening() {
         if (run.cancelOpening()) {
             hideOpening();
-            showEnded(withHint("Connessione annullata"), false);
+            showEnded(withHint(tr("terminalPane.canceled")), false);
         }
     }
 
@@ -662,7 +665,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private static final class OpeningCancelled extends IOException implements UserCancellation {
 
         private OpeningCancelled() {
-            super("Connessione annullata");
+            super(tr("terminalPane.canceled"));
         }
     }
 

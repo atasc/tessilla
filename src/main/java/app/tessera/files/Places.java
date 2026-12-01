@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Favorite folders, and the last local folder used with each host. The file is read for each
  * operation, so several windows can use it. A file that cannot be understood is never overwritten.
@@ -146,8 +148,7 @@ public final class Places {
     /** Another window, or another copy of Tessera, may have changed them in the meantime. */
     private static void check(Object now, Object expected) throws FilesException {
         if (!now.equals(expected)) {
-            throw new FilesException("I preferiti sono cambiati nel frattempo. Annulla e apri di nuovo questa "
-                    + "finestra per vederli");
+            throw new FilesException(tr("places.changed"));
         }
     }
 
@@ -191,11 +192,11 @@ public final class Places {
         try {
             var contents = json.readValue(Files.readAllBytes(file), Contents.class);
             if (contents == null || contents.version() != VERSION) {
-                throw new IOException("Versione delle cartelle preferite non supportata: " + file);
+                throw new IOException(tr("places.version", file));
             }
             return contents;
         } catch (JacksonException | NullPointerException e) {
-            throw new IOException("Il file delle cartelle preferite non è valido: " + file, e);
+            throw new IOException(tr("places.invalid", file), e);
         }
     }
 

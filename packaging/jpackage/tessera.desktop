@@ -1,10 +1,12 @@
 [Desktop Entry]
 Name=Tessera
-Comment=APPLICATION_DESCRIPTION
+Comment=Local and SSH terminal manager
+Comment[it]=Gestore di terminali locali e SSH
 Exec=APPLICATION_LAUNCHER
 Icon=APPLICATION_ICON
 Terminal=false
 Type=Application
 Categories=DEPLOY_BUNDLE_CATEGORY
-Keywords=terminale;shell;ssh;
+Keywords=terminal;shell;ssh;
+Keywords[it]=terminale;shell;ssh;
 StartupWMClass=app.tessera.TesseraApp
