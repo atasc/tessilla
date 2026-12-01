@@ -52,7 +52,6 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -109,6 +108,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     private final BooleanProperty remoteReady = new SimpleBooleanProperty();
     private final Label placeholder = new Label();
     private final Label message = new Label();
+    /** The transfers, and the uploads that are still being checked. */
     private final VBox rows = new VBox();
 
     /** Null until it is needed. */
@@ -686,19 +686,41 @@ final class FilesPane extends VBox implements AutoCloseable {
         if (sources.isEmpty() || target.isEmpty()) {
             return;
         }
-        request(remote -> {
-            return log.get("Cerca file già presenti", target, () -> {
-                var existing = new ArrayList<String>();
-                for (var local : sources) {
-                    var name = local.getFileName().toString();
-                    if (remote.find(RemoteFiles.join(target, name)).isPresent()) {
-                        existing.add(name);
+        if (sources.stream().anyMatch(source -> source.getFileName() == null)) {
+            showProblem("Non si può caricare un intero disco: scegli le cartelle da copiare");
+            return;
+        }
+        if (rows.getChildren().stream().anyMatch(row -> row instanceof UploadCheck check
+                && check.isFor(sources, target))) {
+            // The same files were dropped again while waiting. A second question would be confusing.
+            return;
+        }
+        var check = new UploadCheck[1];
+        check[0] = new UploadCheck(sources, target, () -> rows.getChildren().remove(check[0]));
+        rows.getChildren().addFirst(check[0]);
+        var names = sources.stream().map(source -> source.getFileName().toString()).toList();
+        request(remote -> log.get("Cerca file già presenti", target, () -> remote.findExisting(target, names)),
+                existing -> startUpload(check[0], sources, target, existing), problem -> {
+                    if (rows.getChildren().remove(check[0])) {
+                        message.setText(problem);
                     }
-                }
-                return existing;
-            });
-        }, existing -> conflict(existing, "sul server").ifPresent(conflict ->
-                follow(transfers.upload(sources, target, conflict))), message::setText);
+                });
+    }
+
+    private void startUpload(UploadCheck check, List<Path> sources, String target, List<String> existing) {
+        if (!rows.getChildren().contains(check)) {
+            // Cancelled.
+            return;
+        }
+        Optional<Conflict> conflict;
+        try {
+            check.waitForUser();
+            // Until there is an answer, the check stays in the list and the same files are ignored.
+            conflict = conflict(existing, "sul server");
+        } finally {
+            rows.getChildren().remove(check);
+        }
+        conflict.ifPresent(chosen -> follow(transfers.upload(sources, target, chosen)));
     }
 
     private void download() {
@@ -774,7 +796,9 @@ final class FilesPane extends VBox implements AutoCloseable {
         boolean downloaded = false;
         boolean running = false;
         for (var node : rows.getChildren()) {
-            var row = (TransferRow) node;
+            if (!(node instanceof TransferRow row)) {
+                continue;
+            }
             if (row.update()) {
                 uploaded |= row.transfer().direction() == Transfer.Direction.UPLOAD;
                 downloaded |= row.transfer().direction() == Transfer.Direction.DOWNLOAD;

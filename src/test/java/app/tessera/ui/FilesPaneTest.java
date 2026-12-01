@@ -77,6 +77,8 @@ class FilesPaneTest {
         private WindowFileDialogs real;
         private Optional<String> name = Optional.empty();
         private Optional<Conflict> conflict = Optional.empty();
+        /** What happens while the question about existing files is open. */
+        private Runnable whileAsking = () -> { };
         private boolean confirmed;
         private java.util.function.UnaryOperator<Favorites> favorites = current -> current;
         private Optional<String> toOpen = Optional.empty();
@@ -131,6 +133,7 @@ class FilesPaneTest {
         @Override
         public Optional<Conflict> askConflict(String message) {
             questions.add(message);
+            whileAsking.run();
             return conflict;
         }
     }
@@ -1096,6 +1099,118 @@ class FilesPaneTest {
         assertEquals(0, get(() -> lines().size()));
         run(() -> button(row(0), "Annulla").fire());
         awaitDetails(0, "Annullato");
+    }
+
+    @Test
+    void showsAtOnceThatFilesWereDroppedAndAsksOnlyOnce() throws Exception {
+        openFiles();
+        var readme = Files.writeString(local.resolve("leggimi"), "nuovo");
+        var other = Files.writeString(local.resolve("altro"), "altro");
+        var both = List.of(readme, other);
+
+        run(() -> files().dropFiles(List.of(Path.of("/"))));
+        assertTrue(get(this::message).startsWith("Non si può caricare un intero disco"), get(this::message));
+        assertEquals(0, get(() -> checks().size()));
+
+        // The server takes its time.
+        var answer = holdRequests();
+        run(() -> {
+            files().dropFiles(both);
+            assertEquals(1, checks().size(), "it must appear before the server answers");
+            files().dropFiles(both.reversed());
+            assertEquals(1, checks().size(), "the same files again");
+        });
+        assertEquals(List.of("Carica: 2 elementi", "Annulla", "Controllo dei file già presenti…"),
+                get(this::checkTexts));
+        await("the whole check must be visible", () -> {
+            var list = (javafx.scene.control.ScrollPane) terminal().lookup("#files-transfers");
+            return checks().getFirst().getHeight() > 60
+                    && list.getViewportBounds().getHeight() >= checks().getFirst().getHeight();
+        });
+        Fx.save(Fx.snapshot(view), "transfers-check");
+        assertEquals(List.of(), answers.questions);
+        var during = new ArrayList<String>();
+        answers.whileAsking = () -> {
+            files().dropFiles(both);
+            during.add("" + checks().size());
+            during.addAll(checkTexts());
+        };
+        answers.conflict = Optional.of(Conflict.REPLACE);
+        answer.countDown();
+        awaitDetails(0, "Completato");
+        assertEquals(List.of("1", "Carica: 2 elementi", "Annulla", "In attesa della tua scelta"), during);
+        awaitNames("documenti", "altro", "leggimi");
+        assertEquals("nuovo", Files.readString(remote.resolve("leggimi")));
+        assertEquals(1, answers.questions.size(), "" + answers.questions);
+        assertEquals(1, rows());
+        assertEquals(0, get(() -> checks().size()));
+
+        // Giving up leaves nothing in the list, and the same files can be dropped again.
+        answers.whileAsking = () -> { };
+        answers.conflict = Optional.empty();
+        for (int i = 2; i <= 3; i++) {
+            int asked = i;
+            run(() -> files().dropFiles(both));
+            await("no question", () -> answers.questions.size() == asked && checks().isEmpty());
+        }
+        assertEquals(1, rows());
+
+        // Cancelling before the answer: no question and no transfer. Other files are not affected.
+        answer = holdRequests();
+        var fresh = Files.writeString(local.resolve("terzo"), "terzo");
+        run(() -> {
+            files().dropFiles(both);
+            files().dropFiles(List.of(fresh));
+            assertEquals(2, checks().size(), "different files");
+            button(checks().stream().filter(check -> check.isFor(both, "/")).findFirst().orElseThrow(), "Annulla")
+                    .fire();
+            assertEquals(1, checks().size());
+        });
+        answer.countDown();
+        awaitNames("documenti", "altro", "leggimi", "terzo");
+        assertEquals(3, answers.questions.size());
+        assertEquals(2, rows());
+
+        // A problem is reported in place of the check: here the server refuses a new channel.
+        server.server.setSubsystemFactories(List.of());
+        run(() -> {
+            files().request(files -> {
+                files.close();
+                return true;
+            }, _ -> { }, _ -> { });
+            files().dropFiles(List.of(fresh));
+            assertEquals(1, checks().size());
+        });
+        await("no problem", () -> checks().isEmpty() && !message().isEmpty());
+        assertEquals(3, answers.questions.size());
+        assertEquals(2, rows());
+    }
+
+    /** Keeps the requests of the pane waiting, like a slow server, until the answer is released. */
+    private java.util.concurrent.CountDownLatch holdRequests() throws Exception {
+        var answer = new java.util.concurrent.CountDownLatch(1);
+        run(() -> files().request(_ -> {
+            try {
+                return answer.await(20, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                throw new java.io.IOException(e);
+            }
+        }, _ -> { }, _ -> { }));
+        return answer;
+    }
+
+    private List<UploadCheck> checks() {
+        // The list adds its contents only with its style.
+        terminal().applyCss();
+        return terminal().lookupAll(".upload-check").stream().map(UploadCheck.class::cast).toList();
+    }
+
+    private List<String> checkTexts() {
+        var check = checks().getFirst();
+        var top = ((javafx.scene.layout.Pane) check.getChildren().getFirst()).getChildren();
+        return java.util.stream.Stream.concat(top.stream(), check.getChildren().stream())
+                .filter(javafx.scene.control.Labeled.class::isInstance)
+                .map(node -> ((javafx.scene.control.Labeled) node).getText()).toList();
     }
 
     @Test

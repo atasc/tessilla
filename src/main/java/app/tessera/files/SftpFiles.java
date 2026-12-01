@@ -1,11 +1,15 @@
 package app.tessera.files;
 
 import org.apache.sshd.client.session.ClientSession;
+import org.apache.sshd.common.util.buffer.ByteArrayBuffer;
+import org.apache.sshd.sftp.client.RawSftpClient;
 import org.apache.sshd.sftp.client.SftpClient;
 import org.apache.sshd.sftp.client.SftpClient.Attributes;
 import org.apache.sshd.sftp.client.SftpClient.OpenMode;
 import org.apache.sshd.sftp.client.SftpClientFactory;
 import org.apache.sshd.sftp.client.impl.SftpOutputStreamAsync;
+import org.apache.sshd.sftp.client.impl.SftpResponse;
+import org.apache.sshd.sftp.client.impl.SftpStatus;
 import org.apache.sshd.sftp.client.extensions.openssh.OpenSSHPosixRenameExtension;
 import org.apache.sshd.sftp.common.SftpConstants;
 import org.apache.sshd.sftp.common.SftpException;
@@ -29,6 +33,8 @@ final class SftpFiles implements RemoteFiles {
     private static final Logger LOG = LoggerFactory.getLogger(SftpFiles.class);
 
     private static final int SPECIAL_BITS = 07000;
+    /** Requests sent before reading their answers. Servers have limits too. */
+    private static final int MAX_REQUESTS = 64;
 
     private interface Operation<T> {
         T run() throws IOException;
@@ -86,6 +92,48 @@ final class SftpFiles implements RemoteFiles {
                 throw e;
             }
         });
+    }
+
+    @Override
+    public List<String> findExisting(String folder, List<String> names) throws IOException {
+        var existing = new ArrayList<String>();
+        for (int start = 0; start < names.size(); start += MAX_REQUESTS) {
+            findTogether(folder, names.subList(start, Math.min(names.size(), start + MAX_REQUESTS)), existing);
+        }
+        return existing;
+    }
+
+    /** Sends all the requests and then reads the answers, so the distance of the server counts only once. */
+    private void findTogether(String folder, List<String> names, List<String> existing) throws IOException {
+        var raw = (RawSftpClient) client;
+        var requests = new ArrayList<Integer>();
+        for (var name : names) {
+            var request = new ByteArrayBuffer();
+            request.putString(RemoteFiles.join(folder, name), client.getNameDecodingCharset());
+            if (client.getVersion() >= SftpConstants.SFTP_V4) {
+                // The details wanted, which here do not matter.
+                request.putInt(SftpConstants.SSH_FILEXFER_ATTR_SIZE);
+            }
+            requests.add(raw.send(SftpConstants.SSH_FXP_LSTAT, request));
+        }
+        FilesException problem = null;
+        // Every answer is read even after a problem, or the client would keep it.
+        for (int i = 0; i < names.size(); i++) {
+            var path = RemoteFiles.join(folder, names.get(i));
+            var answer = SftpResponse.parse(SftpConstants.SSH_FXP_LSTAT, raw.receive(requests.get(i)));
+            if (answer.getType() == SftpConstants.SSH_FXP_ATTRS) {
+                existing.add(names.get(i));
+                continue;
+            }
+            int status = answer.getType() == SftpConstants.SSH_FXP_STATUS
+                    ? SftpStatus.parse(answer).getStatusCode() : SftpConstants.SSH_FX_BAD_MESSAGE;
+            if (status != SftpConstants.SSH_FX_NO_SUCH_FILE && problem == null) {
+                problem = explain(path, new SftpException(status, "Could not check the file"));
+            }
+        }
+        if (problem != null) {
+            throw problem;
+        }
     }
 
     @Override

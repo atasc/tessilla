@@ -48,6 +48,8 @@ final class ShellFiles implements RemoteFiles {
     private static final int MAX_ANSWER_BYTES = 64 * 1024 * 1024;
     private static final int MAX_LINE_BYTES = 64 * 1024;
     private static final int MAX_DETAIL = 300;
+    /** Names checked with one command, so it does not become too long. */
+    private static final int MAX_NAMES = 200;
     private static final int COMMAND_NOT_FOUND = 127;
     private static final int READ_CHUNK_BYTES = 4 * 1024 * 1024;
     private static final String STOP_IF_FAILED = " || exit 1";
@@ -222,6 +224,40 @@ final class ShellFiles implements RemoteFiles {
             throw new FilesException("Nome non valido: " + RemoteFile.visible(path));
         }
         return Optional.of(found.getFirst());
+    }
+
+    @Override
+    public List<String> findExisting(String folder, List<String> names) throws IOException {
+        var existing = new ArrayList<String>();
+        for (int start = 0; start < names.size(); start += MAX_NAMES) {
+            findTogether(folder, names.subList(start, Math.min(names.size(), start + MAX_NAMES)), existing);
+        }
+        return existing;
+    }
+
+    private void findTogether(String folder, List<String> names, List<String> existing) throws IOException {
+        // Inside the folder, or a folder that cannot be opened would look empty. The second test is
+        // for broken links. All this is part of the shell, so the length of the command has no limit.
+        var command = new StringBuilder("(cd -- " + quote(absolute(folder)) + " && for f in");
+        for (var name : names) {
+            command.append(' ').append(quote("./" + name));
+        }
+        var answer = run(command + "; do if [ -e \"$f\" ] || [ -L \"$f\" ]; then printf 1; else printf 0; fi; done)");
+        var found = answer.text();
+        if (answer.succeeded() && found.length() == names.size()) {
+            for (int i = 0; i < names.size(); i++) {
+                if (found.charAt(i) == '1') {
+                    existing.add(names.get(i));
+                }
+            }
+            return;
+        }
+        // One at a time, which also explains the problem.
+        for (var name : names) {
+            if (find(RemoteFiles.join(folder, name)).isPresent()) {
+                existing.add(name);
+            }
+        }
     }
 
     @Override

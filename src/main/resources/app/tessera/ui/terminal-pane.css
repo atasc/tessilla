@@ -147,7 +147,8 @@
     -fx-background-color: transparent;
 }
 
-.transfer-row {
+.transfer-row,
+.upload-check {
     -fx-border-color: -tessera-hover transparent transparent transparent;
     -fx-padding: 6 4 6 2;
     -fx-spacing: 4;

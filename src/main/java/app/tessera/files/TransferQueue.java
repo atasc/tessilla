@@ -684,7 +684,8 @@ public final class TransferQueue implements AutoCloseable {
         }
     }
 
-    private static String describe(List<String> names) {
+    /** The name of a transfer of these files. */
+    public static String describe(List<String> names) {
         return names.size() == 1 ? RemoteFile.visible(names.getFirst()) : names.size() + " elementi";
     }
 

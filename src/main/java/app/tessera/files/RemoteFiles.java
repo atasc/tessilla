@@ -33,6 +33,12 @@ public interface RemoteFiles extends AutoCloseable {
     /** Describes a file without following its last link, or returns empty if there is none. */
     Optional<RemoteFile> find(String path) throws IOException;
 
+    /**
+     * Returns which of the names exist in a folder, in the same order, as {@link #find} would. They are
+     * checked together, because waiting for one answer at a time takes seconds on a distant server.
+     */
+    List<String> findExisting(String folder, List<String> names) throws IOException;
+
     void makeFolder(String path) throws IOException;
 
     /** Renames a file inside its folder. Never replaces another file. */
