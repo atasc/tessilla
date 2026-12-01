@@ -1,6 +1,7 @@
 package app.tessera.ui;
 
 import app.tessera.files.FileSource;
+import app.tessera.files.OperationLog;
 import app.tessera.ssh.PortForwards;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.FinalMessage;
@@ -62,6 +63,8 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private static final int SHOW_WAIT_AFTER = 3;
     private static final String RECONNECT_HINT = "Premi Spazio per riconnetterti";
 
+    /** Stays when the files are closed, or the session is opened again. */
+    private final OperationLog fileLog = new OperationLog();
     private final StackPane content = new StackPane();
     private final Label openingText = new Label();
     private final Button cancelOpening = new Button("Annulla");
@@ -246,7 +249,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         if (files == null) {
             run.files().ifPresent(source -> {
                 hideForwards();
-                files = new FilesPane(source, tools, factory.key(), run.view.currentDirectoryProperty(),
+                files = new FilesPane(source, tools, fileLog, factory.key(), run.view.currentDirectoryProperty(),
                         this::setFilesWide, () -> toggleFiles(tools));
                 files.prefWidthProperty().bind(widthProperty().multiply(SIDE_WIDTH));
                 setRight(files);

@@ -1,6 +1,8 @@
 package app.tessera.ui;
 
+import app.tessera.files.OperationLog;
 import app.tessera.files.RemoteFile;
+import app.tessera.files.RemoteFiles;
 import app.tessera.files.RemoteText;
 import app.tessera.storage.PrivateFile;
 import javafx.geometry.Pos;
@@ -16,6 +18,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 import java.io.IOException;
+import java.util.Optional;
 
 /** Edits a remote text file, in place of the lists. Use on the JavaFX thread only. */
 final class TextEditorPane extends VBox {
@@ -99,7 +102,7 @@ final class TextEditorPane extends VBox {
         var current = file;
         saving = true;
         update();
-        files.request(remote -> current.save(remote, text, anyway), saved -> {
+        files.request(remote -> save(remote, current, text, anyway), saved -> {
             saving = false;
             if (saved.isPresent()) {
                 // What was typed in the meantime is still to be saved.
@@ -147,5 +150,24 @@ final class TextEditorPane extends VBox {
         button.setMinWidth(USE_PREF_SIZE);
         button.setOnAction(_ -> action.run());
         return button;
+    }
+
+    /** Saving does nothing if someone else has changed the file. */
+    private Optional<RemoteText> save(RemoteFiles remote, RemoteText text, String contents, boolean anyway)
+            throws IOException {
+        var operation = files.log().start("Salva file", text.path());
+        var outcome = OperationLog.Outcome.FAILED;
+        var detail = "Salvataggio non riuscito";
+        try {
+            var saved = text.save(remote, contents, anyway);
+            outcome = saved.isPresent() ? OperationLog.Outcome.DONE : OperationLog.Outcome.SKIPPED;
+            detail = saved.isPresent() ? "" : "qualcuno ha modificato o eliminato il file";
+            return saved;
+        } catch (IOException | RuntimeException e) {
+            detail = e.getMessage() == null ? detail : e.getMessage();
+            throw e;
+        } finally {
+            operation.end(outcome, detail);
+        }
     }
 }

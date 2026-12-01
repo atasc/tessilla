@@ -12,6 +12,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
+import java.util.stream.Collectors;
 
 /** Shows one transfer. Its state is read regularly, so fast transfers do not slow down the interface. */
 final class TransferRow extends VBox {
@@ -21,6 +22,8 @@ final class TransferRow extends VBox {
     private final Transfer transfer;
     private final ProgressBar bar = new ProgressBar();
     private final Label details = new Label();
+    /** The names of the files, when there are more than one at the same time. */
+    private final Label active = new Label();
     private final Button action = new Button();
     private final Button hold = new Button();
 
@@ -67,7 +70,11 @@ final class TransferRow extends VBox {
         bar.setMaxWidth(Double.MAX_VALUE);
         details.setWrapText(true);
         details.setMinHeight(USE_PREF_SIZE);
-        getChildren().addAll(top, bar, details);
+        active.setId("transfer-active");
+        active.setMinWidth(0);
+        active.setMaxWidth(Double.MAX_VALUE);
+        active.managedProperty().bind(active.textProperty().isNotEmpty());
+        getChildren().addAll(top, bar, details, active);
         getStyleClass().add("transfer-row");
         update();
     }
@@ -90,6 +97,8 @@ final class TransferRow extends VBox {
                 : progress.total() > 0 ? Math.min(1, (double) progress.bytes() / progress.total())
                 : finished || progress.state() == Transfer.State.WAITING ? 0 : ProgressBar.INDETERMINATE_PROGRESS);
         details.setText(describe(progress));
+        active.setText(progress.active().size() < 2 ? "" : progress.active().stream()
+                .map(RemoteFile::visible).collect(Collectors.joining(", ")));
         getStyleClass().remove("problem");
         if (progress.state() == Transfer.State.FAILED || !progress.message().isEmpty()) {
             getStyleClass().add("problem");
@@ -101,7 +110,8 @@ final class TransferRow extends VBox {
         return switch (progress.state()) {
             case WAITING -> "In attesa";
             case RUNNING -> progress.file().isEmpty() ? "Preparazione…"
-                    : RemoteFile.visible(progress.file()) + " · " + size(progress.bytes()) + " di "
+                    : (progress.active().size() < 2 ? RemoteFile.visible(progress.file())
+                            : progress.active().size() + " file insieme") + " · " + size(progress.bytes()) + " di "
                     + size(progress.total()) + speed(progress);
             case DONE -> "Completato: " + size(progress.bytes()) + ", file: " + progress.files() + skipped(progress);
             case PAUSED -> "In pausa" + completed(progress) + problem(progress);
