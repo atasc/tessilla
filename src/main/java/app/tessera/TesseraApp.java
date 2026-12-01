@@ -5,6 +5,7 @@ import app.tessera.backup.BackupService;
 import app.tessera.profile.KeyFolder;
 import app.tessera.files.PartialFiles;
 import app.tessera.files.Places;
+import app.tessera.profile.CollapsedGroups;
 import app.tessera.profile.ProfileStore;
 import app.tessera.profile.RouteResolver;
 import app.tessera.profile.SessionCatalog;
@@ -88,6 +89,7 @@ public final class TesseraApp extends Application {
     private final CloudSync cloudSync =
             new CloudSync(SyncStore.ofUser(), vault, new AppData(), Platform::runLater);
     private Stage settingsWindow;
+    private final CollapsedGroups collapsedGroups = new CollapsedGroups(CollapsedGroups.defaultFile());
     private Stage hostsWindow;
     /** Content of the hosts window and its data, while it is open. */
     private HostsPane hostsPane;
@@ -252,7 +254,8 @@ public final class TesseraApp extends Application {
         }
         var window = new Stage();
         hostsWindow = window;
-        var hosts = new HostsPane(store, System.getProperty("user.name"), current -> chooseKey(window, current),
+        var hosts = new HostsPane(store, collapsedGroups, System.getProperty("user.name"),
+                current -> chooseKey(window, current),
                 () -> chooseTabbyFile(window), vault, Path.of(System.getProperty("user.home")),
                 () -> showCredentials(owner),
                 (question, action) -> confirm(window, question, action),

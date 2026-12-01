@@ -52,6 +52,21 @@
     -fx-text-fill: -tessera-text-muted;
 }
 
+.hosts-pane .list-view .group-row {
+    -fx-graphic-text-gap: 8;
+}
+
+/* The same width for both arrows, so that the name does not move. */
+.hosts-pane .group-arrow {
+    -fx-min-width: 12;
+    -fx-pref-width: 12;
+}
+
+.hosts-pane .group-arrow .ikonli-font-icon {
+    -fx-icon-color: -tessera-text-muted;
+    -fx-icon-size: 12px;
+}
+
 .form {
     -fx-hgap: 12;
     -fx-vgap: 8;

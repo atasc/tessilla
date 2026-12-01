@@ -1,6 +1,7 @@
 package app.tessera.ui;
 
 import app.tessera.files.FileAccess;
+import app.tessera.profile.CollapsedGroups;
 import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
 import app.tessera.ssh.AuthMethod;
@@ -67,6 +68,7 @@ class HostsPaneTest {
     private Vault vault;
     private boolean answer = true;
     private ProfileStore store;
+    private CollapsedGroups groups;
     private HostsPane pane;
     private final Themes themes = new Themes();
     private Stage stage;
@@ -82,9 +84,10 @@ class HostsPaneTest {
     @BeforeEach
     void open() throws Exception {
         store = ProfileStore.open(directory.resolve("profiles.json"));
+        groups = new CollapsedGroups(directory.resolve("host-groups.json"));
         vault = TestVaults.at(directory.resolve("vault.json"));
         run(() -> {
-            pane = new HostsPane(store, "anna", current -> {
+            pane = new HostsPane(store, groups, "anna", current -> {
                         browsedFrom = current;
                         return Optional.of(Path.of("/tmp/chiave"));
                     },
@@ -335,11 +338,144 @@ class HostsPaneTest {
         click(3, false, false, 1);
         click(3, false, false, 2);
         assertEquals(List.of("c"), openedNames());
-        click(0, false, false, 1);
+        run(() -> list().getSelectionModel().clearAndSelect(0));
         assertTrue(Fx.call(() -> pane.lookup("#connect-button").isDisabled()), "only a group is selected");
         press("new-button");
         press("cancel-button");
         assertEquals("Connetti", connectText());
+    }
+
+    /** Rows: group, a, b, c, group, d, e, f. */
+    private void saveTwoGroups() throws Exception {
+        for (var name : List.of("a", "b", "c", "d", "e", "f")) {
+            store.save(new HostProfile(UUID.randomUUID(), name, name.compareTo("d") < 0 ? "Lan" : "Web",
+                    name + ".test", 22, "anna", AuthMethod.AUTO, "", null, null));
+        }
+        run(pane::reload);
+    }
+
+    @Test
+    void hostsInACollapsedGroupAreNeitherSelectedNorDeleted() throws Exception {
+        saveTwoGroups();
+        assertEquals(List.of("Lan (3)", "a", "b", "c", "Web (3)", "d", "e", "f"), rowTexts());
+        clickChoice(1, 1);
+        clickChoice(5, 1);
+        assertSelection(false, true, "Elimina (2)");
+        click(0, false, false, 1);
+        assertEquals(List.of("Lan (3)", "Web (3)", "d", "e", "f"), rowTexts());
+        assertSelection(false, true, "Elimina");
+        assertEquals("Seleziona tutti (3)", Fx.call(() -> selectAll().getText()));
+        themes("hosts-collapsed");
+        key(KeyCode.ENTER, false);
+        assertEquals(List.of("d"), openedNames(), "the click on the group must keep the other selected hosts");
+
+        pressSelectAll();
+        assertSelection(true, false, "Elimina (3)");
+        run(() -> list().getSelectionModel().selectAll());
+        press("delete-button");
+        assertEquals("Elimina: Eliminare 3 host? Non si può annullare.\n\nd, e, f", questions.getLast());
+        assertEquals(List.of("a", "b", "c"), savedNames());
+
+        // With every group collapsed there is nothing to select.
+        assertEquals(List.of("Lan (3)"), rowTexts());
+        assertTrue(Fx.call(() -> selectAll().isDisabled()));
+        click(0, false, false, 1);
+        assertEquals(List.of("Lan (3)", "a", "b", "c"), rowTexts());
+        assertSelection(false, false, "Elimina");
+    }
+
+    /** The rows move after the first click of a double click: the second one can be on a host. */
+    @Test
+    void quickClicksOnAGroupNeverConnect() throws Exception {
+        saveTwoGroups();
+        click(4, false, false, 1);
+        assertEquals(5, rows());
+        click(3, false, false, 2);
+        assertEquals(List.of(), openedNames());
+        click(0, false, false, 1);
+        click(0, false, false, 2);
+        assertEquals(List.of("Lan (3)", "a", "b", "c", "Web (3)"), rowTexts());
+        assertEquals(List.of(), openedNames());
+        click(3, false, false, 1);
+        click(3, false, false, 2);
+        assertEquals(List.of("c"), openedNames(), "a real double click must still connect");
+    }
+
+    @Test
+    void searchShowsTheHostsOfCollapsedGroups() throws Exception {
+        saveTwoGroups();
+        click(0, false, false, 1);
+        write("host-search", "a.test");
+        assertEquals(List.of("Lan (1)", "a"), rowTexts());
+        click(0, false, false, 1);
+        assertEquals(List.of("Lan (1)", "a"), rowTexts(), "the results must stay visible");
+        write("host-search", "  ");
+        assertEquals(List.of("Lan (3)", "Web (3)", "d", "e", "f"), rowTexts());
+    }
+
+    @Test
+    void groupsCanBeChangedWithTheKeyboard() throws Exception {
+        saveTwoGroups();
+        var closed = List.of("Lan (3)", "Web (3)", "d", "e", "f");
+        var open = List.of("Lan (3)", "a", "b", "c", "Web (3)", "d", "e", "f");
+        run(() -> list().getSelectionModel().clearAndSelect(0));
+        for (var code : List.of(KeyCode.LEFT, KeyCode.LEFT)) {
+            key(code, false);
+            assertEquals(closed, rowTexts());
+        }
+        for (var code : List.of(KeyCode.RIGHT, KeyCode.RIGHT)) {
+            key(code, false);
+            assertEquals(open, rowTexts());
+        }
+        for (var code : List.of(KeyCode.SPACE, KeyCode.ENTER)) {
+            key(code, false);
+            assertEquals(closed, rowTexts());
+            key(code, false);
+            assertEquals(open, rowTexts());
+            assertEquals(0, Fx.call(() -> list().getFocusModel().getFocusedIndex()).intValue());
+        }
+        assertEquals(List.of(), openedNames());
+    }
+
+    @Test
+    void collapsedGroupsAreRememberedAndOpenForASavedHost() throws Exception {
+        saveTwoGroups();
+        // This host is in no group, so it cannot be hidden.
+        store.save(new HostProfile(UUID.randomUUID(), "solo", "", "solo.test", 22, "anna", AuthMethod.AUTO, "",
+                null, null));
+        run(pane::reload);
+        click(1, false, false, 1);
+        click(2, false, false, 1);
+        assertEquals(List.of("solo", "Lan (3)", "Web (3)"), rowTexts());
+        assertTrue(new CollapsedGroups(directory.resolve("host-groups.json")).contains("lan"));
+        press("new-button");
+        press("cancel-button");
+        assertEquals(List.of("solo", "Lan (3)", "Web (3)"), rowTexts());
+
+        press("new-button");
+        write("host-name", "nuovo");
+        write("host-address", "nuovo.test");
+        run(() -> this.<String>combo("host-group").getEditor().setText("web"));
+        press("save-button");
+        assertEquals("", error());
+        assertTrue(rowTexts().contains("nuovo"), "a saved host must be visible: " + rowTexts());
+        assertTrue(rowTexts().contains("Lan (3)") && !rowTexts().contains("a"), "the other group must not change");
+        press("connect-button");
+        assertEquals(List.of("nuovo"), openedNames());
+        assertFalse(new CollapsedGroups(directory.resolve("host-groups.json")).contains("Web"));
+    }
+
+    /** Texts of the rows, without the addresses of the hosts. */
+    private List<String> rowTexts() throws Exception {
+        return Fx.call(() -> {
+            pane.applyCss();
+            pane.layout();
+            int count = list().getItems().size();
+            return pane.lookupAll(".list-cell").stream().map(ListCell.class::cast)
+                    .filter(cell -> cell.isVisible() && cell.getIndex() >= 0 && cell.getIndex() < count)
+                    .sorted(java.util.Comparator.comparingInt(ListCell::getIndex))
+                    .map(cell -> cell.getText().split("   ")[0]).toList();
+        });
     }
 
     @Test
@@ -440,7 +576,7 @@ class HostsPaneTest {
             pane.applyCss();
             pane.layout();
             pane.lookupAll(".list-cell").stream().map(ListCell.class::cast)
-                    .filter(cell -> cell.isVisible() && cell.getGraphic() != null)
+                    .filter(cell -> cell.isVisible() && cell.getGraphic() != null && choiceOf(cell) != null)
                     .forEach(cell -> assertEquals(cell.isSelected(), choiceOf(cell).isSelected()));
         });
     }
