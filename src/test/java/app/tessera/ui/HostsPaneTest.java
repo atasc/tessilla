@@ -4,6 +4,7 @@ import app.tessera.files.FileAccess;
 import app.tessera.profile.CollapsedGroups;
 import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
+import app.tessera.settings.TerminalColors;
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.PortForward;
 import app.tessera.ssh.SshHost;
@@ -38,6 +39,8 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 
+import app.tessera.terminal.ColorSchemes;
+import javafx.scene.control.TabPane;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,6 +55,7 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Timeout(30)
@@ -64,6 +68,7 @@ class HostsPaneTest {
     private final List<HostProfile> opened = new ArrayList<>();
     private final List<String> questions = new ArrayList<>();
     private final List<SshHost> quick = new ArrayList<>();
+    private List<TerminalColors> customSchemes = List.of();
     private Optional<Path> tabbyFile = Optional.empty();
     private Vault vault;
     private boolean answer = true;
@@ -91,7 +96,7 @@ class HostsPaneTest {
                         browsedFrom = current;
                         return Optional.of(Path.of("/tmp/chiave"));
                     },
-                    () -> tabbyFile, vault, directory, () -> { }, (question, action) -> {
+                    () -> tabbyFile, vault, directory, () -> { }, () -> customSchemes, (question, action) -> {
                         questions.add(action + ": " + question);
                         return answer;
                     },
@@ -655,7 +660,7 @@ class HostsPaneTest {
         var original = new HostProfile(UUID.randomUUID(), "web", "Lavoro", "web.test", 2222, "marco",
                 AuthMethod.KEY, "~/.ssh/web", jump.id(), UUID.randomUUID(),
                 List.of(new PortForward(PortForward.Kind.LOCAL, "127.0.0.1", 8080, "db.test", 5432)), false,
-                new FileAccess(FileAccess.Protocol.SCP, "sudo su -"), "sudo su -");
+                new FileAccess(FileAccess.Protocol.SCP, "sudo su -"), "sudo su -", ColorSchemes.community().get(5));
         store.save(jump);
         store.save(original);
         // Reloads the list.
@@ -678,7 +683,8 @@ class HostsPaneTest {
         assertNotEquals(original.id(), copy.id());
         assertEquals(new HostProfile(copy.id(), "web (copia)", original.group(), original.host(), original.port(),
                 original.user(), original.auth(), original.keyFile(), original.jump(), original.credential(),
-                original.forwards(), original.reuse(), original.files(), original.startCommand()), copy);
+                original.forwards(), original.reuse(), original.files(), original.startCommand(),
+                original.colors()), copy);
         press("connect-button");
         assertEquals(copy, opened.getFirst(), "the copy must be selected");
         themes("hosts-duplicated");
@@ -884,6 +890,100 @@ class HostsPaneTest {
         press("files-button");
         assertEquals(List.of(saved), withFiles);
         assertEquals(List.of(), opened);
+    }
+
+    @Test
+    void choosesTheColorsOfAHost() throws Exception {
+        var community = ColorSchemes.community();
+        var moon = community.stream().filter(scheme -> scheme.hasName("Rose Pine Moon")).findFirst().orElseThrow();
+        var mine = new TerminalColors("Il mio", "#111111", "#eeeeee", "#222222", moon.colors());
+        customSchemes = List.of(mine);
+        press("new-button");
+        write("host-name", "web");
+        write("host-address", "web.test");
+        press("save-button");
+        assertNull(store.hosts().getFirst().colors());
+        assertFalse(Files.readString(directory.resolve("profiles.json")).contains("colors"),
+                "older versions do not know the colors");
+
+        editColors();
+        assertEquals("quello generale", schemeName());
+        assertTrue(Fx.call(() -> pane.lookup("#host-scheme-clear").isDisabled()));
+        assertEquals(3 + community.size(), Fx.call(() -> schemes().getItems().size()));
+        assertEquals(mine, Fx.call(() -> schemes().getItems().get(2)));
+        write("scheme-search", "rose pine moon");
+        // Enter in the search must not save the form.
+        run(() -> input.send(field("scheme-search"),
+                new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false)));
+        assertEquals("quello generale", schemeName());
+        assertEquals(List.of(moon), Fx.call(() -> List.copyOf(schemes().getItems())));
+        chooseFirstScheme();
+        assertEquals("Rose Pine Moon", schemeName());
+        write("scheme-search", "");
+        assertNull(store.hosts().getFirst().colors(), "it is saved with the rest of the form");
+        press("cancel-button");
+        assertNull(store.hosts().getFirst().colors());
+
+        editColors();
+        write("scheme-search", "rose pine moon");
+        chooseFirstScheme();
+        press("save-button");
+        assertEquals("", error());
+        assertEquals(moon, ProfileStore.open(directory.resolve("profiles.json")).hosts().getFirst().colors());
+
+        // When the form opens, the list shows the scheme in use.
+        editColors();
+        assertEquals("Rose Pine Moon", schemeName());
+        assertEquals(moon, Fx.call(() -> schemes().getSelectionModel().getSelectedItem()));
+        assertTrue(Fx.call(() -> pane.lookupAll("#scheme-list .list-cell").stream().map(ListCell.class::cast)
+                .anyMatch(cell -> cell.isVisible() && moon.equals(cell.getItem()))), "it must be in sight");
+        themes("hosts-colors");
+        press("host-scheme-clear");
+        assertEquals("quello generale", schemeName());
+        assertNull(Fx.call(() -> schemes().getSelectionModel().getSelectedItem()));
+        press("save-button");
+        assertNull(ProfileStore.open(directory.resolve("profiles.json")).hosts().getFirst().colors());
+    }
+
+    /** For example, an imported scheme, or one that the user has deleted. */
+    @Test
+    void keepsColorsThatAreNotInTheList() throws Exception {
+        var unknown = new TerminalColors("Eliminato", "#111111", "#eeeeee", "#222222",
+                ColorSchemes.TESSERA_DARK.colors());
+        store.save(new HostProfile(UUID.randomUUID(), "web", "", "web.test", 22, "anna", AuthMethod.AUTO, "", null,
+                null, List.of(), true, FileAccess.SFTP, "", unknown));
+        run(pane::reload);
+        run(() -> list().getSelectionModel().clearAndSelect(0));
+        editColors();
+        assertEquals("Eliminato", schemeName());
+        assertNull(Fx.call(() -> schemes().getSelectionModel().getSelectedItem()));
+        press("save-button");
+        assertEquals(unknown, store.hosts().getFirst().colors());
+    }
+
+    private void editColors() throws Exception {
+        press("edit-button");
+        run(() -> {
+            ((TabPane) pane.lookup(".tab-pane")).getSelectionModel().select(1);
+            pane.applyCss();
+            pane.layout();
+        });
+    }
+
+    private void chooseFirstScheme() throws Exception {
+        run(() -> {
+            schemes().getSelectionModel().clearAndSelect(0);
+            input.send(schemes(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
+                    false, false, false, false));
+        });
+    }
+
+    private String schemeName() throws Exception {
+        return Fx.call(() -> ((Label) pane.lookup("#host-scheme")).getText());
+    }
+
+    private ListView<?> schemes() {
+        return (ListView<?>) pane.lookup("#scheme-list");
     }
 
     @Test

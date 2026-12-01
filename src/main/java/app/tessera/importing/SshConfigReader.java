@@ -345,7 +345,7 @@ public final class SshConfigReader {
         new SshHost(address, port, user, AuthMethod.AUTO, Optional.empty());
         return new ImportedHost(alias, alias, GROUP, address, port, user,
                 onlyKey ? AuthMethod.KEY : AuthMethod.AUTO, keyFile, jumpKey, forwards, true,
-                Optional.empty(), notes);
+                Optional.empty(), Optional.empty(), notes);
     }
 
     private static Optional<String> value(Map<String, List<String>> values, String name) {
@@ -450,7 +450,8 @@ public final class SshConfigReader {
             hosts.put(key, new ImportedHost(key, text, GROUP, base.host(),
                     match.group("port") == null ? base.port() : port(match.group("port")),
                     match.group("user") == null ? base.user() : match.group("user"),
-                    base.auth(), base.keyFile(), base.jumpKey(), List.of(), true, Optional.empty(), base.notes()));
+                    base.auth(), base.keyFile(), base.jumpKey(), List.of(), true, Optional.empty(),
+                    Optional.empty(), base.notes()));
         }
         return key;
     }

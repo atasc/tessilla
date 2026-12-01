@@ -4,30 +4,22 @@ import app.tessera.settings.ColorSettings;
 import app.tessera.settings.TerminalColors;
 import app.tessera.terminal.ColorSchemes;
 import javafx.geometry.Pos;
-import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListCell;
-import javafx.scene.control.ListView;
-import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -54,8 +46,7 @@ public final class ColorsPane extends BorderPane {
     private final ToggleButton light = new ToggleButton("Tema chiaro");
     private final Label currentName = new Label();
     private final SchemePreview currentPreview = new SchemePreview();
-    private final TextField search = new TextField();
-    private final ListView<TerminalColors> list = new ListView<>();
+    private final SchemeList schemes = new SchemeList(this::choose, this::delete);
     private final Label error = new Label();
     private final VBox listPage;
 
@@ -94,22 +85,8 @@ public final class ColorsPane extends BorderPane {
         var header = new HBox(8, new Label("Schema attuale:"), currentName, spacer(), edit);
         header.setAlignment(Pos.CENTER_LEFT);
 
-        search.setId("scheme-search");
-        search.setPromptText("Cerca uno schema");
-        search.textProperty().subscribe((_, _) -> refresh());
-        list.setId("scheme-list");
-        list.setCellFactory(_ -> new Cell());
-        list.setPlaceholder(new Label("Nessuno schema corrisponde alla ricerca"));
-        // Only moving in the list must not change the terminals.
-        list.setOnKeyPressed(event -> {
-            var selected = list.getSelectionModel().getSelectedItem();
-            if (selected != null && (event.getCode() == KeyCode.ENTER || event.getCode() == KeyCode.SPACE)) {
-                event.consume();
-                choose(selected);
-            }
-        });
-        VBox.setVgrow(list, Priority.ALWAYS);
-        listPage = new VBox(8, generate, harmonious, new HBox(light, dark), header, currentPreview, search, list);
+        VBox.setVgrow(schemes, Priority.ALWAYS);
+        listPage = new VBox(8, generate, harmonious, new HBox(light, dark), header, currentPreview, schemes);
 
         error.setId("colors-error");
         error.getStyleClass().add("form-error");
@@ -150,20 +127,11 @@ public final class ColorsPane extends BorderPane {
         var current = current();
         currentName.setText(current.name());
         currentPreview.show(current);
-        var words = search.getText().toLowerCase(Locale.ROOT).strip();
-        var shown = Stream.of(
+        schemes.show(Stream.of(
                         Stream.of(ColorSchemes.tessera(isDark())), colors.custom().stream(),
                         ColorSchemes.community().stream())
-                .flatMap(schemes -> schemes)
-                .filter(scheme -> scheme.name().toLowerCase(Locale.ROOT).contains(words))
-                .toList();
-        if (list.getItems().equals(shown)) {
-            // Keeps the position in the list.
-            list.refresh();
-        } else {
-            list.getItems().setAll(shown);
-        }
-        list.getSelectionModel().select(current);
+                .flatMap(part -> part)
+                .toList(), current, colors.custom());
     }
 
     private void choose(TerminalColors scheme) {
@@ -282,51 +250,5 @@ public final class ColorsPane extends BorderPane {
         var spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         return spacer;
-    }
-
-    private final class Cell extends ListCell<TerminalColors> {
-
-        private final Label name = new Label();
-        private final Node chosen = Icons.icon(FontAwesomeSolid.CHECK, "scheme-chosen");
-        private final Button delete = Icons.button(FontAwesomeSolid.TRASH, "", "Elimina schema",
-                () -> delete(getItem()));
-        private final HBox dots = new HBox();
-        private final SchemePreview preview = new SchemePreview();
-        private final VBox content;
-
-        private Cell() {
-            name.getStyleClass().add("scheme-name");
-            chosen.managedProperty().bind(chosen.visibleProperty());
-            delete.managedProperty().bind(delete.visibleProperty());
-            delete.getStyleClass().add("delete-scheme");
-            var header = new HBox(8, chosen, name, spacer(), delete, dots);
-            header.setAlignment(Pos.CENTER_LEFT);
-            content = new VBox(6, header, preview);
-            // Long previews must not make the list scroll sideways.
-            setPrefWidth(0);
-            preview.setMinWidth(0);
-            setOnMouseClicked(event -> {
-                if (event.getButton() == MouseButton.PRIMARY && event.isStillSincePress() && getItem() != null) {
-                    choose(getItem());
-                }
-            });
-        }
-
-        @Override
-        protected void updateItem(TerminalColors scheme, boolean empty) {
-            super.updateItem(scheme, empty);
-            if (empty || scheme == null) {
-                setGraphic(null);
-                setAccessibleText(null);
-                return;
-            }
-            name.setText(scheme.name());
-            chosen.setVisible(scheme.equals(current()));
-            delete.setVisible(isCustom(scheme));
-            dots.getChildren().setAll(SchemePreview.dots(scheme));
-            preview.show(scheme);
-            setAccessibleText(scheme.name() + (chosen.isVisible() ? ", in uso" : ""));
-            setGraphic(content);
-        }
     }
 }

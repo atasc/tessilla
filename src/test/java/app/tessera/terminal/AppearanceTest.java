@@ -39,6 +39,19 @@ class AppearanceTest {
         assertEquals(base.searchCurrentMatchBorderColor(), dark.searchCurrentMatchBorderColor());
     }
 
+    /** A host can use the same scheme in both themes, also one of those of Tessera. */
+    @Test
+    void aSchemeLooksTheSameInBothThemes() {
+        var appearance = Appearance.defaults();
+        var dark = appearance.withColors(ColorSettings.DEFAULT.withScheme(ColorSchemes.TESSERA_DARK));
+        assertEquals(appearance.dark(), dark.dark());
+        assertEquals(appearance.dark(), dark.light());
+        var light = appearance.withColors(ColorSettings.DEFAULT.withScheme(ColorSchemes.TESSERA_LIGHT));
+        assertEquals(appearance.light(), light.dark());
+        assertEquals(appearance.light(), light.light());
+        assertEquals(appearance.font(), light.font());
+    }
+
     @Test
     void everyColorIsReadableOnTheLightBackground() {
         var theme = Appearance.defaults().light();

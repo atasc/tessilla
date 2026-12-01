@@ -3,6 +3,7 @@ package app.tessera.ui;
 import app.tessera.profile.CollapsedGroups;
 import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
+import app.tessera.settings.TerminalColors;
 import app.tessera.ssh.SshHost;
 import app.tessera.vault.Vault;
 import javafx.beans.binding.Bindings;
@@ -15,6 +16,8 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SelectionMode;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
@@ -76,6 +79,7 @@ public final class HostsPane extends BorderPane {
     private final Vault vault;
     private final Path home;
     private final Runnable onCredentials;
+    private final Supplier<List<TerminalColors>> customSchemes;
     private final BiPredicate<String, String> confirmation;
     private final Consumer<List<HostProfile>> onConnect;
     private final Consumer<SshHost> onQuickConnect;
@@ -95,6 +99,7 @@ public final class HostsPane extends BorderPane {
      * @param tabbyChooser   lets the user pick a configuration of Tabby
      * @param home           home folder, where the hosts to import usually are
      * @param onCredentials  opens the window that manages the credentials
+     * @param customSchemes  color schemes made by the user
      * @param confirmation   asks the user a question, given the name of the action, and returns whether to go on
      * @param onConnect      opens one or more saved hosts, in the order of the list
      * @param onFiles        opens a saved host and its files
@@ -103,6 +108,7 @@ public final class HostsPane extends BorderPane {
     public HostsPane(ProfileStore store, CollapsedGroups groups, String defaultUser,
                      Function<String, Optional<Path>> keyChooser,
                      Supplier<Optional<Path>> tabbyChooser, Vault vault, Path home, Runnable onCredentials,
+                     Supplier<List<TerminalColors>> customSchemes,
                      BiPredicate<String, String> confirmation, Consumer<List<HostProfile>> onConnect,
                      Consumer<HostProfile> onFiles, Consumer<SshHost> onQuickConnect) {
         this.store = store;
@@ -113,6 +119,7 @@ public final class HostsPane extends BorderPane {
         this.vault = vault;
         this.home = home;
         this.onCredentials = onCredentials;
+        this.customSchemes = customSchemes;
         this.confirmation = confirmation;
         this.onConnect = onConnect;
         this.onQuickConnect = onQuickConnect;
@@ -336,7 +343,7 @@ public final class HostsPane extends BorderPane {
     private void showEditor(String heading, HostProfile initial, HostProfile selected) {
         error.setText("");
         var editor = new HostEditor(initial, store.hosts(), defaultUser, keyChooser,
-                vault::credentials, onCredentials);
+                vault::credentials, onCredentials, customSchemes.get());
         var title = new Label(heading);
         title.getStyleClass().add("page-title");
         var note = new Label("Con una credenziale, utente e accesso vengono dal vault. "
@@ -353,8 +360,15 @@ public final class HostsPane extends BorderPane {
         cancel.setCancelButton(true);
         var form = new ScrollPane(editor);
         form.setFitToWidth(true);
+        var general = new VBox(8, form, note);
+        var tabs = new TabPane(new Tab("Generale", general), new Tab("Colori", editor.colors()));
+        tabs.getTabs().forEach(tab -> tab.getContent().getStyleClass().add("host-tab"));
+        tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         VBox.setVgrow(form, Priority.ALWAYS);
-        setCenter(new VBox(12, title, form, note, new HBox(8, spacer(), cancel, save)));
+        VBox.setVgrow(tabs, Priority.ALWAYS);
+        setCenter(new VBox(12, title, tabs, new HBox(8, spacer(), cancel, save)));
+        // The fields of a tab can have the focus only after its skin is created.
+        tabs.applyCss();
         editor.focusFirst();
     }
 

@@ -3,6 +3,7 @@ package app.tessera.ui;
 import app.tessera.files.FileAccess;
 import app.tessera.files.FileAccess.Protocol;
 import app.tessera.profile.HostProfile;
+import app.tessera.settings.TerminalColors;
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.PortForward;
 import app.tessera.ssh.SshHost;
@@ -63,6 +64,7 @@ final class HostEditor extends GridPane {
     private final ListView<PortForward> forwards = new ListView<>();
     private final ForwardForm forwardForm = new ForwardForm();
     private final Label forwardProblem = new Label();
+    private final HostColors colors;
 
     /**
      * @param existing   the host to change, which may not be saved yet, or null for an empty form
@@ -70,11 +72,13 @@ final class HostEditor extends GridPane {
      * @param keyChooser lets the user pick a private key, starting from the one in the form
      * @param credentials   credentials to choose from, or empty while the vault is locked
      * @param onCredentials opens the window that manages the credentials
+     * @param customSchemes color schemes made by the user
      */
     HostEditor(HostProfile existing, List<HostProfile> hosts, String defaultUser,
                Function<String, Optional<Path>> keyChooser, Supplier<Optional<List<Credential>>> credentials,
-               Runnable onCredentials) {
+               Runnable onCredentials, List<TerminalColors> customSchemes) {
         this.credentials = credentials;
+        colors = new HostColors(existing == null ? null : existing.colors(), customSchemes);
         id = existing == null ? UUID.randomUUID() : existing.id();
         getStyleClass().addAll("form", "host-editor");
         getColumnConstraints().addAll(new ColumnConstraints(), grow());
@@ -180,7 +184,13 @@ final class HostEditor extends GridPane {
         return new HostProfile(id, name.getText(), group.getEditor().getText(), host.getText(), number,
                 user.getText(), auth.getValue(), keyFile.getText(), selectedJump == null ? null : selectedJump.id(),
                 selectedCredential(), List.copyOf(forwards.getItems()), reuse.isSelected(),
-                new FileAccess(protocol.getValue(), fileShell.getText()), startCommand.getText());
+                new FileAccess(protocol.getValue(), fileShell.getText()), startCommand.getText(),
+                colors.chosen());
+    }
+
+    /** The part of the form that chooses the colors, which is not shown with the other fields. */
+    Node colors() {
+        return colors;
     }
 
     private Node forwardEditor() {

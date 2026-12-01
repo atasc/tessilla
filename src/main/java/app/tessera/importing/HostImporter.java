@@ -1,5 +1,6 @@
 package app.tessera.importing;
 
+import app.tessera.files.FileAccess;
 import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
 import app.tessera.vault.Credential;
@@ -81,7 +82,8 @@ public final class HostImporter {
             var credential = host.password().map(password -> credentials.get(new Login(host.user(), password)));
             profiles.add(new HostProfile(ids.get(host.key()), host.name(), host.group(), host.host(), host.port(),
                     host.user(), host.auth(), host.keyFile(), ids.get(host.jumpKey()),
-                    credential.map(Credential::id).orElse(null), host.forwards(), host.reuse()));
+                    credential.map(Credential::id).orElse(null), host.forwards(), host.reuse(),
+                    FileAccess.SFTP, "", host.colors().orElse(null)));
         }
         saveAll(profiles, List.copyOf(credentials.values()));
         return new Summary(chosen.size(), hosts.size() - chosen.size(), credentials.size());

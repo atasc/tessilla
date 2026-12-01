@@ -1,5 +1,6 @@
 package app.tessera.importing;
 
+import app.tessera.settings.TerminalColors;
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.PortForward;
 import app.tessera.ssh.SshHost;
@@ -34,6 +35,8 @@ public final class TabbyConfig {
     private static final String DEFAULT_GROUP = "Tabby";
     private static final String DEFAULT_USER = "root";
     private static final String SSH = "ssh";
+    private static final String COLORS = "terminalColorScheme";
+    private static final String UNNAMED_COLORS = "Schema di Tabby";
     private static final String FILE_PREFIX = "file://";
     private static final List<String> PROXIES = List.of("proxyCommand", "socksProxyHost", "httpProxyHost");
 
@@ -228,20 +231,44 @@ public final class TabbyConfig {
             return new ImportedHost(key, name.isEmpty() ? checked.address() : name, group(text(profile.get("group"))),
                     address, port, user, auth, keyFile, text(options.get("jumpHost")), forwards(options, notes),
                     !Boolean.FALSE.equals(options.get("reuseSession")),
-                    password(options, address, port, user, auth, keyFile, notes), notes);
+                    password(options, address, port, user, auth, keyFile, notes), colors(profile, notes), notes);
         }
 
         /** The most specific value wins: the profile, then its own group, then all the SSH profiles. */
         private Map<String, Object> options(Map<?, ?> profile) {
-            var group = groups.getOrDefault(text(profile.get("group")), Map.of());
             var result = new HashMap<String, Object>();
-            for (var source : List.of(
-                    map(map(config.get("profileDefaults")).get(SSH)),
-                    map(map(group.get("defaults")).get(SSH)),
-                    profile)) {
+            for (var source : sources(profile)) {
                 map(source.get("options")).forEach((name, value) -> result.put(String.valueOf(name), value));
             }
             return result;
+        }
+
+        /** Where the values of a profile come from. The last ones are the most specific. */
+        private List<Map<?, ?>> sources(Map<?, ?> profile) {
+            var group = groups.getOrDefault(text(profile.get("group")), Map.of());
+            return List.of(
+                    map(map(config.get("profileDefaults")).get(SSH)),
+                    map(map(group.get("defaults")).get(SSH)),
+                    profile);
+        }
+
+        private Optional<TerminalColors> colors(Map<?, ?> profile, List<String> notes) {
+            // An empty value is also a choice: it means no scheme, whatever the group has.
+            var value = sources(profile).reversed().stream()
+                    .filter(source -> source.containsKey(COLORS)).findFirst().map(source -> source.get(COLORS));
+            if (value.isEmpty()) {
+                return Optional.empty();
+            }
+            var scheme = map(value.get());
+            var name = text(scheme.get("name"));
+            try {
+                return Optional.of(new TerminalColors(name.isEmpty() ? UNNAMED_COLORS : name,
+                        text(scheme.get("foreground")), text(scheme.get("background")), text(scheme.get("cursor")),
+                        list(scheme.get("colors")).stream().map(TabbyConfig::text).toList()));
+            } catch (IllegalArgumentException _) {
+                notes.add("Lo schema colori non è valido: si usa quello delle impostazioni");
+                return Optional.empty();
+            }
         }
 
         private static int port(Object value) throws Unsupported {

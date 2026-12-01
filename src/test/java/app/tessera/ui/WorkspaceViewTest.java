@@ -806,6 +806,59 @@ class WorkspaceViewTest {
     }
 
     @Test
+    void aHostCanHaveItsOwnColors() throws Exception {
+        var schemes = app.tessera.terminal.ColorSchemes.community();
+        var general = schemes.getFirst();
+        var own = schemes.getLast();
+        var factory = new app.tessera.terminal.TerminalSession.Factory() {
+            @Override
+            public app.tessera.terminal.TerminalSession open(int columns, int rows,
+                                                             app.tessera.terminal.UserPrompts prompts)
+                    throws Exception {
+                return openShell(columns, rows);
+            }
+
+            @Override
+            public String key() {
+                return "host:a";
+            }
+        };
+        var local = focused();
+        run(() -> {
+            view.setSchemes(Map.of("host:a", own));
+            view.openTab(factory);
+        });
+        var host = focused();
+        var tessera = Appearance.defaults();
+        for (var theme : List.of(Theme.DARK, Theme.LIGHT)) {
+            run(() -> themes.set(theme));
+            layout();
+            assertBackground(own.background(), host);
+            assertEquals(tessera.theme(theme == Theme.DARK ? javafx.application.ColorScheme.DARK
+                    : javafx.application.ColorScheme.LIGHT), Fx.call(() -> terminalOf(local).getTheme()));
+        }
+
+        // The other settings still reach the terminals of the host.
+        run(() -> view.apply(new Settings("", 20, 15, true, Theme.LIGHT,
+                app.tessera.settings.ColorSettings.DEFAULT.withScheme(general).withPalette(true, false), Map.of())));
+        assertBackground(own.background(), host);
+        assertBackground(general.background(), local);
+        assertEquals(20, Fx.call(() -> terminalOf(host).getFont().getSize()));
+        assertEquals(256, Fx.call(() -> terminalOf(host).getTheme().palette().size()));
+
+        // A change reaches the open terminals, and so does going back to the general scheme.
+        run(() -> view.setSchemes(Map.of("host:a", schemes.get(3), "host:b", own)));
+        assertBackground(schemes.get(3).background(), host);
+        assertBackground(general.background(), local);
+        run(() -> view.setSchemes(Map.of()));
+        assertBackground(general.background(), host);
+    }
+
+    private void assertBackground(String color, PaneId pane) throws Exception {
+        assertEquals(javafx.scene.paint.Color.web(color), Fx.call(() -> terminalOf(pane).getTheme().background()));
+    }
+
+    @Test
     void systemThemeFollowsTheDesktop() throws Exception {
         run(() -> themes.set(Theme.DARK));
         run(() -> themes.set(Theme.SYSTEM));

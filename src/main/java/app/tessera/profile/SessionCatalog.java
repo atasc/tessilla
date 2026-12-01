@@ -67,6 +67,11 @@ public final class SessionCatalog {
         };
     }
 
+    /** The key of the sessions of a saved host. */
+    public static String keyOf(HostProfile profile) {
+        return SAVED + profile.id();
+    }
+
     public TerminalSession.Factory saved(HostProfile profile) {
         return saved(profile.id(), profile.name());
     }
