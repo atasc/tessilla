@@ -27,6 +27,7 @@ import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
 import javafx.scene.input.ClipboardContent;
@@ -191,7 +192,8 @@ final class FilesPane extends VBox implements AutoCloseable {
         var layout = button("", "files-wide", () -> onWide.accept(!wide.get()));
         layout.textProperty().bind(wide.map(now -> now ? "Mostra il terminale" : "Due pannelli"));
         var actions = new FlowPane(6, 6, copy, here, download,
-                button("Nuova cartella", "files-new-folder", this::makeFolder), upload, uploadFolder, sync, layout,
+                button("Nuova cartella", "files-new-folder", this::makeFolder),
+                button("Nuovo file", "files-new-file", this::makeFile), upload, uploadFolder, sync, layout,
                 button("Registro", "files-log", () -> showLog(!logPane.isVisible())));
 
         createTable();
@@ -291,7 +293,8 @@ final class FilesPane extends VBox implements AutoCloseable {
                 && event.getDragboard().hasContent(REMOTE_FILES), this::downloadHere);
         installKeys(local.table(), table, new Keys(
                 local.table()::openSelected, local::goUp, local::delete,
-                local::rename, local::refresh, this::uploadSelected, () -> { }, () -> { }, local::makeFolder));
+                local::rename, local::refresh, this::uploadSelected, () -> { }, () -> { }, local::makeFolder,
+                local::makeFile));
         sides = new SplitPane();
     }
 
@@ -473,7 +476,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         table.setContextMenu(createMenu());
         installKeys(table, null, new Keys(table::openSelected, this::goUp,
                 this::delete, this::rename, this::refresh, this::downloadHere, this::edit,
-                this::changeAttributes, this::makeFolder));
+                this::changeAttributes, this::makeFolder, this::makeFile));
         table.setOnDragDetected(event -> {
             if (wide.get() && !table.selected().isEmpty()) {
                 var content = new ClipboardContent();
@@ -486,14 +489,22 @@ final class FilesPane extends VBox implements AutoCloseable {
 
     /** What the keys do in a list. */
     private record Keys(Runnable open, Runnable up, Runnable delete, Runnable rename, Runnable refresh,
-                        Runnable copy, Runnable edit, Runnable attributes, Runnable newFolder) {
+                        Runnable copy, Runnable edit, Runnable attributes, Runnable newFolder,
+                        Runnable newFile) {
     }
 
     /** @param other list that Tab goes to, or null for the local one */
     private void installKeys(FileTable<?> list, FileTable<?> other, Keys keys) {
         // A filter, because otherwise the list would use some of these keys itself.
         list.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
-            if (event.isAltDown() || event.isShiftDown() || event.isMetaDown()) {
+            if (event.isAltDown() || event.isMetaDown()) {
+                return;
+            }
+            if (event.isShiftDown()) {
+                if (event.getCode() == KeyCode.F4 && !event.isControlDown()) {
+                    keys.newFile().run();
+                    event.consume();
+                }
                 return;
             }
             if (event.isControlDown()) {
@@ -539,7 +550,9 @@ final class FilesPane extends VBox implements AutoCloseable {
         var delete = item("Elimina…", "files-menu-delete", this::delete);
         var edit = item("Modifica", "files-menu-edit", this::edit);
         var attributes = item("Permessi e proprietario…", "files-menu-attributes", this::changeAttributes);
-        var menu = new ContextMenu(open, edit, download, rename, attributes, delete);
+        var menu = new ContextMenu(open, edit, download, rename, attributes, delete, new SeparatorMenuItem(),
+                item("Nuova cartella…", "files-menu-new-folder", this::makeFolder),
+                item("Nuovo file…", "files-menu-new-file", this::makeFile));
         menu.setOnShowing(_ -> {
             var one = table.selectedOne();
             open.setDisable(one.filter(RemoteFile::folder).isEmpty());
@@ -564,18 +577,30 @@ final class FilesPane extends VBox implements AutoCloseable {
 
     // --- Changes ---
 
+    private interface Maker {
+        void make(RemoteFiles remote, String path) throws IOException;
+    }
+
     private void makeFolder() {
+        make("Nuova cartella", "Crea cartella", "Cartella non creata. ", RemoteFiles::makeFolder);
+    }
+
+    private void makeFile() {
+        make("Nuovo file", "Crea file", "File non creato. ", RemoteFiles::makeFile);
+    }
+
+    private void make(String title, String action, String failure, Maker maker) {
         if (folder.isEmpty()) {
             return;
         }
         var parent = folder;
-        dialogs.askName("Nuova cartella", "").ifPresent(name -> request(remote -> {
-            log.run("Crea cartella", RemoteFiles.join(parent, name),
-                    () -> remote.makeFolder(RemoteFiles.join(parent, RemoteFile.checkName(name))));
+        dialogs.askName(title, "").ifPresent(name -> request(remote -> {
+            log.run(action, RemoteFiles.join(parent, name),
+                    () -> maker.make(remote, RemoteFiles.join(parent, RemoteFile.checkName(name))));
             return true;
         }, _ -> open(folder, folder.equals(parent) ? name : ""), problem -> {
             refresh();
-            message.setText("Cartella non creata. " + problem);
+            message.setText(failure + problem);
         }));
     }
 

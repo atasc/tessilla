@@ -142,6 +142,15 @@ final class SftpFiles implements RemoteFiles {
     }
 
     @Override
+    public void makeFile(String path) throws IOException {
+        // Servers often give only a generic error for a file that exists.
+        if (find(path).isPresent()) {
+            throw new FilesException("Esiste già: " + RemoteFile.visible(path));
+        }
+        perform(path, () -> client.write(path, Set.of(OpenMode.Write, OpenMode.Create, OpenMode.Exclusive)).close());
+    }
+
+    @Override
     public void rename(RemoteFile file, String newName) throws IOException {
         var target = RemoteFiles.join(RemoteFiles.parentOf(file.path()), RemoteFile.checkName(newName));
         if (target.equals(file.path())) {

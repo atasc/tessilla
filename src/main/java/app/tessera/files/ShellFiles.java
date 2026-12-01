@@ -266,6 +266,14 @@ final class ShellFiles implements RemoteFiles {
     }
 
     @Override
+    public void makeFile(String path) throws IOException {
+        var target = quote(absolute(path));
+        // Even with -C, some shells open what is not a regular file: with a pipe, they would wait forever.
+        perform(path, "if [ -e " + target + " ] || [ -L " + target + " ]; then echo ': File exists'; (exit 1); "
+                + "else (set -C; : > " + target + "); fi");
+    }
+
+    @Override
     public void rename(RemoteFile file, String newName) throws IOException {
         var target = RemoteFiles.join(RemoteFiles.parentOf(file.path()), RemoteFile.checkName(newName));
         if (target.equals(file.path())) {

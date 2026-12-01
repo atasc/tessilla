@@ -43,6 +43,10 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
     private record Listing(Path folder, List<LocalFile> files) {
     }
 
+    private interface Maker {
+        void make(Path parent, String name) throws FilesException;
+    }
+
     private interface Change {
         void run() throws FilesException;
     }
@@ -104,7 +108,8 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
         var delete = button("Elimina", "local-delete", this::delete);
         delete.disableProperty().bind(table.selectedCount().isEqualTo(0));
         var actions = new FlowPane(6, 6, upload,
-                button("Nuova cartella", "local-new-folder", this::makeFolder), rename, delete);
+                button("Nuova cartella", "local-new-folder", this::makeFolder),
+                button("Nuovo file", "local-new-file", this::makeFile), rename, delete);
 
         table.setId("local-table");
         table.setPlaceholder(placeholder);
@@ -182,20 +187,27 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
     }
 
     void makeFolder() {
+        make("Nuova cartella", "Crea cartella", "Cartella non creata. ", LocalFiles::makeFolder);
+    }
+
+    void makeFile() {
+        make("Nuovo file", "Crea file", "File non creato. ", LocalFiles::makeFile);
+    }
+
+    private void make(String title, String action, String failure, Maker maker) {
         if (folder == null) {
             return;
         }
         var parent = folder;
-        dialogs.askName("Nuova cartella su questo computer", "")
+        dialogs.askName(title + " su questo computer", "")
                 .ifPresent(name -> {
                     onMessage.accept("");
                     request(() -> {
-                        log.run("Crea cartella", parent + "/" + name + HERE,
-                                () -> LocalFiles.makeFolder(parent, name));
+                        log.run(action, parent + "/" + name + HERE, () -> maker.make(parent, name));
                         return true;
                     }, _ -> open(folder, folder.equals(parent) ? name : ""), problem -> {
                         refresh();
-                        onMessage.accept("Cartella non creata. " + problem);
+                        onMessage.accept(failure + problem);
                     });
                 });
     }

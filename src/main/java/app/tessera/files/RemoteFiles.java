@@ -41,6 +41,9 @@ public interface RemoteFiles extends AutoCloseable {
 
     void makeFolder(String path) throws IOException;
 
+    /** Makes an empty file, with the usual permissions of the server. Never replaces anything. */
+    void makeFile(String path) throws IOException;
+
     /** Renames a file inside its folder. Never replaces another file. */
     void rename(RemoteFile file, String newName) throws IOException;
 

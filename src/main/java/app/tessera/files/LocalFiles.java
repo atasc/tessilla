@@ -69,6 +69,12 @@ public final class LocalFiles {
         attempt(() -> Files.createDirectory(target));
     }
 
+    /** Makes an empty file. Never replaces anything. */
+    public static void makeFile(Path parent, String name) throws FilesException {
+        var target = parent.resolve(RemoteFile.checkName(name));
+        attempt(() -> Files.createFile(target));
+    }
+
     /** Renames a file inside its folder. Never replaces another file. */
     public static void rename(LocalFile file, String newName) throws FilesException {
         var target = file.path().resolveSibling(RemoteFile.checkName(newName));
