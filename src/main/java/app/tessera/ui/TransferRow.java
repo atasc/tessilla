@@ -11,6 +11,7 @@ import javafx.scene.control.ProgressBar;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
 import java.util.stream.Collectors;
 
@@ -24,8 +25,10 @@ final class TransferRow extends VBox {
     private final Label details = new Label();
     /** The names of the files, when there are more than one at the same time. */
     private final Label active = new Label();
-    private final Button action = new Button();
     private final Button hold = new Button();
+    private final Button cancel = new Button("Annulla");
+    /** Takes the place of the button that cancels, when the transfer ends. */
+    private final Button remove;
 
     private long startTime;
     private boolean finished;
@@ -57,15 +60,12 @@ final class TransferRow extends VBox {
         title.setMaxWidth(Double.MAX_VALUE);
         title.setMinWidth(0);
         HBox.setHgrow(title, Priority.ALWAYS);
-        action.setMinWidth(USE_PREF_SIZE);
-        action.setOnAction(_ -> {
-            if (finished) {
-                actions.remove(this);
-            } else {
-                actions.cancel(transfer);
-            }
-        });
-        var top = new HBox(8, title, hold, action);
+        cancel.setMinWidth(USE_PREF_SIZE);
+        cancel.managedProperty().bind(cancel.visibleProperty());
+        cancel.setOnAction(_ -> actions.cancel(transfer));
+        remove = Icons.button(FontAwesomeSolid.TIMES, "transfer-remove", "", () -> actions.remove(this));
+        remove.managedProperty().bind(remove.visibleProperty());
+        var top = new HBox(8, title, hold, cancel, remove);
         top.setAlignment(Pos.CENTER_LEFT);
         bar.setMaxWidth(Double.MAX_VALUE);
         details.setWrapText(true);
@@ -90,7 +90,11 @@ final class TransferRow extends VBox {
         }
         var progress = transfer.progress();
         finished = progress.finished();
-        action.setText(finished ? "Togli" : "Annulla");
+        cancel.setVisible(!finished);
+        remove.setVisible(finished);
+        var removal = progress.canResume() ? "Togli dall'elenco ed elimina i file incompleti" : "Togli dall'elenco";
+        remove.getTooltip().setText(removal);
+        remove.setAccessibleText(removal);
         hold.setText(finished ? "Riprendi" : "Pausa");
         hold.setVisible(!finished || progress.canResume());
         bar.setProgress(progress.state() == Transfer.State.DONE ? 1

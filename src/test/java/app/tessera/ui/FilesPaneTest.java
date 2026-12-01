@@ -436,7 +436,7 @@ class FilesPaneTest {
         Fx.save(Fx.snapshot(view), "files-2-transfers");
 
         int before = rows();
-        run(() -> button(row(0), "Togli").fire());
+        run(() -> removeButton(row(0)).fire());
         assertEquals(before - 1, rows());
     }
 
@@ -1037,7 +1037,7 @@ class FilesPaneTest {
         assertEquals(1, rows(), "the new attempt must take the place of the old one");
         run(() -> button(row(0), "Pausa").fire());
         awaitDetails(0, "In pausa");
-        run(() -> button(row(0), "Togli").fire());
+        run(() -> removeButton(row(0)).fire());
         assertEquals(0, rows());
         await("incomplete file left behind", () -> {
             try (var files = Files.list(remote)) {
@@ -1301,6 +1301,18 @@ class FilesPaneTest {
     private static Button button(Node parent, String text) {
         return parent.lookupAll(".button").stream().map(Button.class::cast)
                 .filter(button -> button.getText().equals(text)).findFirst().orElseThrow();
+    }
+
+    /** The icon is shown only when the transfer has ended, in place of the button that cancels. */
+    private static Button removeButton(TransferRow row) {
+        var remove = (Button) row.lookup("#transfer-remove");
+        assertTrue(remove.isVisible());
+        assertEquals("", remove.getText());
+        assertEquals(remove.getAccessibleText(), remove.getTooltip().getText());
+        assertEquals(row.transfer().progress().canResume() ? "Togli dall'elenco ed elimina i file incompleti"
+                : "Togli dall'elenco", remove.getAccessibleText());
+        assertFalse(button(row, "Annulla").isVisible());
+        return remove;
     }
 
     /** Waits for a text in the newest transfers, which come first. */

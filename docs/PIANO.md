@@ -538,7 +538,7 @@ non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniz
   ripetendo la stessa copia. `~/.local/state/tessera/transfers.json` collega ogni file parziale a host,
   origine, dimensione, data e destinazione. Se l'origine cambia si ricomincia. Prima di riprendere si
   confrontano gli ultimi 256 KB già copiati. Un file parziale è usato da un solo trasferimento alla
-  volta. **Annulla** e **Togli** lo eliminano; se il server non è raggiungibile, può restare.
+  volta. **Annulla** e **✕** lo eliminano; se il server non è raggiungibile, può restare.
 - **Permessi e proprietario** (`F9` o tasto destro): anche per il contenuto delle cartelle, dopo una
   conferma e senza seguire i link. Con SFTP, proprietario e gruppo si indicano con UID e GID.
 - **Registro** (pulsante **Registro**): operazioni sui file, locali e remote, con ora, elemento, durata,
