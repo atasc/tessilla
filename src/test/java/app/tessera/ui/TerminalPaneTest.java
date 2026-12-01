@@ -212,9 +212,12 @@ class TerminalPaneTest {
     void sendsItalianCharactersComposedTextAndControlKeys() throws Exception {
         var captured = Files.createTempFile("tessera-input", ".bin");
         try {
+            // Created again after "stty". Before that, Ctrl+C would end the shell.
+            Files.delete(captured);
             show((columns, rows, _) -> run(columns, rows, "/bin/sh", "-c",
                     "stty raw -echo; printf ready; exec cat > \"$0\"", captured.toString()));
             waitForDrawing();
+            assertTrue(Fx.waitUntil(() -> Files.exists(captured), 5_000), "the program did not start");
             Fx.call(() -> {
                 for (var character : List.of("è", "à", "ò", "ù", "ì", "é", "ç", "@", "#", "€", "{", "~")) {
                     fire(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.UNDEFINED, false, false, false, false));
