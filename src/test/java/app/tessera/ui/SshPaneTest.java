@@ -179,7 +179,11 @@ class SshPaneTest {
         server = new TestServer(TestServer.ecKey(), "giusta").start();
         var pane = connect(server.port());
         for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
-            run(() -> themes.set(theme));
+            run(() -> {
+                themes.set(theme);
+                // Outside of tests, the next frame does this. A menu takes its colors from here.
+                view.applyCss();
+            });
             Menus.assertReadable(() -> Menus.request(input, view.frame(pane).terminal().view()), theme,
                     "menu-terminal-ssh");
         }

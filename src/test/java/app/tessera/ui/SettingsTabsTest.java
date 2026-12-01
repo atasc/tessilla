@@ -1,6 +1,7 @@
 package app.tessera.ui;
 
 import app.tessera.backup.BackupService;
+import app.tessera.settings.ColorSettings;
 import app.tessera.settings.Settings;
 import app.tessera.settings.Theme;
 import app.tessera.sync.CloudSync;
@@ -62,8 +63,9 @@ class SettingsTabsTest {
             backup = new BackupPane(new BackupService(null, vault), vault, _ -> Optional.empty(), Optional::empty);
             cloud = new CloudPane(new CloudSync(new SyncStore(directory.resolve("sync.json"),
                     directory.resolve("sync-state.json")), vault, null, Runnable::run), vault, () -> { }, (_, _) -> true);
-            tabs = new SettingsTabs(new SettingsPane(Settings.DEFAULT, List.of(), _ -> { }, () -> { }), credentials,
-                    backup, cloud);
+            tabs = new SettingsTabs(new SettingsPane(Settings.DEFAULT, List.of(), _ -> { }, () -> { }),
+                    new ColorsPane(ColorSettings.DEFAULT, false, _ -> { }, _ -> true), credentials, backup,
+                    cloud);
             stage = new Stage();
             input = new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");

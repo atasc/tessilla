@@ -357,9 +357,17 @@ e dopo una sospensione.
 
 ### M5 · Rifinitura e distribuzione (codice e test fatti, pacchetto da completare)
 - **Impostazioni** (pulsante **⋮** in alto o `Ctrl+Shift+P`), con le schede **Preferenze**,
-  **Credenziali** e **Backup**. Le preferenze (`~/.config/tessera/settings.json`) sono tema, font,
-  dimensione, blocco del vault, ripristino e scorciatoie. Valgono subito, anche per i terminali aperti. Un file non valido non viene
-  sovrascritto.
+  **Colori**, **Credenziali**, **Backup** e **Cloud**. Le preferenze (`~/.config/tessera/settings.json`)
+  sono tema, colori, font, dimensione, blocco del vault, ripristino e scorciatoie. Valgono subito, anche
+  per i terminali aperti. Un file non valido non viene sovrascritto.
+- **Colori** dei terminali (scheda **Colori**): uno schema per il tema chiaro e uno per lo scuro, con
+  anteprima e ricerca. Ci sono quelli di Tessera e 191 della comunità, convertiti da quelli di Tabby. La
+  scelta si salva e si applica subito.
+  - Si salva una copia completa dello schema scelto. Modificare uno schema incluso ne crea una copia
+    personale; solo gli schemi personali si possono cambiare o eliminare.
+  - **Palette di 256 colori:** si può generare dai 16 di base, mescolandoli in CIELAB. Con gli schemi
+    chiari va dallo scuro al chiaro, come si aspettano i programmi, a meno che sia **armoniosa**. Su tutti
+    i 191 schemi, i colori differiscono da quelli di Tabby al massimo di 1 su 255.
 - **Cloud:** sincronizza **solo le preferenze**, con un file non cifrato su un server WebDAV. Host,
   credenziali e vault non vengono inviati.
   - Utente e password sono in una credenziale del vault: se è bloccato, la sincronizzazione aspetta.
@@ -372,7 +380,7 @@ e dopo una sospensione.
   - Prima di scrivere si rilegge il file e, se il server lo permette, si usa `If-Match`. Dopo si controlla
     che sia stato salvato. Senza `ETag` resta un intervallo brevissimo in cui due computer possono scrivere.
   - Prima di usare le preferenze del cloud si salvano quelle attuali in `settings-before-sync.json`. Non si
-    ricevono mentre la scheda Preferenze ha modifiche non salvate.
+    ricevono mentre le schede Preferenze e Colori hanno modifiche non salvate.
 - **Backup:** esporta in un solo file `.tessera-backup` le parti scelte tra preferenze, host e vault.
   - Le parti hanno lo stesso formato dei loro file. Il vault resta cifrato, quindi esportarlo non
     richiede la password e per importarlo serve quella che aveva al momento dell'esportazione.
@@ -408,6 +416,8 @@ e dopo una sospensione.
   Wuffs e libffi; uucode è tra le dipendenze di Ghostty.
 
 **Prima di distribuire il pacchetto:**
+- Controllare gli schemi colore: la raccolta ha licenza MIT, ma gli eventuali diritti sui singoli schemi
+  sono dei loro autori. Le licenze sono in `packaging/licenses/color-schemes`.
 - Crearlo con un OpenJDK 27: quello di prova contiene il **JDK di Oracle**, la cui licenza va verificata.
 - Far controllare gli obblighi delle licenze, compreso il codice sorgente da rendere disponibile per
   pty4j (EPL 1.0) e JavaFX (GPLv2 con Classpath Exception). I testi da soli potrebbero non bastare.

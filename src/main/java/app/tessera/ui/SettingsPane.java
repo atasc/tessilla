@@ -1,5 +1,6 @@
 package app.tessera.ui;
 
+import app.tessera.settings.ColorSettings;
 import app.tessera.settings.Command;
 import app.tessera.settings.Settings;
 import app.tessera.settings.Shortcut;
@@ -133,7 +134,8 @@ public final class SettingsPane extends BorderPane {
     /** Shows preferences saved by something else. */
     public void load(Settings saved) {
         show(saved);
-        shown = saved;
+        // The colors are not in this form, so they must not look like a change.
+        shown = saved.withColors(ColorSettings.DEFAULT);
     }
 
     /** Whether the form has changes that are not saved. */

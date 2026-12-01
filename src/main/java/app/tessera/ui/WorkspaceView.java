@@ -133,7 +133,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
     /** Changes appearance and shortcuts, also for the open terminals. Call it after adding the commands. */
     public void apply(Settings settings) {
-        appearance = Appearance.of(settings.fontFamily(), settings.fontSize());
+        appearance = Appearance.of(settings.fontFamily(), settings.fontSize(), settings.colors());
         frames.values().forEach(frame -> frame.terminal().setAppearance(appearance));
         shortcuts.setShortcuts(settings.shortcuts());
         buttons.forEach((command, button) -> {

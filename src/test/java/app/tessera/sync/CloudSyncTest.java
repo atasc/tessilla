@@ -1,10 +1,13 @@
 package app.tessera.sync;
 
+import app.tessera.settings.ColorSettings;
 import app.tessera.settings.Settings;
 import app.tessera.settings.SettingsStore;
+import app.tessera.settings.TerminalColors;
 import app.tessera.settings.Theme;
 import app.tessera.sync.CloudSync.Plan;
 import app.tessera.sync.CloudSync.State;
+import app.tessera.terminal.ColorSchemes;
 import app.tessera.testing.WebDavServer;
 import app.tessera.vault.Credential.KeyCredential;
 import app.tessera.vault.Credential.PasswordCredential;
@@ -49,7 +52,11 @@ class CloudSyncTest {
     private static final String FILE = "/Le%20mie%20app/Tessera/" + SyncSettings.FILE_NAME;
     private static final Settings FIRST = settings(11);
     private static final Settings SECOND = settings(12);
-    private static final Settings THIRD = settings(13);
+    private static final Settings THIRD = settings(13).withColors(ColorSettings.DEFAULT
+            .withScheme(true, ColorSchemes.community().getFirst())
+            .withCustom(List.of(new TerminalColors("Città", "#ffffff", "#000000", "#ff0000",
+                    ColorSchemes.TESSERA_DARK.colors())))
+            .withPalette(true, true));
 
     @TempDir
     Path directory;
@@ -378,7 +385,7 @@ class CloudSyncTest {
         // The form has changes that are not saved yet.
         one.editing = true;
         assertEquals(State.FAILED, one.run());
-        assertTrue(one.message().contains("scheda Preferenze"), one.message());
+        assertTrue(one.message().contains("schede Preferenze"), one.message());
         assertEquals(FIRST, one.settings);
         one.editing = false;
 
