@@ -6,6 +6,8 @@ import org.apache.sshd.common.digest.BuiltinDigests;
 import java.security.PublicKey;
 import java.util.List;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** The host showed a key that is not one of the known ones. The connection was closed. */
 final class HostKeyChanged extends SshFailure {
 
@@ -13,9 +15,7 @@ final class HostKeyChanged extends SshFailure {
     private final transient List<PublicKey> known;
 
     HostKeyChanged(SshHost host, PublicKey key, List<PublicKey> known) {
-        super("CHIAVE DELL'HOST CAMBIATA: connessione a " + host.address()
-                + " bloccata. Qualcuno potrebbe intercettarla, oppure il server è stato reinstallato. "
-                + "Nuova impronta (" + KeyUtils.getKeyType(key) + "): " + fingerprint(key));
+        super(tr("hostKeyChanged.blocked", host.address(), KeyUtils.getKeyType(key), fingerprint(key)));
         this.key = key;
         this.known = List.copyOf(known);
     }

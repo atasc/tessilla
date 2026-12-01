@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * A saved SSH host. It never contains passwords or passphrases: those are in the vault.
  *
@@ -53,7 +55,7 @@ public record HostProfile(UUID id, String name, String group, String host, int p
 
     public HostProfile {
         if (id == null || auth == null) {
-            throw new IllegalArgumentException("Profilo incompleto");
+            throw new IllegalArgumentException(tr("hostProfile.incomplete"));
         }
         name = text(name);
         group = text(group);
@@ -66,13 +68,13 @@ public record HostProfile(UUID id, String name, String group, String host, int p
         files = files == null ? FileAccess.SFTP : files;
         startCommand = FileAccess.oneLine(startCommand);
         if (new HashSet<>(forwards).size() < forwards.size()) {
-            throw new IllegalArgumentException("La stessa porta compare più volte");
+            throw new IllegalArgumentException(tr("hostProfile.repeatedPort"));
         }
         if (name.isEmpty()) {
-            throw new IllegalArgumentException("Scrivi un nome per l'host");
+            throw new IllegalArgumentException(tr("hostProfile.nameMissing"));
         }
         if (id.equals(jump)) {
-            throw new IllegalArgumentException("Un host non può essere il jump host di se stesso");
+            throw new IllegalArgumentException(tr("hostProfile.ownJump"));
         }
         if (credential == null) {
             login(host, port, user, auth, keyFile);

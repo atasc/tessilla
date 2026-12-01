@@ -13,12 +13,14 @@ import javafx.scene.layout.VBox;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Chooses the color scheme of one host. Nothing is saved here: the choice is part of the form. */
 final class HostColors extends VBox {
 
     private final List<TerminalColors> schemes;
     private final Label name = new Label();
-    private final Button clear = new Button("Usa quello generale");
+    private final Button clear = new Button(tr("hostColors.useGeneral"));
     private final SchemePreview preview = new SchemePreview();
     private final SchemeList list = new SchemeList(this::choose, _ -> { });
     private TerminalColors chosen;
@@ -39,7 +41,7 @@ final class HostColors extends VBox {
         preview.managedProperty().bind(preview.visibleProperty());
         var spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        var header = new HBox(8, new Label("Schema dell'host:"), name, spacer, clear);
+        var header = new HBox(8, new Label(tr("hostColors.scheme")), name, spacer, clear);
         header.setAlignment(Pos.CENTER_LEFT);
         VBox.setVgrow(list, Priority.ALWAYS);
         getStyleClass().add("colors-pane");
@@ -55,7 +57,7 @@ final class HostColors extends VBox {
 
     private void choose(TerminalColors scheme) {
         chosen = scheme;
-        name.setText(scheme == null ? "quello generale" : scheme.name());
+        name.setText(scheme == null ? tr("hostColors.general") : scheme.name());
         clear.setDisable(scheme == null);
         preview.setVisible(scheme != null);
         if (scheme != null) {

@@ -8,12 +8,14 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Shows something that takes time among the transfers, and can be cancelled. */
 class TaskRow extends VBox {
 
     private final ProgressBar bar = new ProgressBar(ProgressBar.INDETERMINATE_PROGRESS);
     private final Label details;
-    private final Button cancel = new Button("Annulla");
+    private final Button cancel = new Button(tr("common.cancel"));
 
     TaskRow(String text, String details, Runnable onCancel) {
         this.details = new Label(details);

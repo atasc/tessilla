@@ -1,18 +1,20 @@
 package app.tessera.settings;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Colors chosen by the user. */
 public enum Theme {
-    SYSTEM("Sistema"),
-    LIGHT("Chiaro"),
-    DARK("Scuro");
+    SYSTEM("theme.system"),
+    LIGHT("theme.light"),
+    DARK("theme.dark");
 
-    private final String label;
+    private final String key;
 
-    Theme(String label) {
-        this.label = label;
+    Theme(String key) {
+        this.key = key;
     }
 
     public String label() {
-        return label;
+        return tr(key);
     }
 }

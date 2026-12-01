@@ -69,6 +69,8 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Shows the files of a remote host and transfers them. It can also show the local files beside them,
  * which needs more space. Everything that waits for the server runs
@@ -161,13 +163,13 @@ final class FilesPane extends VBox implements AutoCloseable {
         transferLimit = tools.transfers().subscribe((_, limit) -> transfers.setLimit(limit.intValue()));
 
         path.setId("files-path");
-        path.setAccessibleText("Cartella remota");
+        path.setAccessibleText(tr("filesPane.path"));
         path.setOnAction(_ -> open(path.getText().strip()));
         filter.setId("files-filter");
-        filter.setPromptText("Filtra");
+        filter.setPromptText(tr("filesPane.filter"));
         filter.textProperty().subscribe((_, _) -> showFiles());
 
-        var here = Icons.button(FontAwesomeSolid.LOCATION_ARROW, "files-here", "Apri la cartella del terminale",
+        var here = Icons.button(FontAwesomeSolid.LOCATION_ARROW, "files-here", tr("filesPane.terminalFolder"),
                 () -> terminalPath(terminalFolder.getValue()).ifPresent(this::open));
         here.disableProperty().bind(terminalFolder.map(text -> terminalPath(text).isEmpty()).orElse(true));
         var favorites = new PlacesButton("files-places", new PlacesButton.Store() {
@@ -187,19 +189,20 @@ final class FilesPane extends VBox implements AutoCloseable {
             }
         }, dialogs, false, () -> folder, this::open, () -> type(path), this::showProblem);
         bar = new FolderBar("files", favorites, this::open, this::goUp, () -> open(""), this::refresh);
-        bar.getChildren().add(Icons.button(FontAwesomeSolid.TIMES, "files-close", "Chiudi i file", onClose));
+        bar.getChildren().add(Icons.button(FontAwesomeSolid.TIMES, "files-close", tr("filesPane.close"), onClose));
         var nothingSelected = table.selectedCount().isEqualTo(0);
-        var download = Icons.button(FontAwesomeSolid.DOWNLOAD, "files-download", "Scarica…", this::download);
+        var download = Icons.button(FontAwesomeSolid.DOWNLOAD, "files-download", tr("filesPane.downloadTo"),
+                this::download);
         download.disableProperty().bind(nothingSelected);
         var copy = Icons.button(FontAwesomeSolid.DOWNLOAD, "files-copy",
-                "Scarica nella cartella locale (F5)", this::downloadHere);
+                tr("filesPane.downloadHere"), this::downloadHere);
         copy.disableProperty().bind(nothingSelected);
-        var upload = Icons.button(FontAwesomeSolid.FILE_UPLOAD, "files-upload", "Carica file…",
+        var upload = Icons.button(FontAwesomeSolid.FILE_UPLOAD, "files-upload", tr("filesPane.uploadFiles"),
                 () -> upload(dialogs.chooseFiles()));
-        var uploadFolder = Icons.button(FontAwesomeSolid.FOLDER, "files-upload-folder", "Carica cartella…", () ->
-                upload(dialogs.chooseFolder("Cartella da caricare").stream().toList()));
+        var uploadFolder = Icons.button(FontAwesomeSolid.FOLDER, "files-upload-folder", tr("filesPane.uploadFolder"),
+                () -> upload(dialogs.chooseFolder(tr("filesPane.chooseUpload")).stream().toList()));
         uploadFolder.setGraphic(Icons.icons(FontAwesomeSolid.FOLDER, FontAwesomeSolid.ARROW_UP));
-        var sync = Icons.button(FontAwesomeSolid.EXCHANGE_ALT, "files-sync", "Confronta le cartelle…", this::showSync);
+        var sync = Icons.button(FontAwesomeSolid.EXCHANGE_ALT, "files-sync", tr("filesPane.sync"), this::showSync);
         sync.disableProperty().bind(remoteReady.not());
         showWhen(sync, wide);
         // With the local files, there is no need to choose them in another window.
@@ -208,15 +211,17 @@ final class FilesPane extends VBox implements AutoCloseable {
         var layout = Icons.button(FontAwesomeSolid.COLUMNS, "files-wide", "", () -> onWide.accept(!wide.get()));
         wide.subscribe(now -> {
             layout.setGraphic(Icons.icon(now ? FontAwesomeSolid.TERMINAL : FontAwesomeSolid.COLUMNS));
-            layout.setAccessibleText(now ? "Mostra il terminale" : "Due pannelli");
+            layout.setAccessibleText(now ? tr("filesPane.showTerminal") : tr("filesPane.twoPanes"));
         });
-        var newFile = Icons.button(FontAwesomeSolid.FILE, "files-new-file", "Nuovo file (Shift+F4)", this::makeFile);
+        var newFile = Icons.button(FontAwesomeSolid.FILE, "files-new-file", tr("filesPane.newFileButton"),
+                this::makeFile);
         newFile.setGraphic(Icons.icons(FontAwesomeSolid.FILE, FontAwesomeSolid.PLUS));
         var actions = new FlowPane(6, 6);
         Stream.of(copy, here, download,
-                Icons.button(FontAwesomeSolid.FOLDER_PLUS, "files-new-folder", "Nuova cartella (F7)", this::makeFolder),
+                Icons.button(FontAwesomeSolid.FOLDER_PLUS, "files-new-folder", tr("filesPane.newFolderButton"),
+                        this::makeFolder),
                 newFile, upload, uploadFolder, sync, layout,
-                Icons.button(FontAwesomeSolid.HISTORY, "files-log", "Registro",
+                Icons.button(FontAwesomeSolid.HISTORY, "files-log", tr("filesPane.log"),
                         () -> showLog(!logPane.isVisible())))
                 .map(IconSlot::new).forEach(actions.getChildren()::add);
 
@@ -242,7 +247,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         transferList.visibleProperty().bind(hasTransfers);
         transferList.managedProperty().bind(hasTransfers);
 
-        var title = new Label("Server");
+        var title = new Label(tr("filesPane.server"));
         title.getStyleClass().add("side-title");
         showWhen(title, wide);
         remoteSide.getChildren().addAll(title, bar, path, actions, filter, table);
@@ -383,20 +388,19 @@ final class FilesPane extends VBox implements AutoCloseable {
     /** Returns whether the pane can be closed, asking what is needed. */
     boolean confirmClose() {
         return confirmLosingText() && (!transfers.isBusy() || dialogs.confirm(
-                "Ci sono trasferimenti in corso. Chiudendo i file verranno annullati.", "Chiudi e annulla"))
+                tr("filesPane.confirmClose"), tr("filesPane.closeAndCancel")))
                 && confirmStoppingCommands();
     }
 
     /** Like {@link #confirmClose}, before ending the connection with {@code close(true)}. */
     boolean confirmDisconnect() {
         return confirmLosingText() && (!transfers.isBusy() || dialogs.confirm(
-                "Ci sono trasferimenti in corso. Verranno interrotti. Quelli dei file da almeno 1 MB "
-                        + "potranno riprendere dopo la riconnessione.", "Interrompi")) && confirmStoppingCommands();
+                tr("filesPane.confirmDisconnect"), tr("filesPane.stop"))) && confirmStoppingCommands();
     }
 
     private boolean confirmStoppingCommands() {
         return !fileActions.isBusy() || dialogs.confirm(
-                "Ci sono comandi sui file in corso. Verranno interrotti.", "Interrompi");
+                tr("filesPane.confirmCommands"), tr("filesPane.stop"));
     }
 
     /** Returns whether the text being edited, if any, can be thrown away. */
@@ -460,9 +464,10 @@ final class FilesPane extends VBox implements AutoCloseable {
     /** @param toReveal name of a file to select, even if the filter would hide it, or an empty string */
     private void open(String target, String toReveal) {
         int number = ++lastListing;
-        placeholder.setText("Caricamento…");
+        placeholder.setText(tr("filesPane.loading"));
         request(remote -> {
-            return log.get("Apri cartella", target.isEmpty() ? "cartella iniziale" : target, () -> {
+            return log.get(tr("filesPane.openFolder"),
+                    target.isEmpty() ? tr("filesPane.initialFolder") : target, () -> {
                 var resolved = target.isEmpty() ? remote.home() : remote.resolve(target);
                 return new Listing(resolved, remote.list(resolved));
             });
@@ -531,7 +536,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         table.show(files.stream()
                 .filter(file -> matchesFilter(file.name()))
                 .toList(), FolderBar.hasParent(folder));
-        placeholder.setText(files.isEmpty() ? "La cartella è vuota" : "Nessun file corrisponde al filtro");
+        placeholder.setText(files.isEmpty() ? tr("filesPane.empty") : tr("filesPane.noMatches"));
     }
 
     private boolean matchesFilter(String name) {
@@ -617,25 +622,26 @@ final class FilesPane extends VBox implements AutoCloseable {
     /** A new one each time, for the files that are selected now. */
     private ContextMenu createMenu() {
         fileActions.clearMenu();
-        var open = item("Apri cartella", "files-menu-open", () -> table.selectedOne().ifPresent(this::activate));
-        var download = item("Scarica", "files-menu-download", () -> {
+        var open = item(tr("filesPane.openFolder"), "files-menu-open",
+                () -> table.selectedOne().ifPresent(this::activate));
+        var download = item(tr("filesPane.download"), "files-menu-download", () -> {
             if (wide.get()) {
                 downloadHere();
             } else {
                 download();
             }
         });
-        var rename = item("Rinomina…", "files-menu-rename", this::rename);
-        var delete = item("Elimina…", "files-menu-delete", this::delete);
-        var edit = item("Modifica", "files-menu-edit", this::edit);
-        var attributes = item("Permessi e proprietario…", "files-menu-attributes", this::changeAttributes);
+        var rename = item(tr("filesPane.renameMenu"), "files-menu-rename", this::rename);
+        var delete = item(tr("filesPane.deleteMenu"), "files-menu-delete", this::delete);
+        var edit = item(tr("common.edit"), "files-menu-edit", this::edit);
+        var attributes = item(tr("filesPane.attributesMenu"), "files-menu-attributes", this::changeAttributes);
         edit.setAccelerator(new KeyCodeCombination(KeyCode.F4));
         delete.setAccelerator(new KeyCodeCombination(KeyCode.F8));
         rename.setAccelerator(new KeyCodeCombination(KeyCode.F2));
         attributes.setAccelerator(new KeyCodeCombination(KeyCode.F9));
-        var newFolder = item("Nuova cartella…", "files-menu-new-folder", this::makeFolder);
+        var newFolder = item(tr("filesPane.newFolderMenu"), "files-menu-new-folder", this::makeFolder);
         newFolder.setAccelerator(new KeyCodeCombination(KeyCode.F7));
-        var newFile = item("Nuovo file…", "files-menu-new-file", this::makeFile);
+        var newFile = item(tr("filesPane.newFileMenu"), "files-menu-new-file", this::makeFile);
         newFile.setAccelerator(new KeyCodeCombination(KeyCode.F4, KeyCombination.SHIFT_DOWN));
         var menu = new ContextMenu(open, edit, download, fileActions.duplicateItem(), fileActions.moveItem(),
                 delete, rename, new SeparatorMenuItem(),
@@ -672,13 +678,15 @@ final class FilesPane extends VBox implements AutoCloseable {
     }
 
     private void makeFolder() {
-        make("Nuova cartella", "Crea cartella", "Cartella non creata. ", RemoteFiles::makeFolder);
+        make(tr("filesPane.newFolder"), tr("filesPane.createFolder"), "filesPane.folderNotCreated",
+                RemoteFiles::makeFolder);
     }
 
     private void makeFile() {
-        make("Nuovo file", "Crea file", "File non creato. ", RemoteFiles::makeFile);
+        make(tr("filesPane.newFile"), tr("filesPane.createFile"), "filesPane.fileNotCreated", RemoteFiles::makeFile);
     }
 
+    /** @param failure key of the text for a problem */
     private void make(String title, String action, String failure, Maker maker) {
         if (folder.isEmpty()) {
             return;
@@ -690,13 +698,13 @@ final class FilesPane extends VBox implements AutoCloseable {
             return true;
         }, _ -> open(folder, folder.equals(parent) ? name : ""), problem -> {
             refresh();
-            message.setText(failure + problem);
+            message.setText(tr(failure, problem));
         }));
     }
 
     private void rename() {
-        table.selectedOne().ifPresent(file -> dialogs.askName("Rinomina", file.name())
-                .ifPresent(name -> change(remote -> log.run("Rinomina", file.path() + " → " + name,
+        table.selectedOne().ifPresent(file -> dialogs.askName(tr("filesPane.rename"), file.name())
+                .ifPresent(name -> change(remote -> log.run(tr("filesPane.rename"), file.path() + " → " + name,
                         () -> remote.rename(file, name)))));
     }
 
@@ -705,11 +713,11 @@ final class FilesPane extends VBox implements AutoCloseable {
         if (chosen.isEmpty()) {
             return;
         }
-        var question = deleteQuestion("Eliminare definitivamente dal server?", chosen);
-        if (dialogs.confirm(question, "Elimina")) {
+        var question = deleteQuestion(tr("filesPane.confirmDelete"), chosen);
+        if (dialogs.confirm(question, tr("common.delete"))) {
             change(remote -> {
                 for (var file : chosen) {
-                    log.run("Elimina", file.path(), () -> remote.delete(file));
+                    log.run(tr("common.delete"), file.path(), () -> remote.delete(file));
                 }
             });
         }
@@ -721,24 +729,23 @@ final class FilesPane extends VBox implements AutoCloseable {
             return;
         }
         if (chosen.stream().anyMatch(RemoteFile::link)) {
-            showProblem("Permessi e proprietario di un link non si possono cambiare: scegli il file a cui punta");
+            showProblem(tr("filesPane.linkAttributes"));
             return;
         }
         dialogs.askAttributes(chosen).ifPresent(wanted -> {
-            if (wanted.contents() && !dialogs.confirm("Cambiare anche tutto il contenuto delle cartelle?\n\n"
-                    + names(chosen.stream().map(RemoteFile::path).toList())
-                    + "\n\nNon si può annullare: i valori di adesso non vengono conservati.", "Cambia tutto")) {
+            if (wanted.contents() && !dialogs.confirm(tr("filesPane.confirmContents",
+                    names(chosen.stream().map(RemoteFile::path).toList())), tr("filesPane.changeAll"))) {
                 return;
             }
             change(remote -> {
                 for (var file : chosen) {
                     // First the owner, because changing it can also remove some permissions.
                     if (!wanted.owner().isEmpty() || !wanted.group().isEmpty()) {
-                        log.run("Cambia proprietario", file.path(), () ->
+                        log.run(tr("filesPane.changeOwner"), file.path(), () ->
                                 remote.changeOwner(file, wanted.owner(), wanted.group(), wanted.contents()));
                     }
                     if (wanted.permissions().isPresent()) {
-                        log.run("Cambia permessi", file.path(), () -> remote.changePermissions(
+                        log.run(tr("filesPane.changePermissions"), file.path(), () -> remote.changePermissions(
                                 file, wanted.permissions().getAsInt(), wanted.contents()));
                     }
                 }
@@ -748,7 +755,8 @@ final class FilesPane extends VBox implements AutoCloseable {
 
     private void edit() {
         table.selectedOne().filter(RemoteFile::regular).ifPresent(file ->
-                request(remote -> log.get("Apri file", file.path(), () -> RemoteText.load(remote, file)), text -> {
+                request(remote -> log.get(tr("filesPane.openFile"), file.path(),
+                        () -> RemoteText.load(remote, file)), text -> {
                     if (!showsLists()) {
                         // Another page was opened while the file was loading.
                         return;
@@ -775,8 +783,8 @@ final class FilesPane extends VBox implements AutoCloseable {
     static String deleteQuestion(String question, List<? extends FileEntry> chosen) {
         boolean folders = chosen.stream().anyMatch(file -> file.folder() && !file.link());
         return question + "\n\n" + names(chosen.stream().map(FileEntry::name).toList())
-                + (folders ? "\n\nDelle cartelle si elimina anche tutto il contenuto." : "")
-                + "\n\nNon si può annullare.";
+                + (folders ? "\n\n" + tr("filesPane.deleteContents") : "")
+                + "\n\n" + tr("filesPane.noUndo");
     }
 
     private interface Change {
@@ -802,7 +810,7 @@ final class FilesPane extends VBox implements AutoCloseable {
             return;
         }
         if (sources.stream().anyMatch(source -> source.getFileName() == null)) {
-            showProblem("Non si può caricare un intero disco: scegli le cartelle da copiare");
+            showProblem(tr("filesPane.wholeDisk"));
             return;
         }
         if (rows.getChildren().stream().anyMatch(row -> row instanceof UploadCheck check
@@ -814,7 +822,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         check[0] = new UploadCheck(sources, target, () -> rows.getChildren().remove(check[0]));
         rows.getChildren().addFirst(check[0]);
         var names = sources.stream().map(source -> source.getFileName().toString()).toList();
-        request(remote -> log.get("Cerca file già presenti", target, () -> remote.findExisting(target, names)),
+        request(remote -> log.get(tr("filesPane.findExisting"), target, () -> remote.findExisting(target, names)),
                 existing -> startUpload(check[0], sources, target, existing), problem -> {
                     if (rows.getChildren().remove(check[0])) {
                         message.setText(problem);
@@ -831,7 +839,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         try {
             check.waitForUser();
             // Until there is an answer, the check stays in the list and the same files are ignored.
-            conflict = conflict(existing, "sul server");
+            conflict = conflict(existing, tr("filesPane.existOnServer"));
         } finally {
             rows.getChildren().remove(check);
         }
@@ -843,7 +851,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         if (chosen.isEmpty()) {
             return;
         }
-        dialogs.chooseFolder("Scarica in").ifPresent(target -> download(chosen, target));
+        dialogs.chooseFolder(tr("filesPane.chooseDownload")).ifPresent(target -> download(chosen, target));
     }
 
     /** Downloads the selected files into the local folder that is open. */
@@ -862,7 +870,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         var existing = chosen.stream().map(RemoteFile::name)
                 .filter(name -> Files.exists(target.resolve(name), LinkOption.NOFOLLOW_LINKS))
                 .toList();
-        conflict(existing, "in " + target).ifPresent(conflict ->
+        conflict(existing, tr("filesPane.existIn", target)).ifPresent(conflict ->
                 follow(transfers.download(chosen, target, conflict)));
     }
 
@@ -882,11 +890,10 @@ final class FilesPane extends VBox implements AutoCloseable {
     }
 
     /** Without conflicts, files created by others in the meantime are kept. */
-    private Optional<Conflict> conflict(List<String> existing, String where) {
+    private Optional<Conflict> conflict(List<String> existing, String heading) {
         return existing.isEmpty()
                 ? Optional.of(Conflict.SKIP)
-                : dialogs.askConflict("Esistono già " + where + ":\n\n" + names(existing)
-                        + "\n\nLe cartelle vengono unite. La scelta vale per tutti i file già presenti.");
+                : dialogs.askConflict(heading + "\n\n" + names(existing) + "\n\n" + tr("filesPane.conflictHelp"));
     }
 
     private void follow(Transfer transfer) {
@@ -999,7 +1006,7 @@ final class FilesPane extends VBox implements AutoCloseable {
                     answer(() -> onResult.accept(result));
                 } catch (IOException | RuntimeException e) {
                     LOG.debug("File request failed", e);
-                    var text = e.getMessage() == null ? "Operazione non riuscita" : e.getMessage();
+                    var text = e.getMessage() == null ? tr("filesPane.failed") : e.getMessage();
                     answer(() -> onProblem.accept(text));
                 }
             });
@@ -1021,7 +1028,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     private RemoteFiles channel() throws IOException {
         var current = channel;
         if (current == null || !current.isOpen()) {
-            current = log.get("Apri canale per i file", "", source::open);
+            current = log.get(tr("filesPane.openChannel"), "", source::open);
             channel = current;
             if (channelClosed) {
                 // The pane was closed while the channel was opening.
@@ -1061,7 +1068,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         var text = names.stream().limit(MAX_NAMES_SHOWN).map(RemoteFile::visible)
                 .collect(Collectors.joining("\n"));
         int others = names.size() - MAX_NAMES_SHOWN;
-        return others > 0 ? text + "\n… e altri " + others : text;
+        return others > 0 ? text + "\n" + tr("filesPane.others", others) : text;
     }
 
     private static MenuItem item(String text, String id, Runnable action) {

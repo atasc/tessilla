@@ -12,6 +12,8 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** A short example of terminal text with the colors of a scheme. */
 final class SchemePreview extends VBox {
 
@@ -33,18 +35,23 @@ final class SchemePreview extends VBox {
         var plain = scheme.foreground();
         var cursor = text(" ", plain, false);
         cursor.setBackground(fill(scheme.cursor(), 0));
-        var selected = text("documenti", scheme.background(), true);
+        var selected = text(tr("schemePreview.documents"), scheme.background(), true);
         selected.setBackground(fill(color(scheme, GREEN), 0));
         getChildren().setAll(
                 new HBox(text("anna@server", color(scheme, GREEN), true), text(":", plain, false),
-                        text("~/progetti", color(scheme, BLUE), true), text("$ ls -l ", plain, false), cursor),
-                new HBox(text("drwxr-xr-x anna  ", plain, false), text("sorgenti", color(scheme, BLUE), true),
+                        text(tr("schemePreview.projects"), color(scheme, BLUE), true),
+                        text("$ ls -l ", plain, false), cursor),
+                new HBox(text("drwxr-xr-x anna  ", plain, false),
+                        text(tr("schemePreview.sources"), color(scheme, BLUE), true),
                         text("  ", plain, false), selected),
-                new HBox(text("-rwxr-xr-x anna  ", plain, false), text("avvia.sh", color(scheme, GREEN), true),
-                        text("  foto.png", color(scheme, MAGENTA), false), text("  link", color(scheme, CYAN), false)),
-                new HBox(text("errore: ", color(scheme, RED), true), text("file mancante ", plain, false),
-                        text("avviso ", color(scheme, YELLOW), false),
-                        text("# commento", color(scheme, BRIGHT_BLACK), false)));
+                new HBox(text("-rwxr-xr-x anna  ", plain, false),
+                        text(tr("schemePreview.script"), color(scheme, GREEN), true),
+                        text("  " + tr("schemePreview.photo"), color(scheme, MAGENTA), false),
+                        text("  link", color(scheme, CYAN), false)),
+                new HBox(text(tr("schemePreview.error") + " ", color(scheme, RED), true),
+                        text(tr("schemePreview.missing") + " ", plain, false),
+                        text(tr("schemePreview.warning") + " ", color(scheme, YELLOW), false),
+                        text(tr("schemePreview.comment"), color(scheme, BRIGHT_BLACK), false)));
     }
 
     /** The basic colors: the normal ones above, the bright ones below. */

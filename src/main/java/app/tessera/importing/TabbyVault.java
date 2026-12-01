@@ -15,6 +15,8 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Map;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Decrypts the vault of Tabby: AES-256-CBC, with a key derived by PBKDF2. That format cannot detect
  * changes, so its contents are checked like any other data that is not trusted.
@@ -31,7 +33,7 @@ final class TabbyVault {
     /** Returns the decrypted contents. The errors never include them. */
     static Map<?, ?> decrypt(Map<?, ?> stored, String passphrase) throws IOException {
         if (!(stored.get("version") instanceof Number version) || version.intValue() != SUPPORTED_VERSION) {
-            throw new IOException("Versione del vault di Tabby non supportata");
+            throw new IOException(tr("tabbyVault.version"));
         }
         byte[] plain;
         try {
@@ -76,6 +78,6 @@ final class TabbyVault {
     }
 
     private static IOException wrong() {
-        return new IOException("Passphrase errata, oppure il vault di Tabby è danneggiato");
+        return new IOException(tr("tabbyVault.wrong"));
     }
 }

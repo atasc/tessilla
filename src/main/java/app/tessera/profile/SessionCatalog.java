@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Creates every kind of session. Each kind has a key, without secrets, from which it can be created
  * again after a restart.
@@ -104,7 +106,7 @@ public final class SessionCatalog {
     private TerminalSession.Factory saved(UUID id, String title) {
         return SshTerminal.configured(prompts -> {
             var current = hosts.load();
-            var profile = find(current, id).orElseThrow(() -> new SshFailure("Questo host non è più tra quelli salvati"));
+            var profile = find(current, id).orElseThrow(() -> new SshFailure(tr("sessionCatalog.notSaved")));
             var jump = profile.jump() == null ? Optional.<HostProfile>empty() : find(current, profile.jump());
             return new SshSetup(new ConnectionSpec(routes.resolve(profile, jump, prompts), profile.forwards(),
                     profile.reuse()), profile.files(), profile.startCommand());
@@ -113,10 +115,10 @@ public final class SessionCatalog {
 
     private String nameOf(UUID id) {
         try {
-            return find(hosts.load(), id).map(HostProfile::name).orElse("Host SSH");
+            return find(hosts.load(), id).map(HostProfile::name).orElse(tr("sessionCatalog.sshHost"));
         } catch (IOException e) {
             LOG.warn("Could not read the hosts", e);
-            return "Host SSH";
+            return tr("sessionCatalog.sshHost");
         }
     }
 
@@ -125,7 +127,7 @@ public final class SessionCatalog {
     }
 
     private static TerminalSession.Factory confirmed(TerminalSession.Factory factory) {
-        return new ConfirmedFactory(factory, "Riconnettersi a " + factory.title() + "?",
-                "Questo terminale era aperto nella sessione precedente. Si aprirà una nuova shell.", "Riconnetti");
+        return new ConfirmedFactory(factory, tr("sessionCatalog.reconnectTitle", factory.title()),
+                tr("sessionCatalog.reconnectMessage"), tr("sessionCatalog.reconnect"));
     }
 }

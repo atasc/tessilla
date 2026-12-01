@@ -9,6 +9,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Changes the same part of several names.
  *
@@ -53,7 +55,8 @@ public record BatchRename(String find, String replacement, boolean regex, boolea
         } catch (IllegalArgumentException e) {
             return e.getMessage();
         }
-        return count.get(name) > 1 ? "Più file avrebbero questo nome" : taken.contains(name) ? "Esiste già" : "";
+        return count.get(name) > 1 ? tr("batchRename.sameName")
+                : taken.contains(name) ? tr("batchRename.exists") : "";
     }
 
     private String apply(String name) {
@@ -66,9 +69,9 @@ public record BatchRename(String find, String replacement, boolean regex, boolea
             return Pattern.compile(find, flags).matcher(name)
                     .replaceAll(regex ? replacement : Matcher.quoteReplacement(replacement));
         } catch (PatternSyntaxException e) {
-            throw new IllegalArgumentException("L'espressione non è valida", e);
+            throw new IllegalArgumentException(tr("batchRename.invalidExpression"), e);
         } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
-            throw new IllegalArgumentException("Il testo da mettere non è valido: $ e \\ indicano i gruppi", e);
+            throw new IllegalArgumentException(tr("batchRename.invalidReplacement"), e);
         }
     }
 }

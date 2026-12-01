@@ -7,6 +7,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Files of a remote host, through one channel. All the methods wait for the server. Closing it from
  * another thread makes a waiting method fail, which is how operations are cancelled.
@@ -130,7 +132,7 @@ public interface RemoteFiles extends AutoCloseable {
     /** A change on a link would act on another file, maybe in another folder. */
     static void checkNotLink(RemoteFile file) throws FilesException {
         if (file.link()) {
-            throw new FilesException("È un link: scegli il file a cui punta (" + file.label() + ")");
+            throw new FilesException(tr("remoteFiles.link", file.label()));
         }
     }
 
@@ -141,7 +143,7 @@ public interface RemoteFiles extends AutoCloseable {
 
     static void checkDepth(int depth) throws FilesException {
         if (depth > MAX_DEPTH) {
-            throw new FilesException("Ci sono troppe cartelle una dentro l'altra");
+            throw new FilesException(tr("remoteFiles.tooDeep"));
         }
     }
 }

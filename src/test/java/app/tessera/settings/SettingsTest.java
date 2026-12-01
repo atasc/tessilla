@@ -1,5 +1,6 @@
 package app.tessera.settings;
 
+import app.tessera.i18n.Language;
 import app.tessera.testing.Fx;
 import io.github.vlaaad.ghosttyfx.TerminalView;
 import javafx.scene.input.KeyCode;
@@ -78,7 +79,14 @@ class SettingsTest {
                         + "\"shortcuts\":{}}");
         var store = new SettingsStore(file);
         var loaded = store.load();
-        assertEquals(new Settings("", 20, 7, false, Theme.SYSTEM, Settings.defaultShortcuts()), loaded);
+        // They were saved when Tessera was only in Italian. Without a file, it follows the system.
+        assertEquals(new Settings("", 20, 7, false, Theme.SYSTEM, Settings.defaultShortcuts())
+                .withLanguage(Language.ITALIAN), loaded);
+        assertEquals(Language.SYSTEM, new SettingsStore(directory.resolve("missing.json")).load().language());
+        for (var language : Language.values()) {
+            store.save(loaded.withLanguage(language));
+            assertEquals(language, store.load().language());
+        }
         for (var theme : Theme.values()) {
             var changed = new Settings("", 20, 7, false, theme, loaded.shortcuts());
             store.save(changed);

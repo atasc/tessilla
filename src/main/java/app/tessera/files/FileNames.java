@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static app.tessera.i18n.Texts.tr;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /** Texts made from the names of files, to use them somewhere else. */
@@ -34,8 +35,7 @@ public final class FileNames {
     private static void checkPlain(List<String> texts) throws FilesException {
         for (var text : texts) {
             if (text.chars().anyMatch(Character::isISOControl)) {
-                throw new FilesException("Il nome contiene caratteri di controllo, che in un terminale potrebbero "
-                        + "eseguire comandi: " + RemoteFile.visible(text));
+                throw new FilesException(tr("fileNames.controlCharacters", RemoteFile.visible(text)));
             }
         }
     }

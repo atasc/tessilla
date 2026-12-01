@@ -2,6 +2,8 @@ package app.tessera.vault;
 
 import java.util.UUID;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** A login that several hosts can share. */
 public sealed interface Credential {
 
@@ -17,7 +19,7 @@ public sealed interface Credential {
             name = checkName(name);
             user = checkUser(user);
             if (password.isEmpty()) {
-                throw new IllegalArgumentException("Scrivi la password");
+                throw new IllegalArgumentException(tr("credential.passwordMissing"));
             }
         }
     }
@@ -34,14 +36,14 @@ public sealed interface Credential {
             user = checkUser(user);
             keyFile = keyFile.strip();
             if (keyFile.isEmpty()) {
-                throw new IllegalArgumentException("Scegli il file della chiave privata");
+                throw new IllegalArgumentException(tr("credential.keyMissing"));
             }
         }
     }
 
     private static String checkName(String name) {
         if (name.isBlank()) {
-            throw new IllegalArgumentException("Scrivi un nome per la credenziale");
+            throw new IllegalArgumentException(tr("credential.nameMissing"));
         }
         return name.strip();
     }
@@ -49,7 +51,7 @@ public sealed interface Credential {
     private static String checkUser(String user) {
         var text = user.strip();
         if (text.isEmpty() || text.chars().anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c))) {
-            throw new IllegalArgumentException("Nome utente non valido");
+            throw new IllegalArgumentException(tr("credential.invalidUser"));
         }
         return text;
     }

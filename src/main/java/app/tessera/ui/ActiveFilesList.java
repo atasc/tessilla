@@ -12,6 +12,8 @@ import javafx.scene.layout.VBox;
 import java.util.HashMap;
 import java.util.List;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Shows the progress of each file being transferred. A file keeps its line until it ends, and then
  * another one takes it. Free lines keep their space, so the others do not move all the time.
@@ -53,7 +55,8 @@ final class ActiveFilesList extends VBox {
             bar.setAccessibleText(name.getText());
             // An empty file has nothing to copy, but still takes some time.
             bar.setProgress(file.total() > 0 ? Math.min(1, (double) file.bytes() / file.total()) : 0);
-            size.setText(TransferRow.size(file.bytes()) + " di " + TransferRow.size(file.total()));
+            size.setText(tr("activeFilesList.progress", TransferRow.size(file.bytes()),
+                    TransferRow.size(file.total())));
             setVisible(true);
         }
 

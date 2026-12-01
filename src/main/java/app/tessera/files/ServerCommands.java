@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Operations that the server does by itself, without sending the files. What they make appears only
  * when it is complete, and never replaces anything.
@@ -122,7 +124,7 @@ public final class ServerCommands {
                 grep -rnIH -D skip -e "$e" -- "$@" | head -c %d
                 """.formatted(MAX_FOUND_BYTES), arguments);
         if (output.status() == 2) {
-            throw new FilesException("Espressione non valida: " + ShellFiles.shorten(output.text()));
+            throw new FilesException(tr("serverCommands.invalidExpression", ShellFiles.shorten(output.text())));
         }
         if (!output.succeeded()) {
             throw ShellFiles.explain(folder, output);
@@ -137,7 +139,7 @@ public final class ServerCommands {
         var text = run(shell, file.path(), "sha256sum < \"$1\"", file.path());
         var matcher = SHA256.matcher(text);
         if (!matcher.matches()) {
-            throw new FilesException("Il server ha risposto in un modo non previsto");
+            throw new FilesException(tr("serverCommands.unexpected"));
         }
         return matcher.group(1);
     }

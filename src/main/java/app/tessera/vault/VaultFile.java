@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
+import static app.tessera.i18n.Texts.tr;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
@@ -83,15 +84,15 @@ record VaultFile(int version, KdfParameters kdf, byte[] salt, byte[] nonce, byte
         try {
             file = JSON.readValue(bytes, VaultFile.class);
         } catch (JacksonException | IllegalArgumentException _) {
-            throw new VaultException("Il file del vault è danneggiato o ha parametri non validi");
+            throw new VaultException(tr("vaultFile.invalid"));
         }
         if (file == null || file.version != VERSION) {
-            throw new VaultException("Versione del vault non supportata");
+            throw new VaultException(tr("vaultFile.version"));
         }
         if (file.kdf == null || file.salt == null || file.salt.length != SALT_BYTES
                 || file.nonce == null || file.nonce.length != NONCE_BYTES
                 || file.data == null || file.data.length < TAG_BITS / Byte.SIZE) {
-            throw new VaultException("Il file del vault è danneggiato");
+            throw new VaultException(tr("vaultFile.damaged"));
         }
         return file;
     }
@@ -106,7 +107,7 @@ record VaultFile(int version, KdfParameters kdf, byte[] salt, byte[] nonce, byte
             plain = cipher(Cipher.DECRYPT_MODE, key, nonce, header(version, kdf, salt)).doFinal(data);
         } catch (AEADBadTagException _) {
             // The two cases cannot be told apart.
-            throw new VaultException("Password errata, oppure il file del vault è stato alterato");
+            throw new VaultException(tr("vaultFile.wrongPassword"));
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("AES-GCM is not available", e);
         }
@@ -114,7 +115,7 @@ record VaultFile(int version, KdfParameters kdf, byte[] salt, byte[] nonce, byte
             return Arrays.stream(JSON.readValue(plain, Stored[].class)).map(Stored::toCredential).toList();
         } catch (JacksonException | IllegalArgumentException | NullPointerException _) {
             // Never keep the cause: parser errors can quote the decrypted text.
-            throw new VaultException("Il contenuto del vault non è valido");
+            throw new VaultException(tr("vaultFile.invalidContents"));
         } finally {
             Arrays.fill(plain, (byte) 0);
         }

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
+import static app.tessera.i18n.Texts.tr;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
@@ -47,7 +48,7 @@ public record LocalPrograms(String diff, String lp, String lpstat) {
     public Printers printers() throws IOException {
         var list = run(List.of(lpstat, "-e"), new byte[0]);
         if (list.status() != 0 || list.text().isBlank()) {
-            throw new FilesException("Su questo computer non ci sono stampanti configurate");
+            throw new FilesException(tr("localPrograms.noPrinters"));
         }
         var names = list.text().lines().map(String::strip).filter(name -> !name.isEmpty()).toList();
         var text = run(List.of(lpstat, "-d"), new byte[0]).text();
@@ -64,7 +65,8 @@ public record LocalPrograms(String diff, String lp, String lpstat) {
     }
 
     private static FilesException failed(String program, Output output) {
-        return new FilesException(program + " non è riuscito: " + ShellFiles.shorten(output.text().strip()));
+        return new FilesException(tr("localPrograms.failed", program,
+                ShellFiles.shorten(output.text().strip())));
     }
 
     private static Output run(List<String> command, byte[] input) throws IOException {
@@ -74,7 +76,7 @@ public record LocalPrograms(String diff, String lp, String lpstat) {
         try {
             process = builder.start();
         } catch (IOException e) {
-            throw new FilesException("Su questo computer manca il programma " + command.getFirst(), e);
+            throw new FilesException(tr("localPrograms.missing", command.getFirst()), e);
         }
         // The program can write before it has read everything, so both must happen together.
         var writer = Thread.ofVirtual().start(() -> {
@@ -97,14 +99,14 @@ public record LocalPrograms(String diff, String lp, String lpstat) {
             var text = new ByteArrayOutputStream();
             text.write(stream.readNBytes(MAX_OUTPUT_BYTES));
             if (stream.read() >= 0) {
-                throw new FilesException("Il risultato è troppo lungo");
+                throw new FilesException(tr("localPrograms.tooLong"));
             }
             int status = process.waitFor();
             writer.join();
             return new Output(text.toString(UTF_8), status);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new FilesException("Interrotto", e);
+            throw new FilesException(tr("localPrograms.interrupted"), e);
         } finally {
             process.destroyForcibly();
             timer.interrupt();

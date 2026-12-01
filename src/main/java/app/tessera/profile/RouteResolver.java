@@ -18,6 +18,8 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Adds the credentials in the vault to saved hosts, unlocking the vault only if it is needed. */
 public final class RouteResolver {
 
@@ -50,7 +52,7 @@ public final class RouteResolver {
                 .findFirst()
                 .map(profile::toSshHost)
                 .orElseThrow(() -> new SshFailure(
-                        "La credenziale di " + profile.name() + " non esiste più: scegline un'altra"));
+                        tr("routeResolver.noCredential", profile.name())));
     }
 
     private List<Credential> unlock(UserPrompts prompts) throws IOException {
@@ -61,7 +63,7 @@ public final class RouteResolver {
                 return credentials.get();
             }
             if (vault.state() == Vault.State.MISSING) {
-                throw new SshFailure("Il vault con le credenziali di questo host non esiste");
+                throw new SshFailure(tr("routeResolver.noVault"));
             }
             var password = askPassword(prompts, problem);
             if (password.isEmpty()) {
@@ -74,14 +76,14 @@ public final class RouteResolver {
                 attempt++;
             }
         }
-        return vault.credentials().orElseThrow(() -> new SshFailure("Vault non sbloccato"));
+        return vault.credentials().orElseThrow(() -> new SshFailure(tr("routeResolver.locked")));
     }
 
     /** Empty if the vault was unlocked elsewhere while waiting. */
     private Optional<String> askPassword(UserPrompts prompts, String problem) throws SshFailure {
-        var answer = prompts.ask(new Prompt("Sblocca il vault",
-                problem + "Le credenziali di questo host sono nel vault.",
-                List.of(new Field("Password principale", true)), "Sblocca"));
+        var answer = prompts.ask(new Prompt(tr("routeResolver.title"),
+                problem + tr("routeResolver.message"),
+                List.of(new Field(tr("routeResolver.password"), true)), tr("routeResolver.unlock")));
         try (var _ = vault.onChange(() -> dismissIfUnlocked(answer))) {
             // It may have been unlocked just before the subscription.
             dismissIfUnlocked(answer);

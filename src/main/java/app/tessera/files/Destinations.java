@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.SequencedMap;
 import java.util.Set;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Decides where to move or duplicate remote files, before anything changes. */
 public final class Destinations {
 
@@ -22,7 +24,7 @@ public final class Destinations {
     public static SequencedMap<RemoteFile, String> find(RemoteFiles remote, List<RemoteFile> files, String folder,
                                                         String typed) throws IOException {
         if (typed.isEmpty() || typed.indexOf('\0') >= 0) {
-            throw new FilesException("La destinazione non è valida");
+            throw new FilesException(tr("destinations.invalid"));
         }
         var path = typed.startsWith("/") ? typed : RemoteFiles.join(folder, typed);
         boolean intoFolder = files.size() > 1 || path.endsWith("/");
@@ -36,7 +38,7 @@ public final class Destinations {
         var parent = remote.resolve(intoFolder ? path : RemoteFiles.parentOf(path));
         // Some servers also resolve a path that does not exist.
         if (!parent.equals("/") && remote.find(parent).filter(RemoteFile::folder).isEmpty()) {
-            throw new FilesException("Non esiste questa cartella: " + RemoteFile.visible(parent));
+            throw new FilesException(tr("destinations.noFolder", RemoteFile.visible(parent)));
         }
         for (var file : files) {
             var name = intoFolder ? file.name() : path.substring(path.lastIndexOf('/') + 1);
@@ -45,13 +47,14 @@ public final class Destinations {
         for (var entry : result.entrySet()) {
             var source = entry.getKey();
             if (!source.link() && entry.getValue().startsWith(source.path() + "/")) {
-                throw new FilesException("Una cartella non può andare dentro sé stessa: " + source.label());
+                throw new FilesException(tr("destinations.insideItself", source.label()));
             }
         }
         var existing = remote.findExisting(parent,
                 result.values().stream().map(target -> target.substring(target.lastIndexOf('/') + 1)).toList());
         if (!existing.isEmpty()) {
-            throw new FilesException("Esiste già: " + RemoteFile.visible(RemoteFiles.join(parent, existing.getFirst())));
+            throw new FilesException(tr("destinations.exists",
+                    RemoteFile.visible(RemoteFiles.join(parent, existing.getFirst()))));
         }
         return result;
     }
@@ -62,9 +65,9 @@ public final class Destinations {
         int dot = name.lastIndexOf('.');
         var start = dot > 0 ? name.substring(0, dot) : name;
         var end = dot > 0 ? name.substring(dot) : "";
-        var copy = start + " (copia)" + end;
+        var copy = tr("destinations.copy", start, end);
         for (int i = 2; taken.contains(copy); i++) {
-            copy = start + " (copia " + i + ")" + end;
+            copy = tr("destinations.numberedCopy", start, i, end);
         }
         return copy;
     }

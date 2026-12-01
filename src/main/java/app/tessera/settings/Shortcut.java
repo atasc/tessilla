@@ -5,6 +5,8 @@ import javafx.scene.input.KeyEvent;
 
 import java.util.Set;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * A key combination that Tessera may take from the programs in the terminal. Combinations that
  * shells and the terminal itself need are refused.
@@ -18,17 +20,16 @@ public record Shortcut(KeyCode key, boolean ctrl, boolean alt, boolean shift) {
     public Shortcut {
         boolean character = key.isLetterKey() || key.isDigitKey();
         if (!character && !key.isFunctionKey() && !key.isNavigationKey()) {
-            throw new IllegalArgumentException("Usa una lettera, un numero, una freccia o un tasto funzione");
+            throw new IllegalArgumentException(tr("shortcut.badKey"));
         }
         if (!ctrl && !alt) {
-            throw new IllegalArgumentException("La combinazione deve contenere Ctrl o Alt");
+            throw new IllegalArgumentException(tr("shortcut.needsModifier"));
         }
         if (character && (ctrl ? 1 : 0) + (alt ? 1 : 0) + (shift ? 1 : 0) < 2) {
-            throw new IllegalArgumentException("Con lettere e numeri servono due tasti tra Ctrl, Alt e Maiusc: "
-                    + "le altre combinazioni servono alla shell");
+            throw new IllegalArgumentException(tr("shortcut.needsTwo"));
         }
         if (RESERVED.contains(text(key, ctrl, alt, shift))) {
-            throw new IllegalArgumentException("Questa combinazione serve al terminale o alla shell");
+            throw new IllegalArgumentException(tr("shortcut.reserved"));
         }
     }
 
@@ -43,14 +44,14 @@ public record Shortcut(KeyCode key, boolean ctrl, boolean alt, boolean shift) {
                 case "Ctrl" -> ctrl = true;
                 case "Alt" -> alt = true;
                 case "Shift" -> shift = true;
-                default -> throw new IllegalArgumentException("Scorciatoia non valida: " + text);
+                default -> throw new IllegalArgumentException(tr("shortcut.invalid", text));
             }
         }
         KeyCode key;
         try {
             key = KeyCode.valueOf(parts[parts.length - 1]);
         } catch (IllegalArgumentException _) {
-            throw new IllegalArgumentException("Scorciatoia non valida: " + text);
+            throw new IllegalArgumentException(tr("shortcut.invalid", text));
         }
         return new Shortcut(key, ctrl, alt, shift);
     }
@@ -58,7 +59,7 @@ public record Shortcut(KeyCode key, boolean ctrl, boolean alt, boolean shift) {
     /** Reads a combination typed by the user. */
     public static Shortcut of(KeyEvent event) {
         if (event.isMetaDown()) {
-            throw new IllegalArgumentException("Il tasto Super serve al desktop");
+            throw new IllegalArgumentException(tr("shortcut.super"));
         }
         return new Shortcut(event.getCode(), event.isControlDown(), event.isAltDown(), event.isShiftDown());
     }

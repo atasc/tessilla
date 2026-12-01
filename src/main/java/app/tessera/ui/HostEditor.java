@@ -34,6 +34,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Form for one saved host. The rules are in {@link HostProfile}. With a credential, the host does
  * not use its own login.
@@ -44,8 +46,7 @@ final class HostEditor extends GridPane {
     private record Choice(UUID id, String label) {
     }
 
-    private static final Choice NO_CREDENTIAL = new Choice(null, "Nessuna");
-
+    private final Choice noCredential = new Choice(null, tr("hostEditor.noCredential"));
     private final Supplier<Optional<List<Credential>>> credentials;
     private final ComboBox<Choice> credential = new ComboBox<>();
     private final UUID id;
@@ -57,7 +58,7 @@ final class HostEditor extends GridPane {
     private final ComboBox<AuthMethod> auth = new ComboBox<>();
     private final TextField keyFile = new TextField();
     private final ComboBox<HostProfile> jump = new ComboBox<>();
-    private final CheckBox reuse = new CheckBox("Riusa la connessione già aperta per altri terminali");
+    private final CheckBox reuse = new CheckBox(tr("hostEditor.reuse"));
     private final TextField startCommand = new TextField();
     private final ComboBox<Protocol> protocol = new ComboBox<>();
     private final TextField fileShell = new TextField();
@@ -93,9 +94,9 @@ final class HostEditor extends GridPane {
         jumps.add(null);
         hosts.stream().filter(other -> !other.id().equals(id) && other.jump() == null).forEach(jumps::add);
         jump.setItems(FXCollections.observableArrayList(jumps));
-        jump.setConverter(converter(profile -> profile == null ? "Nessuno" : profile.name()));
+        jump.setConverter(converter(profile -> profile == null ? tr("hostEditor.noJump") : profile.name()));
 
-        var browse = new Button("Sfoglia…");
+        var browse = new Button(tr("common.browse"));
         browse.setMinWidth(USE_PREF_SIZE);
         browse.setOnAction(_ -> keyChooser.apply(keyFile.getText())
                 .ifPresent(path -> keyFile.setText(path.toString())));
@@ -107,7 +108,7 @@ final class HostEditor extends GridPane {
         // The vault may have been unlocked or changed after this form was opened.
         credential.setOnShowing(_ -> updateCredentials(selectedCredential()));
         updateCredentials(existing == null ? null : existing.credential());
-        var manage = new Button("Gestisci…");
+        var manage = new Button(tr("hostEditor.manage"));
         manage.setMinWidth(USE_PREF_SIZE);
         manage.setOnAction(_ -> onCredentials.run());
         HBox.setHgrow(credential, Priority.ALWAYS);
@@ -116,11 +117,11 @@ final class HostEditor extends GridPane {
         auth.disableProperty().bind(usesCredential);
         key.disableProperty().bind(usesCredential);
 
-        startCommand.setPromptText("Nessuno. Per esempio: sudo su -");
+        startCommand.setPromptText(tr("hostEditor.startCommandPrompt"));
         protocol.setItems(FXCollections.observableArrayList(Protocol.values()));
         protocol.setConverter(converter(HostEditor::name));
         protocol.setValue(Protocol.SFTP);
-        fileShell.setPromptText("Quella normale. Per esempio: sudo su -");
+        fileShell.setPromptText(tr("hostEditor.fileShellPrompt"));
         fileShell.disableProperty().bind(protocol.valueProperty().isNotEqualTo(Protocol.SCP));
 
         user.setText(defaultUser);
@@ -143,20 +144,20 @@ final class HostEditor extends GridPane {
             hosts.stream().filter(other -> other.id().equals(existing.jump())).findFirst().ifPresent(jump::setValue);
         }
 
-        addRow("Nome", name);
-        addRow("Gruppo", group);
-        addRow("Host", host);
-        addRow("Porta", port);
-        addRow("Credenziale", new HBox(8, credential, manage));
-        addRow("Utente", user);
-        addRow("Autenticazione", auth);
-        addRow("Chiave privata", key);
-        addRow("Jump host", jump);
+        addRow(tr("common.name"), name);
+        addRow(tr("hostEditor.group"), group);
+        addRow(tr("hostEditor.host"), host);
+        addRow(tr("common.port"), port);
+        addRow(tr("hostEditor.credential"), new HBox(8, credential, manage));
+        addRow(tr("common.user"), user);
+        addRow(tr("hostEditor.auth"), auth);
+        addRow(tr("hostEditor.key"), key);
+        addRow(tr("hostEditor.jump"), jump);
         addRow("", reuse);
-        addRow("Comando iniziale", startCommand);
-        addRow("Protocollo file", protocol);
-        addRow("Shell per i file", fileShell);
-        addRow("Porte inoltrate", forwardEditor());
+        addRow(tr("hostEditor.startCommand"), startCommand);
+        addRow(tr("hostEditor.protocol"), protocol);
+        addRow(tr("hostEditor.fileShell"), fileShell);
+        addRow(tr("hostEditor.forwards"), forwardEditor());
         startCommand.setId("host-start-command");
         protocol.setId("host-protocol");
         fileShell.setId("host-file-shell");
@@ -178,7 +179,7 @@ final class HostEditor extends GridPane {
         try {
             number = Integer.parseInt(port.getText().strip());
         } catch (NumberFormatException _) {
-            throw new IllegalArgumentException("La porta deve essere tra 1 e 65535");
+            throw new IllegalArgumentException(tr("hostEditor.portRange"));
         }
         var selectedJump = jump.getValue();
         return new HostProfile(id, name.getText(), group.getEditor().getText(), host.getText(), number,
@@ -196,19 +197,19 @@ final class HostEditor extends GridPane {
     private Node forwardEditor() {
         forwards.setId("host-forwards");
         forwards.setPrefHeight(90);
-        forwards.setPlaceholder(new Label("Nessuna porta"));
+        forwards.setPlaceholder(new Label(tr("hostEditor.noForwards")));
         forwards.setCellFactory(_ -> new ListCell<>() {
             @Override
             protected void updateItem(PortForward forward, boolean empty) {
                 super.updateItem(forward, empty);
-                setText(empty || forward == null ? null : forward.label()
-                        + (forward.reachableByOthers() ? "  (forse raggiungibile da altri computer)" : ""));
+                setText(empty || forward == null ? null : forward.reachableByOthers()
+                        ? tr("hostEditor.reachable", forward.label()) : forward.label());
             }
         });
-        var add = new Button("Aggiungi porta");
+        var add = new Button(tr("hostEditor.addForward"));
         add.setId("forward-add");
         add.setOnAction(_ -> addForward());
-        var remove = new Button("Togli porta");
+        var remove = new Button(tr("hostEditor.removeForward"));
         remove.setId("forward-remove");
         remove.disableProperty().bind(forwards.getSelectionModel().selectedItemProperty().isNull());
         remove.setOnAction(_ -> forwards.getItems().remove(forwards.getSelectionModel().getSelectedItem()));
@@ -225,7 +226,7 @@ final class HostEditor extends GridPane {
         try {
             var forward = forwardForm.toForward();
             if (forwards.getItems().contains(forward)) {
-                throw new IllegalArgumentException("Questa porta è già nell'elenco");
+                throw new IllegalArgumentException(tr("hostEditor.repeatedForward"));
             }
             forwards.getItems().add(forward);
             forwardForm.clearPorts();
@@ -241,14 +242,14 @@ final class HostEditor extends GridPane {
     private void updateCredentials(UUID selected) {
         var available = credentials.get();
         var choices = new ArrayList<Choice>();
-        choices.add(NO_CREDENTIAL);
+        choices.add(noCredential);
         available.orElse(List.of()).forEach(item ->
                 choices.add(new Choice(item.id(), item.name() + " (" + item.user() + ")")));
         var current = choices.stream().filter(choice -> Objects.equals(choice.id(), selected)).findFirst();
         if (current.isEmpty()) {
             // Keep the current choice, even when its name is not known.
             choices.add(new Choice(selected, available.isPresent()
-                    ? "Credenziale eliminata" : "Credenziale associata (vault bloccato)"));
+                    ? tr("hostEditor.deletedCredential") : tr("hostEditor.lockedCredential")));
         }
         credential.getItems().setAll(choices);
         credential.setValue(current.orElseGet(choices::getLast));
@@ -275,11 +276,11 @@ final class HostEditor extends GridPane {
 
     private static String name(AuthMethod method) {
         return switch (method) {
-            case AUTO -> "Automatica";
-            case AGENT -> "Agent SSH";
-            case KEY -> "Chiave privata";
-            case KEYBOARD_INTERACTIVE -> "Interattiva (codici e MFA)";
-            case PASSWORD -> "Password";
+            case AUTO -> tr("hostEditor.automatic");
+            case AGENT -> tr("hostEditor.agent");
+            case KEY -> tr("hostEditor.key");
+            case KEYBOARD_INTERACTIVE -> tr("hostEditor.interactive");
+            case PASSWORD -> tr("common.password");
             case null -> "";
         };
     }
@@ -287,7 +288,7 @@ final class HostEditor extends GridPane {
     private static String name(Protocol protocol) {
         return switch (protocol) {
             case SFTP -> "SFTP";
-            case SCP -> "SCP (tramite una shell)";
+            case SCP -> tr("hostEditor.scp");
             case null -> "";
         };
     }

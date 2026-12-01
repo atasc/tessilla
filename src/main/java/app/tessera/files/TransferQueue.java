@@ -37,6 +37,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Runs transfers, in order. Up to a limit, files are transferred at the same time, of one
  * transfer or of several. Each file needs many answers from the server, so with a distant one the speed
@@ -227,7 +229,8 @@ public final class TransferQueue implements AutoCloseable {
             var used = open.get(transfer);
             if (used == null) {
                 transfer.finished(stopped(how), "");
-                log.start(describe(transfer), transfer.name()).end(Outcome.STOPPED, "Non era ancora iniziato");
+                log.start(describe(transfer), transfer.name())
+                        .end(Outcome.STOPPED, tr("transferQueue.notStarted"));
                 return;
             }
             toClose = List.copyOf(used);
@@ -349,13 +352,14 @@ public final class TransferQueue implements AutoCloseable {
             case PAUSED, CANCELLED -> Outcome.STOPPED;
             case FAILED, WAITING, RUNNING -> Outcome.FAILED;
         };
-        var counts = "file completati: " + progress.files()
-                + (progress.skipped() == 0 ? "" : ", saltati: " + progress.skipped());
+        var counts = progress.skipped() == 0 ? tr("transferQueue.completed", progress.files())
+                : tr("transferQueue.completedAndSkipped", progress.files(), progress.skipped());
         operation.end(outcome, progress.message().isEmpty() ? counts : progress.message() + " (" + counts + ")");
     }
 
     private static String describe(Transfer transfer) {
-        return transfer.direction() == Direction.UPLOAD ? "Caricamento" : "Scaricamento";
+        return transfer.direction() == Direction.UPLOAD ? tr("transferQueue.upload")
+                : tr("transferQueue.download");
     }
 
     /** A request to stop that arrives after this is too late: the files are already complete. */
@@ -425,7 +429,7 @@ public final class TransferQueue implements AutoCloseable {
         for (var step : plan.steps()) {
             transfer.checkRunning();
             if (step.folder() && !job.isDone(step)) {
-                log.run("Prepara cartella", step.place(), () -> copier.prepareFolder(main, step));
+                log.run(tr("transferQueue.prepareFolder"), step.place(), () -> copier.prepareFolder(main, step));
                 job.markDone(step);
             }
         }
@@ -529,15 +533,17 @@ public final class TransferQueue implements AutoCloseable {
 
         private void copyFile(RemoteFiles remote, Step step) throws IOException {
             var operation = switch (step) {
-                case Upload(var from, var to, _, _, _) -> log.start("Carica file", from + " → " + to);
-                case Download(var from, var to, _, _) -> log.start("Scarica file", from.path() + " → " + to);
+                case Upload(var from, var to, _, _, _) ->
+                        log.start(tr("transferQueue.uploadFile"), from + " → " + to);
+                case Download(var from, var to, _, _) ->
+                        log.start(tr("transferQueue.downloadFile"), from.path() + " → " + to);
             };
             var outcome = Outcome.FAILED;
-            var detail = "Errore interno";
+            var detail = tr("transferQueue.internalError");
             try {
                 boolean copied = copier.copy(remote, transfer, step);
                 outcome = copied ? Outcome.DONE : Outcome.SKIPPED;
-                detail = copied ? "" : "esiste già o è cambiato";
+                detail = copied ? "" : tr("transferQueue.skipped");
             } catch (IOException | RuntimeException e) {
                 // Stopping closes the channels, and then every file that was being copied fails.
                 boolean stopped = transfer.isStopping();
@@ -673,20 +679,21 @@ public final class TransferQueue implements AutoCloseable {
     static Path child(Path folder, String name) throws FilesException {
         var target = folder.resolve(RemoteFile.checkName(name));
         if (!folder.equals(target.getParent()) || !target.normalize().equals(folder.normalize().resolve(name))) {
-            throw new FilesException("Nome non valido: " + RemoteFile.visible(name));
+            throw new FilesException(tr("transferQueue.invalidName", RemoteFile.visible(name)));
         }
         return target;
     }
 
     static void checkCount(int count) throws FilesException {
         if (count >= MAX_FILES) {
-            throw new FilesException("Ci sono troppi file: il massimo è " + MAX_FILES + " per trasferimento");
+            throw new FilesException(tr("transferQueue.tooMany", MAX_FILES));
         }
     }
 
     /** The name of a transfer of these files. */
     public static String describe(List<String> names) {
-        return names.size() == 1 ? RemoteFile.visible(names.getFirst()) : names.size() + " elementi";
+        return names.size() == 1 ? RemoteFile.visible(names.getFirst())
+                : tr("transferQueue.items", names.size());
     }
 
     private static String explain(Exception error) {
@@ -696,7 +703,7 @@ public final class TransferQueue implements AutoCloseable {
             case AccessDeniedException _, NoSuchFileException _, FileAlreadyExistsException _ ->
                     LocalFiles.explain((IOException) error);
             case IllegalArgumentException invalid -> invalid.getMessage();
-            default -> "Trasferimento interrotto: " + error.getMessage();
+            default -> tr("transferQueue.interrupted", error.getMessage());
         };
         var leftover = leftover(error);
         return leftover.isEmpty() ? text : text + ". " + leftover;

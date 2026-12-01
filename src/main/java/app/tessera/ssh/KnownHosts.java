@@ -27,6 +27,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Host keys in OpenSSH format. Only the user's file is changed; the others are only read.
  * Host certificates are not supported, so {@code @cert-authority} lines are ignored.
@@ -185,8 +187,7 @@ public final class KnownHosts {
             for (var line : lines(read(file))) {
                 number++;
                 if (isValidFor(line, host)) {
-                    return Optional.of("La chiave salvata è alla riga " + number + " di " + file
-                            + ", un file di sistema che Tessera non modifica");
+                    return Optional.of(tr("knownHosts.systemFile", number, file));
                 }
             }
         }
@@ -218,7 +219,7 @@ public final class KnownHosts {
                 entries.addAll(parse(read(other), other, host));
             }
             if (isRevoked(entries, key)) {
-                throw new IOException("La nuova chiave è stata revocata");
+                throw new IOException(tr("knownHosts.revoked"));
             }
             var current = validKeys(entries);
             if (!current.isEmpty() && current.stream().allMatch(known -> KeyUtils.compareKeys(known, key))) {
@@ -226,18 +227,18 @@ public final class KnownHosts {
                 return;
             }
             if (!sameKeys(current, expected)) {
-                throw new IOException("Le chiavi salvate sono cambiate nel frattempo");
+                throw new IOException(tr("knownHosts.keysChanged"));
             }
             var kept = without(before, host);
             var after = kept + (kept.isEmpty() || kept.endsWith("\n") ? "" : "\n") + line(host, key);
             var result = validKeys(parse(after, userFile, host));
             if (result.size() != 1 || !KeyUtils.compareKeys(result.getFirst(), key)) {
-                throw new IOException("Il risultato non sarebbe corretto");
+                throw new IOException(tr("knownHosts.wrongResult"));
             }
             PrivateFile.replace(backupFile(), before.getBytes(ENCODING));
             // OpenSSH does not use locks.
             if (!read(userFile).equals(before)) {
-                throw new IOException("Il file è cambiato nel frattempo");
+                throw new IOException(tr("knownHosts.fileChanged"));
             }
             PrivateFile.replace(userFile, after.getBytes(ENCODING));
         }
@@ -270,8 +271,7 @@ public final class KnownHosts {
             var all = List.of(names.split(","));
             var others = all.stream().filter(name -> !name.equalsIgnoreCase(host.address())).toList();
             if (others.size() == all.size() || all.stream().anyMatch(name -> name.matches(".*[*?!].*"))) {
-                throw new SharedLineException("La riga " + number + " di " + userFile
-                        + " può valere anche per altri host, quindi Tessera non la modifica");
+                throw new SharedLineException(tr("knownHosts.sharedLine", number, userFile));
             }
             if (!others.isEmpty()) {
                 result.append(line, 0, start).append(String.join(",", others))
@@ -317,7 +317,7 @@ public final class KnownHosts {
         var bytes = ByteBuffer.allocate(Math.toIntExact(file.size()));
         while (bytes.hasRemaining()) {
             if (file.read(bytes, bytes.position()) < 0) {
-                throw new IOException("Il file è cambiato nel frattempo");
+                throw new IOException(tr("knownHosts.fileChanged"));
             }
         }
         return new String(bytes.array(), ENCODING);

@@ -15,6 +15,8 @@ import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
 import java.time.Duration;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Shows one transfer. Its state is read regularly, so fast transfers do not slow down the interface. */
 final class TransferRow extends VBox {
 
@@ -27,7 +29,7 @@ final class TransferRow extends VBox {
     /** Whether the bar above is not enough, which is only so for a single file. */
     private boolean severalFiles;
     private final Button hold = new Button();
-    private final Button cancel = new Button("Annulla");
+    private final Button cancel = new Button(tr("common.cancel"));
     /** Takes the place of the button that cancels, when the transfer ends. */
     private final Button remove;
 
@@ -58,7 +60,8 @@ final class TransferRow extends VBox {
                 actions.pause(transfer);
             }
         });
-        var title = new Label((transfer.direction() == Direction.UPLOAD ? "Carica: " : "Scarica: ") + transfer.name());
+        var title = new Label(transfer.direction() == Direction.UPLOAD
+                ? tr("transferRow.upload", transfer.name()) : tr("transferRow.download", transfer.name()));
         title.setMaxWidth(Double.MAX_VALUE);
         title.setMinWidth(0);
         HBox.setHgrow(title, Priority.ALWAYS);
@@ -105,10 +108,10 @@ final class TransferRow extends VBox {
         finished = progress.finished();
         cancel.setVisible(!finished);
         remove.setVisible(finished);
-        var removal = progress.canResume() ? "Togli dall'elenco ed elimina i file incompleti" : "Togli dall'elenco";
+        var removal = progress.canResume() ? tr("transferRow.removeAndDelete") : tr("transferRow.remove");
         remove.getTooltip().setText(removal);
         remove.setAccessibleText(removal);
-        hold.setText(finished ? "Riprendi" : "Pausa");
+        hold.setText(finished ? tr("transferRow.resume") : tr("transferRow.pause"));
         hold.setVisible(!finished || progress.canResume());
         bar.setProgress(progress.state() == Transfer.State.DONE ? 1
                 : progress.total() > 0 ? Math.min(1, (double) progress.bytes() / progress.total())
@@ -130,16 +133,19 @@ final class TransferRow extends VBox {
 
     private String describe(Progress progress) {
         return switch (progress.state()) {
-            case WAITING -> "In attesa";
-            case RUNNING -> (progress.file().isEmpty() ? "Preparazione…"
+            case WAITING -> tr("transferRow.waiting");
+            case RUNNING -> (progress.file().isEmpty() ? tr("transferRow.preparing")
                     : (progress.active().size() < 2 ? RemoteFile.visible(progress.file())
-                            : progress.active().size() + " file insieme") + " · " + size(progress.bytes()) + " di "
-                    + size(progress.total()) + speed(progress)) + " · " + time(progress.elapsed());
-            case DONE -> "Completato: " + size(progress.bytes()) + ", file: " + progress.files() + skipped(progress)
-                    + ", tempo: " + time(progress.elapsed());
-            case PAUSED -> "In pausa" + completed(progress) + after(progress) + problem(progress);
-            case CANCELLED -> "Annullato" + completed(progress) + after(progress) + problem(progress);
-            case FAILED -> "Non riuscito" + completed(progress) + after(progress) + problem(progress);
+                            : tr("transferRow.together", progress.active().size())) + " · "
+                    + tr("transferRow.progress", size(progress.bytes()), size(progress.total()))
+                    + speed(progress)) + " · " + time(progress.elapsed());
+            case DONE -> progress.skipped() == 0
+                    ? tr("transferRow.done", size(progress.bytes()), progress.files(), time(progress.elapsed()))
+                    : tr("transferRow.doneSkipped", size(progress.bytes()), progress.files(), progress.skipped(),
+                            time(progress.elapsed()));
+            case PAUSED -> incomplete(tr("transferRow.paused"), progress);
+            case CANCELLED -> incomplete(tr("transferRow.cancelled"), progress);
+            case FAILED -> incomplete(tr("transferRow.failed"), progress);
         };
     }
 
@@ -152,24 +158,24 @@ final class TransferRow extends VBox {
         return seconds < 1 ? "" : " · " + size((long) ((progress.bytes() - progress.reused()) / seconds)) + "/s";
     }
 
-    private static String skipped(Progress progress) {
-        return progress.skipped() == 0 ? "" : ", saltati: " + progress.skipped();
+    private static String incomplete(String state, Progress progress) {
+        return after(completed(state, progress), progress) + problem(progress);
     }
 
-    private static String completed(Progress progress) {
-        return progress.files() == 0 ? "" : " (file completati: " + progress.files() + ")";
+    private static String completed(String text, Progress progress) {
+        return progress.files() == 0 ? text : tr("transferRow.withFiles", text, progress.files());
     }
 
-    /** Nothing for a transfer that never started. */
-    private static String after(Progress progress) {
-        return progress.elapsed().isZero() ? "" : ", tempo: " + time(progress.elapsed());
+    /** Adds nothing for a transfer that never started. */
+    private static String after(String text, Progress progress) {
+        return progress.elapsed().isZero() ? text : tr("transferRow.withTime", text, time(progress.elapsed()));
     }
 
     /** Whole seconds, because more precision would only be distracting. */
     static String time(Duration time) {
         long seconds = time.toSeconds();
         if (seconds < 1) {
-            return "meno di 1 s";
+            return tr("transferRow.lessThanSecond");
         }
         if (seconds < 60) {
             return seconds + " s";

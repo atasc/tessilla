@@ -2,6 +2,8 @@ package app.tessera.files;
 
 import java.time.Instant;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * A file on the remote host. The server chooses the names, so a name that could point outside its
  * folder is refused here, and the rest of the code can rely on it.
@@ -24,7 +26,7 @@ public record RemoteFile(String name, String path, boolean folder, boolean link,
     public static String checkName(String name) {
         if (name.isEmpty() || name.equals(".") || name.equals("..")
                 || name.indexOf('/') >= 0 || name.indexOf('\0') >= 0) {
-            throw new IllegalArgumentException("Nome non valido");
+            throw new IllegalArgumentException(tr("remoteFile.invalidName"));
         }
         return name;
     }

@@ -4,6 +4,8 @@ import org.apache.sshd.client.session.ClientSession;
 
 import java.io.IOException;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * How to reach the files of a host.
  *
@@ -25,7 +27,7 @@ public record FileAccess(Protocol protocol, String shell) {
     public static String oneLine(String command) {
         var text = command == null ? "" : command.strip();
         if (text.chars().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("Il comando deve stare su una sola riga");
+            throw new IllegalArgumentException(tr("fileAccess.oneLine"));
         }
         return text;
     }
@@ -45,8 +47,7 @@ public record FileAccess(Protocol protocol, String shell) {
                 try {
                     yield ShellFiles.openShell(session, "", false);
                 } catch (FilesException e) {
-                    throw new FilesException("Questo comando ha bisogno di una shell sul server, che non è "
-                            + "disponibile. " + e.getMessage(), e);
+                    throw new FilesException(tr("fileAccess.needsShell", e.getMessage()), e);
                 }
             }
             case SCP -> ShellFiles.openShell(session, shell, true);

@@ -34,6 +34,8 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Imports hosts from other programs. Nothing is saved until the user has seen and chosen them. */
 final class ImportPane extends BorderPane {
 
@@ -74,13 +76,12 @@ final class ImportPane extends BorderPane {
     }
 
     private void showSources() {
-        show(title("Importa host"),
-                wrapped("Gli host vengono copiati. Le modifiche successive ai file originali non cambiano quelli "
-                        + "importati, e Tessera non modifica i file originali."),
-                button("Da ~/.ssh/config", "import-ssh", () -> perform(
+        show(title(tr("importPane.title")),
+                wrapped(tr("importPane.help")),
+                button(tr("importPane.fromSsh"), "import-ssh", () -> perform(
                         () -> SshConfigReader.read(home.resolve(".ssh/config"), home, localUser), this::showHosts)),
-                button("Da Tabby", "import-tabby", () -> loadTabby(TabbyConfig.defaultFile(home))),
-                button("Da un altro file di Tabby…", "import-tabby-file", () ->
+                button(tr("importPane.fromTabby"), "import-tabby", () -> loadTabby(TabbyConfig.defaultFile(home))),
+                button(tr("importPane.fromTabbyFile"), "import-tabby-file", () ->
                         fileChooser.get().ifPresent(this::loadTabby)),
                 buttons(cancel()));
     }
@@ -102,7 +103,7 @@ final class ImportPane extends BorderPane {
     private void showPassphrase(TabbyConfig config) {
         var field = new PasswordField();
         field.setId("import-passphrase");
-        var read = button("Continua", "import-unlock", () -> {
+        var read = button(tr("importPane.next"), "import-unlock", () -> {
             var passphrase = field.getText();
             field.clear();
             readTabby(config, Optional.of(passphrase));
@@ -110,19 +111,16 @@ final class ImportPane extends BorderPane {
         read.setDefaultButton(true);
         var actions = buttons(cancel());
         if (!config.isEncrypted()) {
-            actions.getChildren().add(button("Senza password", "import-skip", () -> {
+            actions.getChildren().add(button(tr("importPane.withoutPasswords"), "import-skip", () -> {
                 field.clear();
                 readTabby(config, Optional.empty());
             }));
         }
         actions.getChildren().add(read);
-        show(title("Vault di Tabby"),
+        show(title(tr("importPane.tabbyVault")),
                 wrapped(config.isEncrypted()
-                        ? "La configurazione di Tabby è cifrata. La passphrase serve solo per leggerla e non viene "
-                        + "salvata."
-                        : "Per importare anche le password serve la passphrase del vault di Tabby, che non viene "
-                        + "salvata. Senza, importi solo gli host."),
-                new Label("Passphrase del vault di Tabby"), field, actions);
+                        ? tr("importPane.encrypted") : tr("importPane.passwordsHelp")),
+                new Label(tr("importPane.passphrase")), field, actions);
         field.requestFocus();
     }
 
@@ -132,7 +130,7 @@ final class ImportPane extends BorderPane {
         for (var host : result.hosts()) {
             boolean saved = importer.isSaved(host);
             var choice = new CheckBox(RemoteFile.visible(host.name()) + "   " + host.user() + "@" + host.host()
-                    + ":" + host.port() + (saved ? "   (già presente)" : ""));
+                    + ":" + host.port() + (saved ? "   " + tr("importPane.present") : ""));
             choice.setMnemonicParsing(false);
             // Jump hosts written as an address are only useful to the hosts that need them.
             choice.setSelected(!saved && !host.key().startsWith("jump:"));
@@ -146,10 +144,10 @@ final class ImportPane extends BorderPane {
             rows.getChildren().add(row);
         }
         if (result.hosts().isEmpty()) {
-            rows.getChildren().add(new Label("Nessun host da importare"));
+            rows.getChildren().add(new Label(tr("importPane.noHosts")));
         }
         if (!result.warnings().isEmpty()) {
-            rows.getChildren().add(title("Da sapere"));
+            rows.getChildren().add(title(tr("importPane.warnings")));
             result.warnings().forEach(text -> rows.getChildren().add(wrapped("• " + RemoteFile.visible(text))));
         }
         var scroll = new ScrollPane(rows);
@@ -158,30 +156,30 @@ final class ImportPane extends BorderPane {
         VBox.setVgrow(scroll, Priority.ALWAYS);
 
         boolean found = result.hosts().stream().anyMatch(host -> host.password().isPresent());
-        var passwords = new CheckBox("Importa anche le password nel vault di Tessera");
+        var passwords = new CheckBox(tr("importPane.passwords"));
         passwords.setId("import-passwords");
         passwords.setVisible(found);
         passwords.setManaged(found);
         boolean unlocked = vault.state() == Vault.State.UNLOCKED;
         passwords.setSelected(unlocked);
         passwords.setDisable(!unlocked);
-        var locked = wrapped("Per importare le password, crea o sblocca il vault di Tessera e ripeti l'importazione.");
+        var locked = wrapped(tr("importPane.locked"));
         locked.setVisible(found && !unlocked);
         locked.setManaged(found && !unlocked);
 
-        var save = button("Importa", "import-save", () -> save(choices, result.hosts(),
+        var save = button(tr("common.import"), "import-save", () -> save(choices, result.hosts(),
                 found && passwords.isSelected()));
         save.setDisable(result.hosts().isEmpty());
-        show(title("Scegli gli host"), scroll, passwords, locked, buttons(cancel(), save));
+        show(title(tr("importPane.choose")), scroll, passwords, locked, buttons(cancel(), save));
     }
 
     private static List<String> details(ImportedHost host, List<ImportedHost> all) {
         var details = new ArrayList<String>();
         all.stream().filter(other -> other.key().equals(host.jumpKey())).findFirst()
-                .ifPresent(jump -> details.add("Jump host: " + RemoteFile.visible(jump.name())));
+                .ifPresent(jump -> details.add(tr("importPane.jumpHost", RemoteFile.visible(jump.name()))));
         for (var forward : host.forwards()) {
-            details.add(forward.label() + (forward.reachableByOthers()
-                    ? " (forse raggiungibile da altri computer)" : ""));
+            details.add(forward.reachableByOthers()
+                    ? tr("importPane.reachable", forward.label()) : forward.label());
         }
         details.addAll(host.notes());
         return details;
@@ -191,19 +189,20 @@ final class ImportPane extends BorderPane {
         var chosen = choices.entrySet().stream().filter(entry -> entry.getValue().isSelected())
                 .map(Map.Entry::getKey).toList();
         if (chosen.isEmpty()) {
-            error.setText("Scegli almeno un host");
+            error.setText(tr("importPane.noneChosen"));
             return;
         }
         error.setText("");
         try {
             // Quick, and the store must be used on this thread.
             var summary = importer.save(chosen, available, withPasswords);
-            onDone.accept("Host importati: " + summary.hosts()
-                    + (summary.jumps() > 0 ? ", jump host aggiunti: " + summary.jumps() : "")
-                    + (summary.credentials() > 0 ? ", credenziali: " + summary.credentials() : ""));
+            onDone.accept(tr("importPane.doneHosts", summary.hosts())
+                    + (summary.jumps() > 0 ? ", " + tr("importPane.doneJumps", summary.jumps()) : "")
+                    + (summary.credentials() > 0
+                            ? ", " + tr("importPane.doneCredentials", summary.credentials()) : ""));
         } catch (IOException | IllegalArgumentException e) {
             LOG.warn("Import failed: {}", e.getClass().getSimpleName());
-            error.setText("Non è stato importato nulla: " + e.getMessage());
+            error.setText(tr("importPane.notImported", e.getMessage()));
         }
     }
 
@@ -217,11 +216,11 @@ final class ImportPane extends BorderPane {
                 var result = task.run();
                 answer(page, () -> onResult.accept(result));
             } catch (NoSuchFileException e) {
-                answer(page, () -> error.setText("Non esiste: " + e.getFile()));
+                answer(page, () -> error.setText(tr("importPane.missing", e.getFile())));
             } catch (IOException | RuntimeException e) {
                 // The message is meant for the user. The cause could quote the file, so it is not logged.
                 LOG.warn("Could not read the hosts to import: {}", e.getClass().getSimpleName());
-                var text = e instanceof IOException ? e.getMessage() : "Il file non è valido";
+                var text = e instanceof IOException ? e.getMessage() : tr("importPane.invalid");
                 answer(page, () -> error.setText(text));
             }
         });
@@ -242,7 +241,7 @@ final class ImportPane extends BorderPane {
     }
 
     private Button cancel() {
-        var cancel = button("Annulla", "import-cancel", onCancel);
+        var cancel = button(tr("common.cancel"), "import-cancel", onCancel);
         cancel.setCancelButton(true);
         return cancel;
     }

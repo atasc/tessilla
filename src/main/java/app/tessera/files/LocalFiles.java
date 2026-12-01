@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Operations on the files of this computer. Their errors have a message meant for the user. */
 public final class LocalFiles {
 
@@ -136,12 +138,12 @@ public final class LocalFiles {
     /** Turns a local error into a message. */
     static String explain(IOException error) {
         return switch (error) {
-            case AccessDeniedException denied -> "Permesso negato: " + denied.getFile();
-            case NoSuchFileException missing -> "Non esiste: " + missing.getFile();
-            case FileAlreadyExistsException existing -> "Esiste già: " + existing.getFile();
-            case NotDirectoryException other -> "Non è una cartella: " + other.getFile();
-            case DirectoryNotEmptyException full -> "La cartella non è vuota: " + full.getFile();
-            default -> "Operazione non riuscita: " + error.getMessage();
+            case AccessDeniedException denied -> tr("localFiles.denied", denied.getFile());
+            case NoSuchFileException missing -> tr("localFiles.missing", missing.getFile());
+            case FileAlreadyExistsException existing -> tr("localFiles.exists", existing.getFile());
+            case NotDirectoryException other -> tr("localFiles.notFolder", other.getFile());
+            case DirectoryNotEmptyException full -> tr("localFiles.notEmpty", full.getFile());
+            default -> tr("localFiles.failed", error.getMessage());
         };
     }
 }

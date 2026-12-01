@@ -32,6 +32,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Asks with the windows of the desktop. The safe answer is always the default one. */
 public final class WindowFileDialogs implements FileDialogs {
 
@@ -47,7 +49,7 @@ public final class WindowFileDialogs implements FileDialogs {
     @Override
     public List<Path> chooseFiles() {
         var chooser = new FileChooser();
-        chooser.setTitle("File da caricare");
+        chooser.setTitle(tr("windowFileDialogs.chooseFiles"));
         var files = chooser.showOpenMultipleDialog(owner.get());
         return files == null ? List.of() : files.stream().map(File::toPath).toList();
     }
@@ -62,7 +64,7 @@ public final class WindowFileDialogs implements FileDialogs {
     @Override
     public Optional<Path> chooseSaveFile(String name) {
         var chooser = new FileChooser();
-        chooser.setTitle("Salva una copia");
+        chooser.setTitle(tr("windowFileDialogs.saveCopy"));
         chooser.setInitialFileName(name);
         return Optional.ofNullable(chooser.showSaveDialog(owner.get())).map(File::toPath);
     }
@@ -73,15 +75,16 @@ public final class WindowFileDialogs implements FileDialogs {
         var problem = new Label();
         problem.setWrapText(true);
         problem.setStyle("-fx-text-fill: -tessera-error-text;");
-        var accept = new ButtonType("Cambia", ButtonBar.ButtonData.OK_DONE);
+        var accept = new ButtonType(tr("windowFileDialogs.change"), ButtonBar.ButtonData.OK_DONE);
         var dialog = new Dialog<AttributeChange>();
         dialog.initOwner(owner.get());
         var pane = dialog.getDialogPane();
         themes.install(pane.getScene());
         dialog.setTitle("Tessera");
-        dialog.setHeaderText(files.size() == 1 ? files.getFirst().label() : files.size() + " elementi");
+        dialog.setHeaderText(files.size() == 1 ? files.getFirst().label()
+                : tr("windowFileDialogs.items", files.size()));
         pane.setContent(new VBox(10, form, problem));
-        pane.getButtonTypes().setAll(accept, new ButtonType("Annulla", ButtonBar.ButtonData.CANCEL_CLOSE));
+        pane.getButtonTypes().setAll(accept, new ButtonType(tr("common.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE));
         pane.lookupButton(accept).addEventFilter(ActionEvent.ACTION, event -> {
             try {
                 form.toChange();
@@ -97,23 +100,25 @@ public final class WindowFileDialogs implements FileDialogs {
     @Override
     public Optional<String> editFavorites(Favorites current, boolean local, String here, SaveFavorites save) {
         var editor = new FavoritesEditor(current, local, here);
-        var open = new ButtonType("Salva e apri", ButtonBar.ButtonData.OTHER);
-        var accept = new ButtonType("Salva", ButtonBar.ButtonData.OK_DONE);
+        var open = new ButtonType(tr("windowFileDialogs.saveAndOpen"), ButtonBar.ButtonData.OTHER);
+        var accept = new ButtonType(tr("common.save"), ButtonBar.ButtonData.OK_DONE);
         var dialog = new Dialog<String>();
         dialog.initOwner(owner.get());
         var pane = dialog.getDialogPane();
         themes.install(pane.getScene());
-        dialog.setTitle("Preferiti - Tessera");
-        dialog.setHeaderText(local ? "Preferiti di questo computer" : "Preferiti del server");
+        dialog.setTitle(tr("windowFileDialogs.favorites"));
+        dialog.setHeaderText(local ? tr("windowFileDialogs.localFavorites")
+                : tr("windowFileDialogs.remoteFavorites"));
         dialog.setResizable(true);
         pane.setContent(editor);
-        pane.getButtonTypes().setAll(open, accept, new ButtonType("Annulla", ButtonBar.ButtonData.CANCEL_CLOSE));
+        pane.getButtonTypes().setAll(open, accept,
+                new ButtonType(tr("common.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE));
         for (var type : List.of(open, accept)) {
             pane.lookupButton(type).addEventFilter(ActionEvent.ACTION, event -> {
                 try {
                     save.save(editor.toFavorites());
                 } catch (IOException e) {
-                    editor.showProblem("Preferiti non salvati: " + e.getMessage());
+                    editor.showProblem(tr("windowFileDialogs.favoritesNotSaved", e.getMessage()));
                     event.consume();
                 }
             });
@@ -135,7 +140,7 @@ public final class WindowFileDialogs implements FileDialogs {
         themes.install(dialog.getDialogPane().getScene());
         dialog.setTitle("Tessera");
         dialog.setHeaderText(title);
-        dialog.setContentText("Nome:");
+        dialog.setContentText(tr("windowFileDialogs.name"));
         return dialog.showAndWait().filter(name -> !name.isEmpty());
     }
 
@@ -143,7 +148,7 @@ public final class WindowFileDialogs implements FileDialogs {
     public Optional<String> askText(String title, String explanation, String initial) {
         var field = new TextField(initial);
         field.setPrefColumnCount(42);
-        var dialog = form(title, "OK", new VBox(10, wrapped(explanation), field), field::getText);
+        var dialog = form(title, tr("common.ok"), new VBox(10, wrapped(explanation), field), field::getText);
         ((Button) accept(dialog)).disableProperty().bind(field.textProperty().map(String::isBlank));
         dialog.setOnShown(_ -> {
             field.requestFocus();
@@ -156,7 +161,7 @@ public final class WindowFileDialogs implements FileDialogs {
     @Override
     public Optional<BatchRename> askRenames(List<String> names, Collection<String> all) {
         var form = new RenameForm(names, all);
-        var dialog = form("Rinomina multipla", "Rinomina", form, form::toRule);
+        var dialog = form(tr("windowFileDialogs.renameTitle"), tr("windowFileDialogs.rename"), form, form::toRule);
         ((Button) accept(dialog)).disableProperty().bind(form.valid().not());
         return dialog.showAndWait();
     }
@@ -170,10 +175,10 @@ public final class WindowFileDialogs implements FileDialogs {
         problem.setWrapText(true);
         problem.setStyle("-fx-text-fill: -tessera-error-text;");
         var fields = new GridPane(12, 6);
-        fields.addRow(0, new Label("Cartella del sito sul server"), folder);
-        fields.addRow(1, new Label("Indirizzo del sito"), address);
-        var dialog = form("Genera URL HTTP", "Genera", new VBox(10, fields, problem),
-                () -> WebSite.parse(folder.getText(), address.getText()));
+        fields.addRow(0, new Label(tr("windowFileDialogs.siteFolder")), folder);
+        fields.addRow(1, new Label(tr("windowFileDialogs.siteAddress")), address);
+        var dialog = form(tr("windowFileDialogs.webUrls"), tr("windowFileDialogs.generate"),
+                new VBox(10, fields, problem), () -> WebSite.parse(folder.getText(), address.getText()));
         accept(dialog).addEventFilter(ActionEvent.ACTION, event -> {
             try {
                 WebSite.parse(folder.getText(), address.getText());
@@ -190,7 +195,8 @@ public final class WindowFileDialogs implements FileDialogs {
         var choice = new ChoiceBox<String>();
         choice.getItems().setAll(printers.names());
         choice.setValue(printers.usual().isEmpty() ? null : printers.usual());
-        var dialog = form("Stampa", "Stampa", new VBox(10, wrapped(question), choice), choice::getValue);
+        var dialog = form(tr("windowFileDialogs.print"), tr("windowFileDialogs.print"),
+                new VBox(10, wrapped(question), choice), choice::getValue);
         var accept = (Button) accept(dialog);
         accept.disableProperty().bind(choice.valueProperty().isNull());
         accept.setDefaultButton(false);
@@ -202,7 +208,7 @@ public final class WindowFileDialogs implements FileDialogs {
         var area = new TextArea(text);
         area.setEditable(false);
         area.setPrefSize(640, 180);
-        var copy = new ButtonType("Copia", ButtonBar.ButtonData.OTHER);
+        var copy = new ButtonType(tr("windowFileDialogs.copy"), ButtonBar.ButtonData.OTHER);
         var dialog = new Dialog<ButtonType>();
         dialog.initOwner(owner.get());
         var pane = dialog.getDialogPane();
@@ -211,7 +217,7 @@ public final class WindowFileDialogs implements FileDialogs {
         dialog.setHeaderText(title);
         dialog.setResizable(true);
         pane.setContent(area);
-        pane.getButtonTypes().setAll(copy, new ButtonType("Chiudi", ButtonBar.ButtonData.CANCEL_CLOSE));
+        pane.getButtonTypes().setAll(copy, new ButtonType(tr("common.close"), ButtonBar.ButtonData.CANCEL_CLOSE));
         pane.lookupButton(copy).addEventFilter(ActionEvent.ACTION, event -> {
             ClipboardFiles.put(text);
             event.consume();
@@ -229,7 +235,7 @@ public final class WindowFileDialogs implements FileDialogs {
         dialog.setHeaderText(title);
         dialog.setResizable(true);
         pane.setContent(content);
-        pane.getButtonTypes().setAll(accept, new ButtonType("Annulla", ButtonBar.ButtonData.CANCEL_CLOSE));
+        pane.getButtonTypes().setAll(accept, new ButtonType(tr("common.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE));
         dialog.setResultConverter(type -> type == accept ? result.get() : null);
         return dialog;
     }
@@ -254,15 +260,15 @@ public final class WindowFileDialogs implements FileDialogs {
 
     @Override
     public Optional<Conflict> askConflict(String message) {
-        var replace = new ButtonType("Sostituisci", ButtonBar.ButtonData.OTHER);
-        var skip = new ButtonType("Salta", ButtonBar.ButtonData.OTHER);
+        var replace = new ButtonType(tr("windowFileDialogs.replace"), ButtonBar.ButtonData.OTHER);
+        var skip = new ButtonType(tr("windowFileDialogs.skip"), ButtonBar.ButtonData.OTHER);
         return ask(message, replace, skip)
                 .filter(answer -> answer == replace || answer == skip)
                 .map(answer -> answer == replace ? Conflict.REPLACE : Conflict.SKIP);
     }
 
     private Optional<ButtonType> ask(String text, ButtonType... choices) {
-        var cancel = new ButtonType("Annulla", ButtonBar.ButtonData.CANCEL_CLOSE);
+        var cancel = new ButtonType(tr("common.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE);
         var alert = new Alert(Alert.AlertType.CONFIRMATION, text, choices);
         alert.getButtonTypes().add(cancel);
         alert.initOwner(owner.get());

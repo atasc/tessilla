@@ -7,6 +7,8 @@ import io.github.vlaaad.ghosttyfx.Terminal;
 import java.util.Optional;
 import java.util.OptionalInt;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** A terminal backend, local or remote. Closing it must be idempotent and must not block. */
 public interface TerminalSession extends Terminal {
 
@@ -48,7 +50,7 @@ public interface TerminalSession extends Terminal {
 
         /** Name of the action that opens a new session after this one ends. */
         default String restartLabel() {
-            return "Riavvia";
+            return tr("terminalSession.restart");
         }
 
         /** Whether these sessions are connections to a host, which Space opens again after they end. */

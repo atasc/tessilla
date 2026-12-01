@@ -20,6 +20,8 @@ import javafx.scene.layout.VBox;
 import java.io.IOException;
 import java.util.Optional;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Edits a remote text file, in place of the lists. Use on the JavaFX thread only. */
 final class TextEditorPane extends VBox {
 
@@ -31,7 +33,7 @@ final class TextEditorPane extends VBox {
     private final TextArea area = new TextArea();
     private final Label title = new Label();
     private final Label status = new Label();
-    private final Button save = button("Salva", "editor-save", () -> save(false));
+    private final Button save = button(tr("common.save"), "editor-save", () -> save(false));
 
     private RemoteText file;
     private boolean saving;
@@ -49,7 +51,7 @@ final class TextEditorPane extends VBox {
         this.onSaved = onSaved;
         area.setText(file.text());
         if (!area.getText().equals(file.text())) {
-            throw new IllegalArgumentException("Il file contiene caratteri che l'editor non può conservare");
+            throw new IllegalArgumentException(tr("textEditorPane.badCharacters"));
         }
         area.setId("editor-text");
         area.getStyleClass().add("editor-text");
@@ -63,8 +65,8 @@ final class TextEditorPane extends VBox {
         HBox.setHgrow(title, Priority.ALWAYS);
         status.setId("editor-status");
         var bar = new HBox(6, title, status, save,
-                button("Salva una copia…", "editor-copy", this::saveCopy),
-                button("Chiudi", "editor-close", () -> {
+                button(tr("textEditorPane.saveCopy"), "editor-copy", this::saveCopy),
+                button(tr("common.close"), "editor-close", () -> {
                     if (confirmLosingText()) {
                         onClose.run();
                     }
@@ -93,8 +95,8 @@ final class TextEditorPane extends VBox {
 
     /** Returns whether the text can be thrown away, asking if it was not saved. */
     boolean confirmLosingText() {
-        return !hasUnsavedText() || dialogs.confirm("Le modifiche a " + RemoteFile.visible(file.path())
-                + " non sono state salvate. Perderle?", "Perdi le modifiche");
+        return !hasUnsavedText() || dialogs.confirm(
+                tr("textEditorPane.confirmLosing", RemoteFile.visible(file.path())), tr("textEditorPane.lose"));
     }
 
     private void save(boolean anyway) {
@@ -110,15 +112,14 @@ final class TextEditorPane extends VBox {
                 onSaved.run();
             }
             update();
-            if (saved.isEmpty() && dialogs.confirm("Qualcuno ha modificato o eliminato "
-                    + RemoteFile.visible(current.path()) + " dopo che l'hai aperto. Sostituirlo con il tuo testo? "
-                    + "Le altre modifiche andranno perse.", "Sostituisci")) {
+            if (saved.isEmpty() && dialogs.confirm(tr("textEditorPane.confirmReplace",
+                    RemoteFile.visible(current.path())), tr("textEditorPane.replace"))) {
                 save(true);
             }
         }, problem -> {
             saving = false;
             update();
-            files.showProblem("Salvataggio non riuscito: " + problem);
+            files.showProblem(tr("textEditorPane.problem", problem));
         });
     }
 
@@ -130,9 +131,9 @@ final class TextEditorPane extends VBox {
                 // Only for the user: on the server, maybe only root can read this text.
                 PrivateFile.replace(target, file.encode(area.getText()));
                 files.showProblem("");
-                status.setText("Copia salvata");
+                status.setText(tr("textEditorPane.copySaved"));
             } catch (IOException e) {
-                files.showProblem("Copia non salvata: " + e.getMessage());
+                files.showProblem(tr("textEditorPane.copyNotSaved", e.getMessage()));
             }
         });
     }
@@ -140,7 +141,7 @@ final class TextEditorPane extends VBox {
     private void update() {
         boolean unsaved = hasUnsavedText();
         title.setText(RemoteFile.visible(file.path()));
-        status.setText(saving ? "Salvataggio…" : unsaved ? "Non salvato" : "");
+        status.setText(saving ? tr("textEditorPane.saving") : unsaved ? tr("textEditorPane.unsaved") : "");
         save.setDisable(saving || !unsaved);
     }
 
@@ -155,13 +156,13 @@ final class TextEditorPane extends VBox {
     /** Saving does nothing if someone else has changed the file. */
     private Optional<RemoteText> save(RemoteFiles remote, RemoteText text, String contents, boolean anyway)
             throws IOException {
-        var operation = files.log().start("Salva file", text.path());
+        var operation = files.log().start(tr("textEditorPane.saveFile"), text.path());
         var outcome = OperationLog.Outcome.FAILED;
-        var detail = "Salvataggio non riuscito";
+        var detail = tr("textEditorPane.failed");
         try {
             var saved = text.save(remote, contents, anyway);
             outcome = saved.isPresent() ? OperationLog.Outcome.DONE : OperationLog.Outcome.SKIPPED;
-            detail = saved.isPresent() ? "" : "qualcuno ha modificato o eliminato il file";
+            detail = saved.isPresent() ? "" : tr("textEditorPane.changed");
             return saved;
         } catch (IOException | RuntimeException e) {
             detail = e.getMessage() == null ? detail : e.getMessage();

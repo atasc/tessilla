@@ -22,6 +22,8 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * A list of files, local or remote. Folders always come first, after the row that opens the folder
  * above. That row is not a file: no operation on the selected files can ever receive it.
@@ -61,14 +63,15 @@ final class FileTable<T extends FileEntry> extends TableView<FileTable.Row<T>> {
         var foldersFirst = Comparator.comparing((T file) -> !file.folder());
         getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         setColumnResizePolicy(CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        addColumn("Nome", 260, byName, file ->
+        addColumn(tr("common.name"), 260, byName, file ->
                 file.label() + (file.folder() ? "/" : "") + (file.link() ? "  (link)" : "")).setMinWidth(80);
-        addColumn("Dimensione", 100, Comparator.comparingLong(FileEntry::size), file ->
+        addColumn(tr("fileTable.size"), 100, Comparator.comparingLong(FileEntry::size), file ->
                 file.regular() ? TransferRow.size(file.size()) : "");
-        addColumn("Modificato", 130, Comparator.comparing(FileEntry::modified), file -> DATE.format(file.modified()));
-        permissions = addColumn("Permessi", 85, Comparator.comparingInt(FileEntry::permissions),
+        addColumn(tr("fileTable.modified"), 130, Comparator.comparing(FileEntry::modified),
+                file -> DATE.format(file.modified()));
+        permissions = addColumn(tr("fileTable.permissions"), 105, Comparator.comparingInt(FileEntry::permissions),
                 file -> permissions(file.permissions()));
-        owner = addColumn("Proprietario", 105, Comparator.comparing(FileEntry::owner),
+        owner = addColumn(tr("fileTable.owner"), 105, Comparator.comparing(FileEntry::owner),
                 file -> app.tessera.files.RemoteFile.visible(file.owner()));
         setDetailed(false);
         setSortPolicy(table -> {

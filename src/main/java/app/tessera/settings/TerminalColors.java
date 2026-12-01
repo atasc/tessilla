@@ -5,6 +5,8 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * A named color scheme of the terminals. Colors are written as {@code #rrggbb}.
  *
@@ -20,18 +22,18 @@ public record TerminalColors(String name, String foreground, String background, 
     public TerminalColors {
         name = name.strip();
         if (name.isEmpty()) {
-            throw new IllegalArgumentException("Scrivi un nome per lo schema");
+            throw new IllegalArgumentException(tr("terminalColors.nameMissing"));
         }
         if (name.length() > MAX_NAME || name.codePoints().anyMatch(c -> Character.isISOControl(c)
                 || Character.getType(c) == Character.FORMAT)) {
-            throw new IllegalArgumentException("Il nome dello schema è troppo lungo o contiene caratteri non ammessi");
+            throw new IllegalArgumentException(tr("terminalColors.nameInvalid"));
         }
         foreground = color(foreground);
         background = color(background);
         cursor = color(cursor);
         colors = colors.stream().map(TerminalColors::color).toList();
         if (colors.size() != COLORS) {
-            throw new IllegalArgumentException("Uno schema deve avere " + COLORS + " colori");
+            throw new IllegalArgumentException(tr("terminalColors.count", COLORS));
         }
     }
 
@@ -43,7 +45,7 @@ public record TerminalColors(String name, String foreground, String background, 
     private static String color(String text) {
         var lower = text.toLowerCase(Locale.ROOT);
         if (!COLOR.matcher(lower).matches()) {
-            throw new IllegalArgumentException("Colore non valido: " + text);
+            throw new IllegalArgumentException(tr("terminalColors.invalid", text));
         }
         return lower;
     }

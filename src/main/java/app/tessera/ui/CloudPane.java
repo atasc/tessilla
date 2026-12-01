@@ -32,6 +32,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Sets up the synchronization of the preferences. The rules are in {@link CloudSync}. */
 public final class CloudPane extends BorderPane implements AutoCloseable {
 
@@ -46,17 +48,17 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
     private final BiPredicate<String, String> confirmation;
     private final Vault.Subscription subscription;
 
-    private final CheckBox enabled = new CheckBox("Sincronizza automaticamente");
+    private final CheckBox enabled = new CheckBox(tr("cloudPane.automatic"));
     private final TextField url = new TextField();
     private final TextField folder = new TextField();
     private final ComboBox<Choice> credential = new ComboBox<>();
     private final TextField interval = new TextField();
     private final Label status = wrapped("");
     private final Label error = wrapped("");
-    private final Button now = button("Sincronizza ora", "sync-now", this::syncNow);
-    private final Button keepLocal = button("Tieni quelle di questo computer", "sync-keep-local", this::keepLocal);
-    private final Button useRemote = button("Usa quelle del cloud", "sync-use-remote", this::useRemote);
-    private final Button remove = button("Rimuovi", "sync-remove", this::remove);
+    private final Button now = button(tr("cloudPane.now"), "sync-now", this::syncNow);
+    private final Button keepLocal = button(tr("cloudPane.keepLocal"), "sync-keep-local", this::keepLocal);
+    private final Button useRemote = button(tr("cloudPane.useRemote"), "sync-use-remote", this::useRemote);
+    private final Button remove = button(tr("cloudPane.remove"), "sync-remove", this::remove);
 
     /**
      * @param onCredentials shows the credentials
@@ -69,7 +71,7 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
 
         enabled.setId("sync-enabled");
         url.setId("sync-url");
-        url.setPromptText("https://webdav.esempio.it");
+        url.setPromptText(tr("cloudPane.exampleUrl"));
         folder.setId("sync-folder");
         interval.setId("sync-interval");
         credential.setId("sync-credential");
@@ -88,25 +90,25 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
         // The credentials may have changed in the other tab.
         credential.setOnShowing(_ -> updateCredentials(selectedCredential()));
         HBox.setHgrow(credential, Priority.ALWAYS);
-        var manage = button("Gestisci…", "sync-credentials", onCredentials);
+        var manage = button(tr("cloudPane.manage"), "sync-credentials", onCredentials);
 
         var form = new GridPane();
         form.getStyleClass().add("form");
         var fields = new ColumnConstraints();
         fields.setHgrow(Priority.ALWAYS);
         form.getColumnConstraints().addAll(new ColumnConstraints(), fields);
-        row(form, "Servizio", new Label("WebDAV"));
-        row(form, "Indirizzo", url);
-        row(form, "Cartella", folder);
-        row(form, "Credenziale", new HBox(8, credential, manage));
-        row(form, "Intervallo (secondi)", interval);
+        row(form, tr("cloudPane.service"), new Label("WebDAV"));
+        row(form, tr("cloudPane.address"), url);
+        row(form, tr("cloudPane.folder"), folder);
+        row(form, tr("cloudPane.credential"), new HBox(8, credential, manage));
+        row(form, tr("cloudPane.interval"), interval);
         row(form, "", enabled);
 
         status.setId("sync-status");
         error.setId("sync-error");
         error.getStyleClass().add("form-error");
         error.managedProperty().bind(error.textProperty().isNotEmpty());
-        var save = button("Salva", "sync-save", this::save);
+        var save = button(tr("common.save"), "sync-save", this::save);
         var spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         var buttons = new HBox(8, remove, spacer, now, save);
@@ -114,11 +116,10 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
         for (var button : List.of(keepLocal, useRemote)) {
             button.managedProperty().bind(button.visibleProperty());
         }
-        var title = new Label("Sincronizzazione delle preferenze");
+        var title = new Label(tr("cloudPane.title"));
         title.getStyleClass().add("page-title");
         var content = new VBox(12, title,
-                wrapped("Mantiene uguali le preferenze su più computer, con un file su un server WebDAV. Host, "
-                        + "credenziali e vault non vengono inviati. Il file non è cifrato."),
+                wrapped(tr("cloudPane.help")),
                 form, buttons, status, new HBox(8, keepLocal, useRemote));
         content.getStyleClass().add("settings-content");
         var scroll = new ScrollPane(content);
@@ -169,7 +170,7 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
             try {
                 seconds = Integer.parseInt(interval.getText().strip());
             } catch (NumberFormatException _) {
-                throw new IllegalArgumentException("L'intervallo deve essere un numero intero di secondi");
+                throw new IllegalArgumentException(tr("cloudPane.notInteger"));
             }
             sync.configure(new SyncSettings(enabled.isSelected(), url.getText(), folder.getText(),
                     selectedCredential(), seconds));
@@ -184,22 +185,19 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
     }
 
     private void keepLocal() {
-        if (confirmation.test("Sostituire le preferenze nel cloud con quelle di questo computer? Quelle nel cloud "
-                + "andranno perse.", "Sostituisci")) {
+        if (confirmation.test(tr("cloudPane.confirmLocal"), tr("cloudPane.replace"))) {
             sync.keepLocal();
         }
     }
 
     private void useRemote() {
-        if (confirmation.test("Sostituire le preferenze di questo computer con quelle nel cloud? Quelle attuali "
-                + "verranno prima salvate in:\n" + sync.backupFile(), "Sostituisci")) {
+        if (confirmation.test(tr("cloudPane.confirmRemote", sync.backupFile()), tr("cloudPane.replace"))) {
             sync.useRemote();
         }
     }
 
     private void remove() {
-        if (confirmation.test("Rimuovere la sincronizzazione da questo computer? Le preferenze nel cloud e la "
-                + "credenziale nel vault restano.", "Rimuovi")) {
+        if (confirmation.test(tr("cloudPane.confirmRemove"), tr("cloudPane.remove"))) {
             attempt(() -> {
                 sync.remove();
                 showConfig();
@@ -220,7 +218,7 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
             error.setText(e.getMessage());
         } catch (IOException e) {
             LOG.warn("Could not save the synchronization settings", e);
-            error.setText("Salvataggio non riuscito: " + e.getMessage());
+            error.setText(tr("cloudPane.notSaved", e.getMessage()));
         }
     }
 
@@ -240,12 +238,12 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
         var current = choices.stream().filter(choice -> choice.id().equals(selected)).findFirst();
         if (current.isEmpty() && selected != null) {
             choices.add(new Choice(selected, available.isPresent()
-                    ? "Credenziale non disponibile" : "Credenziale associata (vault bloccato)"));
+                    ? tr("cloudPane.unavailable") : tr("cloudPane.lockedCredential")));
         }
         credential.setPromptText(switch (vault.state()) {
-            case LOCKED -> "Sblocca il vault per scegliere";
-            case MISSING -> "Crea il vault e una credenziale";
-            case UNLOCKED -> choices.isEmpty() ? "Crea una credenziale con password" : "Scegli";
+            case LOCKED -> tr("cloudPane.vaultLocked");
+            case MISSING -> tr("cloudPane.vaultMissing");
+            case UNLOCKED -> choices.isEmpty() ? tr("cloudPane.noCredentials") : tr("cloudPane.choose");
         });
         if (!credential.getItems().equals(choices)) {
             credential.getItems().setAll(choices);

@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Files of a remote host, through one SFTP channel. */
 final class SftpFiles implements RemoteFiles {
 
@@ -145,7 +147,7 @@ final class SftpFiles implements RemoteFiles {
     public void makeFile(String path) throws IOException {
         // Servers often give only a generic error for a file that exists.
         if (find(path).isPresent()) {
-            throw new FilesException("Esiste già: " + RemoteFile.visible(path));
+            throw new FilesException(tr("sftpFiles.exists", RemoteFile.visible(path)));
         }
         perform(path, () -> client.write(path, Set.of(OpenMode.Write, OpenMode.Create, OpenMode.Exclusive)).close());
     }
@@ -156,7 +158,7 @@ final class SftpFiles implements RemoteFiles {
             return;
         }
         if (find(target).isPresent()) {
-            throw new FilesException("Esiste già: " + RemoteFile.visible(target));
+            throw new FilesException(tr("sftpFiles.exists", RemoteFile.visible(target)));
         }
         try {
             client.rename(file.path(), target);
@@ -165,8 +167,7 @@ final class SftpFiles implements RemoteFiles {
             // Servers give no details about this.
             throw e.getStatus() != SftpConstants.SSH_FX_FAILURE
                     || RemoteFiles.parentOf(file.path()).equals(RemoteFiles.parentOf(target)) ? problem
-                    : new FilesException(problem.getMessage() + ". Con SFTP di solito non si può spostare "
-                            + "un file su un altro disco: duplicalo e poi elimina l'originale", e);
+                    : new FilesException(tr("sftpFiles.otherDisk", problem.getMessage()), e);
         }
     }
 
@@ -217,7 +218,7 @@ final class SftpFiles implements RemoteFiles {
                 return output;
             }
             try (output) {
-                throw new FilesException("Questo trasferimento non si può riprendere");
+                throw new FilesException(tr("sftpFiles.cannotResume"));
             }
         });
     }
@@ -281,8 +282,7 @@ final class SftpFiles implements RemoteFiles {
     public void changeOwner(RemoteFile file, String owner, String group, boolean contents) throws IOException {
         RemoteFiles.checkNotLink(file);
         if (!owner.matches("\\d{0,9}") || !group.matches("\\d{0,9}")) {
-            throw new FilesException("Con SFTP utente e gruppo si indicano con il loro numero (UID e GID). "
-                    + "Con SCP si possono usare i nomi");
+            throw new FilesException(tr("sftpFiles.ownerNumbers"));
         }
         visit(file, contents, 0, found -> perform(found.path(), () -> {
             var current = client.lstat(found.path());
@@ -333,8 +333,7 @@ final class SftpFiles implements RemoteFiles {
     @Override
     public void publishOver(String temporary, String target) throws IOException {
         if (!canReplace()) {
-            throw new FilesException("Il server non può sostituire i file in modo sicuro: "
-                    + RemoteFile.visible(target) + " non è stato modificato");
+            throw new FilesException(tr("sftpFiles.unsafeReplace", RemoteFile.visible(target)));
         }
         perform(target, () -> client.getExtension(OpenSSHPosixRenameExtension.class)
                 .posixRename(temporary, target));
@@ -400,15 +399,15 @@ final class SftpFiles implements RemoteFiles {
     static FilesException explain(String path, SftpException error) {
         var name = RemoteFile.visible(path);
         return new FilesException(switch (error.getStatus()) {
-            case SftpConstants.SSH_FX_NO_SUCH_FILE -> "Non esiste: " + name;
-            case SftpConstants.SSH_FX_PERMISSION_DENIED -> "Permesso negato: " + name;
-            case SftpConstants.SSH_FX_FILE_ALREADY_EXISTS -> "Esiste già: " + name;
-            case SftpConstants.SSH_FX_OP_UNSUPPORTED -> "Operazione non supportata dal server: " + name;
+            case SftpConstants.SSH_FX_NO_SUCH_FILE -> tr("sftpFiles.missing", name);
+            case SftpConstants.SSH_FX_PERMISSION_DENIED -> tr("sftpFiles.denied", name);
+            case SftpConstants.SSH_FX_FILE_ALREADY_EXISTS -> tr("sftpFiles.exists", name);
+            case SftpConstants.SSH_FX_OP_UNSUPPORTED -> tr("sftpFiles.unsupported", name);
             case SftpConstants.SSH_FX_NO_SPACE_ON_FILESYSTEM, SftpConstants.SSH_FX_QUOTA_EXCEEDED ->
-                    "Spazio esaurito sul server: " + name;
+                    tr("sftpFiles.noSpace", name);
             case SftpConstants.SSH_FX_NO_CONNECTION, SftpConstants.SSH_FX_CONNECTION_LOST ->
-                    "Connessione persa";
-            default -> "Operazione non riuscita sul server: " + name;
+                    tr("sftpFiles.connectionLost");
+            default -> tr("sftpFiles.failed", name);
         }, error);
     }
 }

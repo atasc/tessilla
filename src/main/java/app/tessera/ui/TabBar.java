@@ -21,6 +21,8 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Shows one header per tab. Headers are reused, so a gesture that starts on one is not interrupted. */
 final class TabBar extends HBox {
 
@@ -45,7 +47,7 @@ final class TabBar extends HBox {
         this.onEditEnd = onEditEnd;
         var add = new Button("+");
         add.setFocusTraversable(false);
-        add.setAccessibleText("Nuovo tab");
+        add.setAccessibleText(tr("tabBar.newTab"));
         add.setMinWidth(USE_PREF_SIZE);
         add.setOnAction(_ -> onNewTab.run());
         list.setMinWidth(0);
@@ -158,7 +160,7 @@ final class TabBar extends HBox {
             HBox.setHgrow(title, Priority.ALWAYS);
             close.setFocusTraversable(false);
             close.setMinWidth(USE_PREF_SIZE);
-            close.setAccessibleText("Chiudi tab");
+            close.setAccessibleText(tr("tabBar.closeTab"));
             getChildren().addAll(title, close);
             getStyleClass().add("tab-header");
             setAlignment(Pos.CENTER_LEFT);
@@ -178,7 +180,7 @@ final class TabBar extends HBox {
             }
             editing = this;
             var field = new TextField(currentName);
-            field.setPromptText("Titolo automatico");
+            field.setPromptText(tr("tabBar.automatic"));
             field.setMinWidth(0);
             HBox.setHgrow(field, Priority.ALWAYS);
             getChildren().set(0, field);

@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Chooses and edits the color schemes of the terminals, one for each theme. Unlike the other
  * preferences, a choice is saved and applied at once, so that the user can see it.
@@ -40,10 +42,10 @@ public final class ColorsPane extends BorderPane {
     private final SaveAction onSave;
     private final Predicate<String> confirmation;
 
-    private final CheckBox generate = new CheckBox("Genera la palette di 256 colori dai 16 di base");
-    private final CheckBox harmonious = new CheckBox("Palette armoniosa: non invertire i colori degli schemi chiari");
-    private final ToggleButton dark = new ToggleButton("Tema scuro");
-    private final ToggleButton light = new ToggleButton("Tema chiaro");
+    private final CheckBox generate = new CheckBox(tr("colorsPane.generate"));
+    private final CheckBox harmonious = new CheckBox(tr("colorsPane.harmonious"));
+    private final ToggleButton dark = new ToggleButton(tr("colorsPane.darkTheme"));
+    private final ToggleButton light = new ToggleButton(tr("colorsPane.lightTheme"));
     private final Label currentName = new Label();
     private final SchemePreview currentPreview = new SchemePreview();
     private final SchemeList schemes = new SchemeList(this::choose, this::delete);
@@ -81,8 +83,8 @@ public final class ColorsPane extends BorderPane {
         light.setId("mode-light");
         currentName.setId("current-scheme");
         currentName.getStyleClass().add("scheme-name");
-        var edit = button("Modifica…", "edit-scheme", () -> edit(current()));
-        var header = new HBox(8, new Label("Schema attuale:"), currentName, spacer(), edit);
+        var edit = button(tr("colorsPane.edit"), "edit-scheme", () -> edit(current()));
+        var header = new HBox(8, new Label(tr("colorsPane.current")), currentName, spacer(), edit);
         header.setAlignment(Pos.CENTER_LEFT);
 
         VBox.setVgrow(schemes, Priority.ALWAYS);
@@ -155,7 +157,7 @@ public final class ColorsPane extends BorderPane {
             LOG.warn("Could not save the colors", e);
             generate.setSelected(colors.generate());
             harmonious.setSelected(colors.harmonious());
-            error.setText("Salvataggio non riuscito: " + e.getMessage());
+            error.setText(tr("colorsPane.notSaved", e.getMessage()));
             return false;
         }
     }
@@ -176,9 +178,9 @@ public final class ColorsPane extends BorderPane {
         // Only a scheme of the user can be replaced: changing another one makes a copy.
         var replaced = isCustom(scheme) ? scheme : null;
         var editor = new SchemeEditor(scheme, replaced == null ? unusedName(scheme.name()) : scheme.name());
-        var title = new Label(replaced == null ? "Nuovo schema" : "Modifica schema");
+        var title = new Label(replaced == null ? tr("colorsPane.newScheme") : tr("colorsPane.editScheme"));
         title.getStyleClass().add("page-title");
-        var save = button("Salva", "save-scheme", () -> {
+        var save = button(tr("common.save"), "save-scheme", () -> {
             try {
                 saveEdited(editor.toColors(), replaced);
             } catch (IllegalArgumentException e) {
@@ -186,7 +188,7 @@ public final class ColorsPane extends BorderPane {
             }
         });
         save.setDefaultButton(true);
-        var cancel = button("Annulla", "cancel-scheme", () -> show(colors));
+        var cancel = button(tr("common.cancel"), "cancel-scheme", () -> show(colors));
         cancel.setCancelButton(true);
         VBox.setVgrow(editor, Priority.ALWAYS);
         setCenter(new VBox(12, title, editor, new HBox(8, spacer(), cancel, save)));
@@ -195,12 +197,12 @@ public final class ColorsPane extends BorderPane {
 
     private void saveEdited(TerminalColors edited, TerminalColors replaced) {
         if (isReserved(edited.name())) {
-            throw new IllegalArgumentException("Questo nome è già usato da uno schema di Tessera: scegline un altro");
+            throw new IllegalArgumentException(tr("colorsPane.reserved"));
         }
         var custom = new ArrayList<>(colors.custom());
         custom.remove(replaced);
         if (custom.stream().anyMatch(scheme -> scheme.hasName(edited.name()))) {
-            throw new IllegalArgumentException("Hai già uno schema con questo nome");
+            throw new IllegalArgumentException(tr("colorsPane.repeated"));
         }
         custom.add(edited);
         custom.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
@@ -218,8 +220,7 @@ public final class ColorsPane extends BorderPane {
 
     /** The themes that use the scheme keep it, until the user chooses another one. */
     private void delete(TerminalColors scheme) {
-        if (confirmation.test("Eliminare lo schema \"" + scheme.name() + "\"? Se è in uso, i terminali lo "
-                + "mantengono finché non ne scegli un altro.")) {
+        if (confirmation.test(tr("colorsPane.confirmDelete", scheme.name()))) {
             save(colors.withCustom(colors.custom().stream().filter(other -> !other.equals(scheme)).toList()));
         }
     }
@@ -227,9 +228,9 @@ public final class ColorsPane extends BorderPane {
     private String unusedName(String name) {
         // Leaves space for the rest of the name.
         var base = name.substring(0, Math.min(name.length(), TerminalColors.MAX_NAME - 20)).strip();
-        var candidate = base + " (modificato)";
+        var candidate = tr("colorsPane.modified", base);
         for (int i = 2; isUsed(candidate); i++) {
-            candidate = base + " (modificato " + i + ")";
+            candidate = tr("colorsPane.modifiedNumber", base, i);
         }
         return candidate;
     }

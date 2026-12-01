@@ -7,6 +7,8 @@ import app.tessera.vault.Vault;
 import java.io.IOException;
 import java.util.Optional;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Collects the data for a backup, and imports it. Importing never removes anything. Call
  * {@link #check} first, then import the credentials, then the rest: a wrong password changes nothing.
@@ -47,7 +49,7 @@ public final class BackupService {
                 parts.hosts() ? Optional.of(data.hosts().hosts()) : Optional.empty(),
                 parts.credentials() ? vault.copy() : Optional.empty());
         if (backup.isEmpty()) {
-            throw new IllegalArgumentException("Scegli almeno una cosa da esportare");
+            throw new IllegalArgumentException(tr("backupService.nothingToExport"));
         }
         return backup;
     }
@@ -55,10 +57,10 @@ public final class BackupService {
     /** Fails if the chosen parts cannot be imported, for every reason that can be known before starting. */
     public void check(Backup backup, Parts parts, boolean replace) throws IOException {
         if (!parts.settings() && !parts.hosts() && !parts.credentials()) {
-            throw new IllegalArgumentException("Scegli almeno una cosa da importare");
+            throw new IllegalArgumentException(tr("backupService.nothingToImport"));
         }
         if (parts.credentials() && vault.state() == Vault.State.LOCKED) {
-            throw new IllegalArgumentException("Sblocca il vault per importare le credenziali");
+            throw new IllegalArgumentException(tr("backupService.locked"));
         }
         if (parts.settings()) {
             // New preferences cannot replace a file that is not valid.

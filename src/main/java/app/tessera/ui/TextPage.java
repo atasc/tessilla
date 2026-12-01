@@ -13,6 +13,8 @@ import javafx.scene.layout.VBox;
 
 import java.util.stream.Collectors;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Shows a result that cannot be changed, in place of the lists. Esc closes it. */
 final class TextPage extends VBox {
 
@@ -33,7 +35,7 @@ final class TextPage extends VBox {
         label.setMinWidth(0);
         label.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(label, Priority.ALWAYS);
-        var close = new Button("Chiudi");
+        var close = new Button(tr("common.close"));
         close.setId("page-close");
         close.setMinWidth(USE_PREF_SIZE);
         close.setOnAction(_ -> onClose.run());

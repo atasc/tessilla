@@ -22,6 +22,8 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** A shell on a remote host. */
 public final class SshTerminal implements TerminalSession {
 
@@ -92,7 +94,7 @@ public final class SshTerminal implements TerminalSession {
 
             @Override
             public String restartLabel() {
-                return "Riconnetti";
+                return tr("sshTerminal.reconnect");
             }
 
             @Override
@@ -116,7 +118,7 @@ public final class SshTerminal implements TerminalSession {
                 terminal.input.write((setup.startCommand() + "\r").getBytes(StandardCharsets.UTF_8));
             } catch (IOException e) {
                 terminal.close();
-                throw new SshFailure("Il comando iniziale non è stato inviato: " + e.getMessage(), e);
+                throw new SshFailure(tr("sshTerminal.commandNotSent", e.getMessage()), e);
             }
         }
         return terminal;
@@ -135,7 +137,7 @@ public final class SshTerminal implements TerminalSession {
             } catch (IOException | RuntimeException e) {
                 if (!lease.reused()) {
                     lease.release();
-                    throw new SshFailure("Il server non ha aperto una shell: " + e.getMessage(), e);
+                    throw new SshFailure(tr("sshTerminal.noShell", e.getMessage()), e);
                 }
                 // Servers limit the shells of a connection, and this one may also have just been lost.
                 // Either way, another connection can work. A new one is never reused, so this ends.
@@ -250,7 +252,7 @@ public final class SshTerminal implements TerminalSession {
 
         private synchronized FileSource.Hold add() throws IOException {
             if (ended) {
-                throw new IOException("La connessione è stata chiusa");
+                throw new IOException(tr("sshTerminal.closed"));
             }
             count++;
             var released = new AtomicBoolean();

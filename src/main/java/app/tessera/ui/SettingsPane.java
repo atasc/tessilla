@@ -1,5 +1,6 @@
 package app.tessera.ui;
 
+import app.tessera.i18n.Language;
 import app.tessera.settings.ColorSettings;
 import app.tessera.settings.Command;
 import app.tessera.settings.Settings;
@@ -29,12 +30,14 @@ import java.io.IOException;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+
+import static app.tessera.i18n.Texts.tr;
 
 /** Form for the preferences. The rules are in {@link Settings} and {@link Shortcut}. */
 public final class SettingsPane extends BorderPane {
 
     private static final Logger LOG = LoggerFactory.getLogger(SettingsPane.class);
-    private static final String AUTOMATIC = "Automatico";
 
     /** Saves and applies the preferences. */
     @FunctionalInterface
@@ -42,12 +45,15 @@ public final class SettingsPane extends BorderPane {
         void save(Settings settings) throws IOException;
     }
 
+    /** The first choice of the font. */
+    private final String automatic = tr("settingsPane.automatic");
+    private final ComboBox<Language> language = new ComboBox<>();
     private final ComboBox<Theme> theme = new ComboBox<>();
     private final ComboBox<String> font = new ComboBox<>();
     private final TextField fontSize = new TextField();
     private final TextField lockMinutes = new TextField();
     private final TextField transfers = new TextField();
-    private final CheckBox restoreLayout = new CheckBox("Riapri tab e pannelli all'avvio");
+    private final CheckBox restoreLayout = new CheckBox(tr("settingsPane.restore"));
     private final Map<Command, TextField> shortcutFields = new EnumMap<>(Command.class);
     private final Map<Command, Shortcut> shortcuts = new EnumMap<>(Command.class);
     private final Label error = new Label();
@@ -60,29 +66,19 @@ public final class SettingsPane extends BorderPane {
      * @param onClose closes the form
      */
     public SettingsPane(Settings current, List<String> fonts, SaveAction onSave, Runnable onClose) {
-        theme.getItems().addAll(Theme.values());
-        theme.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(Theme choice) {
-                return choice == null ? "" : choice.label();
-            }
-
-            @Override
-            public Theme fromString(String text) {
-                throw new UnsupportedOperationException("The list is not editable");
-            }
-        });
-        theme.setMaxWidth(Double.MAX_VALUE);
-        font.getItems().add(AUTOMATIC);
+        choices(language, Language.values(), Language::label);
+        choices(theme, Theme.values(), Theme::label);
+        font.getItems().add(automatic);
         font.getItems().addAll(fonts);
         font.setMaxWidth(Double.MAX_VALUE);
 
         var general = form();
-        row(general, "Tema", theme);
-        row(general, "Font", font);
-        row(general, "Dimensione del font", fontSize);
-        row(general, "Blocca il vault dopo (minuti)", lockMinutes);
-        row(general, "File da copiare insieme (" + Settings.MIN_TRANSFERS + "-" + Settings.MAX_TRANSFERS + ")",
+        row(general, tr("settingsPane.language"), language);
+        row(general, tr("settingsPane.theme"), theme);
+        row(general, tr("settingsPane.font"), font);
+        row(general, tr("settingsPane.fontSize"), fontSize);
+        row(general, tr("settingsPane.lock"), lockMinutes);
+        row(general, tr("settingsPane.transfers", Settings.MIN_TRANSFERS, Settings.MAX_TRANSFERS),
                 transfers);
         row(general, "", restoreLayout);
 
@@ -92,12 +88,12 @@ public final class SettingsPane extends BorderPane {
             shortcutFields.put(command, field);
             row(keys, command.label(), field);
         }
-        var help = new Label("Seleziona un campo e premi la nuova combinazione. Canc o Backspace la rimuove. "
-                + "Tessera non può sapere quali combinazioni usa il desktop.");
+        var help = new Label(tr("settingsPane.help"));
         help.setWrapText(true);
         help.setMinHeight(Region.USE_PREF_SIZE);
 
-        var content = new VBox(12, title("Generali"), general, title("Scorciatoie"), help, keys);
+        var content = new VBox(12, title(tr("settingsPane.general")), general,
+                title(tr("settingsPane.shortcuts")), help, keys);
         content.getStyleClass().add("settings-content");
         var scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
@@ -112,13 +108,13 @@ public final class SettingsPane extends BorderPane {
         version.getStyleClass().add("app-version");
         version.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
         HBox.setHgrow(version, Priority.ALWAYS);
-        var save = button("Salva", "save-settings", () -> {
+        var save = button(tr("common.save"), "save-settings", () -> {
             if (save(onSave)) {
                 onClose.run();
             }
         });
-        var buttons = new HBox(8, button("Valori predefiniti", "default-settings", () -> show(Settings.DEFAULT)),
-                version, button("Annulla", "cancel-settings", onClose), save);
+        var buttons = new HBox(8, button(tr("settingsPane.defaults"), "default-settings", () -> show(Settings.DEFAULT)),
+                version, button(tr("common.cancel"), "cancel-settings", onClose), save);
         buttons.getStyleClass().add("settings-buttons");
 
         getStyleClass().add("hosts-pane");
@@ -126,6 +122,7 @@ public final class SettingsPane extends BorderPane {
         setCenter(scroll);
         setBottom(new VBox(error, buttons));
 
+        language.setId("settings-language");
         theme.setId("settings-theme");
         font.setId("settings-font");
         fontSize.setId("settings-font-size");
@@ -155,12 +152,13 @@ public final class SettingsPane extends BorderPane {
     /** Shows other preferences, without saving them. */
     private void show(Settings settings) {
         error.setText("");
+        language.setValue(settings.language());
         theme.setValue(settings.theme());
         if (!settings.fontFamily().isEmpty() && !font.getItems().contains(settings.fontFamily())) {
             // Keep the saved choice, even if the font is not installed now.
             font.getItems().add(settings.fontFamily());
         }
-        font.setValue(settings.fontFamily().isEmpty() ? AUTOMATIC : settings.fontFamily());
+        font.setValue(settings.fontFamily().isEmpty() ? automatic : settings.fontFamily());
         fontSize.setText(Integer.toString(settings.fontSize()));
         lockMinutes.setText(Integer.toString(settings.lockMinutes()));
         transfers.setText(Integer.toString(settings.transfers()));
@@ -179,7 +177,7 @@ public final class SettingsPane extends BorderPane {
         var field = new TextField();
         field.setId("shortcut-" + command.name());
         field.setEditable(false);
-        field.setPromptText("Nessuna");
+        field.setPromptText(tr("settingsPane.none"));
         field.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             var key = event.getCode();
             boolean plain = !event.isControlDown() && !event.isAltDown() && !event.isMetaDown();
@@ -214,26 +212,43 @@ public final class SettingsPane extends BorderPane {
             error.setText(e.getMessage());
         } catch (IOException e) {
             LOG.warn("Could not save the settings", e);
-            error.setText("Salvataggio non riuscito: " + e.getMessage());
+            error.setText(tr("settingsPane.notSaved", e.getMessage()));
         }
         return false;
     }
 
     private Settings read() {
         return new Settings(
-                font.getValue().equals(AUTOMATIC) ? "" : font.getValue(),
-                number(fontSize, "La dimensione del font"),
-                number(lockMinutes, "Il tempo di blocco del vault"),
+                font.getValue().equals(automatic) ? "" : font.getValue(),
+                number(fontSize, tr("settingsPane.fontSizeField")),
+                number(lockMinutes, tr("settingsPane.lockField")),
                 restoreLayout.isSelected(), theme.getValue(), shortcuts)
-                .withTransfers(number(transfers, "Il numero di file da copiare insieme"));
+                .withTransfers(number(transfers, tr("settingsPane.transfersField")))
+                .withLanguage(language.getValue());
     }
 
     private static int number(TextField field, String name) {
         try {
             return Integer.parseInt(field.getText().strip());
         } catch (NumberFormatException _) {
-            throw new IllegalArgumentException(name + " deve essere un numero intero");
+            throw new IllegalArgumentException(tr("settingsPane.notInteger", name));
         }
+    }
+
+    private static <T> void choices(ComboBox<T> box, T[] values, Function<T, String> label) {
+        box.getItems().addAll(values);
+        box.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(T choice) {
+                return choice == null ? "" : label.apply(choice);
+            }
+
+            @Override
+            public T fromString(String text) {
+                throw new UnsupportedOperationException("The list is not editable");
+            }
+        });
+        box.setMaxWidth(Double.MAX_VALUE);
     }
 
     private static GridPane form() {

@@ -18,6 +18,8 @@ import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Saves how to synchronize, and the last preferences that were the same here and on the server. A
  * configuration that cannot be understood is never overwritten. Without a valid record of the last
@@ -64,12 +66,12 @@ public final class SyncStore {
         try {
             var contents = JSON.readValue(Files.readAllBytes(config), Config.class);
             if (contents == null || contents.version() != VERSION) {
-                throw new IOException("Versione della sincronizzazione non supportata: " + config);
+                throw new IOException(tr("syncStore.version", config));
             }
             return Optional.of(new SyncSettings(contents.enabled(), contents.url(), contents.folder(),
                     contents.credential(), contents.intervalSeconds()));
         } catch (JacksonException | IllegalArgumentException | NullPointerException e) {
-            throw new IOException("Il file della sincronizzazione non è valido: " + config, e);
+            throw new IOException(tr("syncStore.invalid", config), e);
         }
     }
 

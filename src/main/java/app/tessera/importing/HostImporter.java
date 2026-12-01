@@ -18,6 +18,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Saves the hosts chosen by the user. Passwords only go to the vault. */
 public final class HostImporter {
 
@@ -66,7 +68,7 @@ public final class HostImporter {
                 continue;
             }
             var jump = Optional.ofNullable(byKey.get(host.jumpKey()))
-                    .orElseThrow(() -> new IllegalArgumentException("Manca il jump host di " + host.name()));
+                    .orElseThrow(() -> new IllegalArgumentException(tr("hostImporter.missingJump", host.name())));
             var saved = findSaved(jump).filter(existing -> isSameLogin(existing, jump));
             if (saved.isPresent()) {
                 ids.put(jump.key(), saved.get().id());

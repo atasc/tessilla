@@ -2,6 +2,8 @@ package app.tessera.files;
 
 import java.net.URI;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Where a web server publishes the files of a folder.
  *
@@ -15,7 +17,7 @@ public record WebSite(String folder, String address) {
         folder = folder.strip();
         address = address.strip();
         if (!folder.startsWith("/")) {
-            throw new IllegalArgumentException("La cartella del sito deve iniziare con /");
+            throw new IllegalArgumentException(tr("webSite.notAbsolute"));
         }
         try {
             var url = URI.create(address);
@@ -25,14 +27,14 @@ public record WebSite(String folder, String address) {
                 throw new IllegalArgumentException();
             }
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("L'indirizzo deve essere come https://www.esempio.it/cartella", e);
+            throw new IllegalArgumentException(tr("webSite.invalidAddress"), e);
         }
         return new WebSite(withoutSlash(folder), withoutSlash(address));
     }
 
     public String url(RemoteFile file) throws FilesException {
         if (!file.path().startsWith(folder + "/")) {
-            throw new FilesException("Non è nella cartella del sito: " + RemoteFile.visible(file.path()));
+            throw new FilesException(tr("webSite.outside", RemoteFile.visible(file.path())));
         }
         return address + FileNames.encodePath(file.path().substring(folder.length())) + (file.folder() ? "/" : "");
     }

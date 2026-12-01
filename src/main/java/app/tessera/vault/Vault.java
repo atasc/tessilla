@@ -17,6 +17,8 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * Credentials encrypted with a master password, which cannot be recovered. It protects the file on
  * disk, not from other programs run by the same user while it is unlocked.
@@ -163,7 +165,7 @@ public final class Vault {
             synchronized (this) {
                 var now = requireUnlocked();
                 if (!Arrays.equals(now.salt, before.salt) || !MessageDigest.isEqual(now.key, currentKey)) {
-                    throw new VaultException("La password attuale non è corretta");
+                    throw new VaultException(tr("vault.wrongCurrent"));
                 }
                 session = write(key, newVaultParameters, salt, now.credentials);
                 Arrays.fill(now.key, (byte) 0);
@@ -262,12 +264,11 @@ public final class Vault {
     private Session write(byte[] key, KdfParameters kdf, byte[] salt, List<Credential> credentials)
             throws IOException {
         if (session != null && (!Files.exists(path) || !Arrays.equals(read(), session.file))) {
-            throw new VaultException("Il file del vault è cambiato, forse in un'altra finestra di Tessera. "
-                    + "Blocca e sblocca il vault, poi riprova");
+            throw new VaultException(tr("vault.fileChanged"));
         }
         var bytes = VaultFile.encrypt(credentials, key, kdf, salt).toBytes();
         if (bytes.length > MAX_FILE_BYTES) {
-            throw new VaultException("Il vault è troppo grande");
+            throw new VaultException(tr("vault.tooLarge"));
         }
         PrivateFile.replace(path, bytes);
         return new Session(key, kdf, salt, bytes, credentials);
@@ -275,10 +276,10 @@ public final class Vault {
 
     private byte[] read() throws IOException {
         if (!Files.exists(path)) {
-            throw new VaultException("Il vault non esiste");
+            throw new VaultException(tr("vault.missing"));
         }
         if (Files.size(path) > MAX_FILE_BYTES) {
-            throw new VaultException("Il file del vault è troppo grande");
+            throw new VaultException(tr("vault.fileTooLarge"));
         }
         return Files.readAllBytes(path);
     }
@@ -286,21 +287,20 @@ public final class Vault {
     private Session requireUnlocked() throws VaultException {
         var current = session;
         if (current == null) {
-            throw new VaultException("Il vault è bloccato");
+            throw new VaultException(tr("vault.locked"));
         }
         return current;
     }
 
     private void requireMissing() throws VaultException {
         if (state() != State.MISSING) {
-            throw new VaultException("Il vault esiste già");
+            throw new VaultException(tr("vault.exists"));
         }
     }
 
     private static void checkNewPassword(String password) {
         if (password.codePointCount(0, password.length()) < MIN_PASSWORD_LENGTH) {
-            throw new IllegalArgumentException(
-                    "La password principale deve avere almeno " + MIN_PASSWORD_LENGTH + " caratteri");
+            throw new IllegalArgumentException(tr("vault.shortPassword", MIN_PASSWORD_LENGTH));
         }
     }
 

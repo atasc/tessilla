@@ -13,11 +13,14 @@ import javafx.scene.paint.Color;
 import java.util.ArrayList;
 import java.util.List;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Form for one color scheme, with a preview that follows the changes. */
 final class SchemeEditor extends VBox {
 
-    private static final List<String> NAMES =
-            List.of("Nero", "Rosso", "Verde", "Giallo", "Blu", "Magenta", "Ciano", "Bianco");
+    private final List<String> names = List.of(
+            tr("schemeEditor.black"), tr("schemeEditor.red"), tr("schemeEditor.green"), tr("schemeEditor.yellow"),
+            tr("schemeEditor.blue"), tr("schemeEditor.magenta"), tr("schemeEditor.cyan"), tr("schemeEditor.white"));
 
     private final TextField name = new TextField();
     private final SchemePreview preview = new SchemePreview();
@@ -31,16 +34,16 @@ final class SchemeEditor extends VBox {
         var values = start.all().toList();
         var form = new GridPane(12, 8);
         form.getStyleClass().add("form");
-        form.add(label("Nome", name), 0, 0);
+        form.add(label(tr("common.name"), name), 0, 0);
         form.add(name, 1, 0, 3, 1);
         GridPane.setHgrow(name, Priority.ALWAYS);
-        add(form, "Testo", values.get(0), 0, 1);
-        add(form, "Sfondo", values.get(1), 2, 1);
-        add(form, "Cursore", values.get(2), 0, 2);
-        form.add(new Label("Colori normali"), 0, 3, 2, 1);
-        form.add(new Label("Colori chiari"), 2, 3, 2, 1);
+        add(form, tr("schemeEditor.text"), values.get(0), 0, 1);
+        add(form, tr("schemeEditor.background"), values.get(1), 2, 1);
+        add(form, tr("schemeEditor.cursor"), values.get(2), 0, 2);
+        form.add(new Label(tr("schemeEditor.normalColors")), 0, 3, 2, 1);
+        form.add(new Label(tr("schemeEditor.brightColors")), 2, 3, 2, 1);
         for (int i = 0; i < TerminalColors.COLORS; i++) {
-            add(form, NAMES.get(i % 8), values.get(3 + i), i / 8 * 2, 4 + i % 8);
+            add(form, names.get(i % 8), values.get(3 + i), i / 8 * 2, 4 + i % 8);
         }
         var scroll = new ScrollPane(form);
         scroll.setFitToWidth(true);

@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** Menu to choose a folder of one side, also among the favorite ones. */
 final class PlacesButton extends MenuButton {
 
@@ -52,29 +54,29 @@ final class PlacesButton extends MenuButton {
         this.onProblem = onProblem;
         setId(id);
         setMinWidth(USE_PREF_SIZE);
-        setAccessibleText("Apri una cartella o una delle preferite");
-        setTooltip(new Tooltip("Apri una cartella o una delle preferite"));
+        setAccessibleText(tr("placesButton.open"));
+        setTooltip(new Tooltip(tr("placesButton.open")));
         // The menu opens only if it is not empty.
         getItems().setAll(new MenuItem());
         setOnShowing(_ -> refresh());
     }
 
     void refresh() {
-        getItems().setAll(item("Vai a una cartella…", onType), new SeparatorMenuItem());
+        getItems().setAll(item(tr("placesButton.type"), onType), new SeparatorMenuItem());
         try {
             var folders = store.load();
             var here = current.get();
             boolean favorite = folders.own().contains(here);
-            var toggle = item(favorite ? "Togli questa cartella dai preferiti" : "Aggiungi questa cartella ai preferiti",
+            var toggle = item(favorite ? tr("placesButton.remove") : tr("placesButton.add"),
                     () -> change(here, !favorite));
             toggle.setGraphic(Icons.icon(FontAwesomeSolid.STAR, favorite ? "favorite-icon" : "file-icon"));
             toggle.setDisable(here.isEmpty());
-            getItems().addAll(toggle, item("Gestisci preferiti…", this::manage));
+            getItems().addAll(toggle, item(tr("placesButton.manage"), this::manage));
             addFolders(folders.own(), FontAwesomeSolid.FOLDER);
             addFolders(folders.shared().stream().filter(folder -> !folders.own().contains(folder)).toList(),
                     FontAwesomeSolid.SHARE_ALT);
         } catch (IOException e) {
-            getItems().add(item("Preferiti non disponibili", () -> onProblem.accept(e.getMessage())));
+            getItems().add(item(tr("placesButton.unavailable"), () -> onProblem.accept(e.getMessage())));
         }
     }
 
@@ -106,7 +108,7 @@ final class PlacesButton extends MenuButton {
         try {
             store.set(folder, favorite);
         } catch (IOException e) {
-            onProblem.accept("Preferiti non salvati: " + e.getMessage());
+            onProblem.accept(tr("placesButton.notSaved", e.getMessage()));
         }
     }
 

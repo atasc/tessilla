@@ -6,6 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.SequencedMap;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * The operations on the files of one terminal, and how they ended. It is only kept in memory, and
  * never contains passwords or the contents of files. Thread-safe.
@@ -92,7 +94,7 @@ public final class OperationLog {
             throw e;
         } finally {
             if (!ended) {
-                operation.end(Outcome.FAILED, "Errore interno");
+                operation.end(Outcome.FAILED, tr("operationLog.internalError"));
             }
         }
     }

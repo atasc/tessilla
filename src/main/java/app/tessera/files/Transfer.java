@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalLong;
 
+import static app.tessera.i18n.Texts.tr;
+
 /** One attempt at an upload or a download, possibly of several files. Can be used from any thread. */
 public final class Transfer {
 
@@ -156,7 +158,7 @@ public final class Transfer {
 
     synchronized void checkRunning() throws FilesException {
         if (isStopping()) {
-            throw new FilesException("Trasferimento interrotto");
+            throw new FilesException(tr("transfer.interrupted"));
         }
     }
 
