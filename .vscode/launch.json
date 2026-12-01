@@ -11,8 +11,9 @@
             "classPaths": ["${workspaceFolder}/build/resources/main", "$Auto"],
             // Written by the task below with the same options that Gradle uses.
             "vmArgs": ["@${workspaceFolder}/build/ide/java.args"],
-            // Otherwise VS Code moves the line above into a file of its own, where Java does not read "@" files.
-            "shortenCommandLine": "none",
+            // Shortens only the class path. By default, VS Code can move the line above into a file of its own,
+            // where Java does not read "@" files. Without shortening, the terminal can cut off the command.
+            "shortenCommandLine": "jarmanifest",
             "preLaunchTask": "Prepara l'avvio di Tessera"
         }
     ]
