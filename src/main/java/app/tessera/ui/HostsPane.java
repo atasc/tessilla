@@ -1,5 +1,6 @@
 package app.tessera.ui;
 
+import app.tessera.profile.CollapsedGroups;
 import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
 import app.tessera.ssh.SshHost;
@@ -17,6 +18,7 @@ import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
@@ -25,12 +27,14 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -54,13 +58,18 @@ public final class HostsPane extends BorderPane {
     private sealed interface Row {
     }
 
-    private record GroupRow(String name) implements Row {
+    /**
+     * @param hosts     number of hosts that it has in the list, also when it is collapsed
+     * @param searching during a search every result is shown, so the group cannot be collapsed
+     */
+    private record GroupRow(String name, int hosts, boolean collapsed, boolean searching) implements Row {
     }
 
     private record HostRow(HostProfile profile) implements Row {
     }
 
     private final ProfileStore store;
+    private final CollapsedGroups groups;
     private final String defaultUser;
     private final Function<String, Optional<Path>> keyChooser;
     private final Supplier<Optional<Path>> tabbyChooser;
@@ -78,8 +87,11 @@ public final class HostsPane extends BorderPane {
     private final Label error = new Label();
     private final Label notice = new Label();
     private final VBox listPage;
+    /** Row of the last click, or null. Rows move when a group changes, also during a double click. */
+    private Row lastClicked;
 
     /**
+     * @param groups         groups that the list does not expand
      * @param tabbyChooser   lets the user pick a configuration of Tabby
      * @param home           home folder, where the hosts to import usually are
      * @param onCredentials  opens the window that manages the credentials
@@ -88,11 +100,13 @@ public final class HostsPane extends BorderPane {
      * @param onFiles        opens a saved host and its files
      * @param onQuickConnect opens a host that is not saved
      */
-    public HostsPane(ProfileStore store, String defaultUser, Function<String, Optional<Path>> keyChooser,
+    public HostsPane(ProfileStore store, CollapsedGroups groups, String defaultUser,
+                     Function<String, Optional<Path>> keyChooser,
                      Supplier<Optional<Path>> tabbyChooser, Vault vault, Path home, Runnable onCredentials,
                      BiPredicate<String, String> confirmation, Consumer<List<HostProfile>> onConnect,
                      Consumer<HostProfile> onFiles, Consumer<SshHost> onQuickConnect) {
         this.store = store;
+        this.groups = groups;
         this.defaultUser = defaultUser;
         this.keyChooser = keyChooser;
         this.tabbyChooser = tabbyChooser;
@@ -113,6 +127,8 @@ public final class HostsPane extends BorderPane {
         list.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         list.setCellFactory(_ -> new Cell());
         list.setPlaceholder(new Label("Nessun host"));
+        // A filter, because otherwise the list would use some of these keys itself.
+        list.addEventFilter(KeyEvent.KEY_PRESSED, this::changeGroup);
         list.setOnKeyPressed(event -> {
             if (event.getCode() == KeyCode.ENTER) {
                 event.consume();
@@ -182,17 +198,25 @@ public final class HostsPane extends BorderPane {
     private void refresh(HostProfile toSelect) {
         var wanted = toSelect != null ? List.of(toSelect) : selectedHosts();
         var words = search.getText().toLowerCase(Locale.ROOT).strip().split("\\s+");
+        if (toSelect != null && groups.contains(toSelect.group())) {
+            collapse(toSelect.group(), false);
+        }
+        boolean searching = !search.getText().isBlank();
+        // The hosts are sorted by group.
+        var shown = new LinkedHashMap<String, List<HostProfile>>();
+        store.hosts().stream().filter(profile -> matches(profile, words)).forEach(profile ->
+                shown.computeIfAbsent(profile.group().toLowerCase(Locale.ROOT), _ -> new ArrayList<>()).add(profile));
         var rows = new ArrayList<Row>();
-        String group = "";
-        for (var profile : store.hosts()) {
-            if (!matches(profile, words)) {
-                continue;
+        for (var hosts : shown.values()) {
+            var group = hosts.getFirst().group();
+            boolean collapsed = !group.isEmpty() && !searching && groups.contains(group);
+            if (!group.isEmpty()) {
+                rows.add(new GroupRow(group, hosts.size(), collapsed, searching));
             }
-            if (!profile.group().equalsIgnoreCase(group)) {
-                group = profile.group();
-                rows.add(new GroupRow(group));
+            // A host that cannot be seen must not be in the list: it could be selected, then deleted.
+            if (!collapsed) {
+                hosts.forEach(host -> rows.add(new HostRow(host)));
             }
-            rows.add(new HostRow(profile));
         }
         list.getSelectionModel().clearSelection();
         list.getItems().setAll(rows);
@@ -200,7 +224,48 @@ public final class HostsPane extends BorderPane {
         showSelection();
     }
 
-    /** Indexes of the hosts in the list. The search can hide other hosts, and groups are not hosts. */
+    private void collapse(String group, boolean collapsed) {
+        groups.set(group, collapsed, store.hosts().stream().map(HostProfile::group).toList());
+    }
+
+    /** The hosts that are still shown stay selected, and so does the row of the group. */
+    private void toggle(GroupRow group) {
+        if (group.searching()) {
+            return;
+        }
+        boolean selected = list.getSelectionModel().getSelectedItems().contains(group);
+        collapse(group.name(), !group.collapsed());
+        refresh(null);
+        for (int index = 0; index < list.getItems().size(); index++) {
+            if (list.getItems().get(index) instanceof GroupRow row && row.name().equals(group.name())) {
+                if (selected) {
+                    list.getSelectionModel().select(index);
+                }
+                list.getFocusModel().focus(index);
+            }
+        }
+    }
+
+    private void changeGroup(KeyEvent event) {
+        if (!(list.getFocusModel().getFocusedItem() instanceof GroupRow group) || event.isShiftDown()
+                || event.isControlDown() || event.isAltDown() || event.isMetaDown()) {
+            return;
+        }
+        boolean change = switch (event.getCode()) {
+            case LEFT -> !group.collapsed();
+            case RIGHT -> group.collapsed();
+            case SPACE -> true;
+            // With selected hosts, this key connects to them.
+            case ENTER -> selectedHosts().isEmpty();
+            default -> false;
+        };
+        if (change) {
+            event.consume();
+            toggle(group);
+        }
+    }
+
+    /** Indexes of the hosts in the list. Other hosts can be hidden by the search or in a collapsed group. */
     private int[] hostRows() {
         return IntStream.range(0, list.getItems().size())
                 .filter(index -> list.getItems().get(index) instanceof HostRow).toArray();
@@ -357,6 +422,7 @@ public final class HostsPane extends BorderPane {
         /** Shows whether the row is selected, and changes it without changing the other rows. */
         private final CheckBox choice = new CheckBox();
         private final StackPane choiceArea = new StackPane(choice);
+        private final StackPane arrow = new StackPane();
 
         private Cell() {
             setAlignment(Pos.CENTER_LEFT);
@@ -375,8 +441,28 @@ public final class HostsPane extends BorderPane {
             for (var type : List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED)) {
                 choiceArea.addEventHandler(type, MouseEvent::consume);
             }
+            arrow.getStyleClass().add("group-arrow");
+            // A click on a group only expands or collapses it: the selected hosts must stay selected.
+            addEventFilter(MouseEvent.ANY, event -> {
+                if (!(getItem() instanceof GroupRow group) || event.getButton() != MouseButton.PRIMARY) {
+                    return;
+                }
+                var type = event.getEventType();
+                if (type == MouseEvent.MOUSE_PRESSED || type == MouseEvent.MOUSE_RELEASED) {
+                    event.consume();
+                } else if (type == MouseEvent.MOUSE_CLICKED) {
+                    event.consume();
+                    lastClicked = null;
+                    if (event.isStillSincePress()) {
+                        list.requestFocus();
+                        toggle(group);
+                    }
+                }
+            });
             setOnMouseClicked(event -> {
-                if (event.getButton() == MouseButton.PRIMARY && event.getClickCount() == 2
+                boolean sameRow = getItem() != null && getItem().equals(lastClicked);
+                lastClicked = getItem();
+                if (sameRow && event.getButton() == MouseButton.PRIMARY && event.getClickCount() == 2
                         // These keys change the selection, also with quick clicks.
                         && !event.isShortcutDown() && !event.isShiftDown()
                         && getItem() instanceof HostRow(var profile)) {
@@ -389,15 +475,23 @@ public final class HostsPane extends BorderPane {
         protected void updateItem(Row row, boolean empty) {
             super.updateItem(row, empty);
             getStyleClass().removeAll(List.of("group-row"));
-            setGraphic(empty || !(row instanceof HostRow) ? null : choiceArea);
+            setAccessibleText(null);
             switch (empty ? null : row) {
-                case null -> setText(null);
-                case GroupRow(var name) -> {
-                    setText(name);
+                case null -> {
+                    setText(null);
+                    setGraphic(null);
+                }
+                case GroupRow(var name, int hosts, boolean collapsed, boolean searching) -> {
+                    setText(name + " (" + hosts + ")");
+                    setAccessibleText(getText() + (searching ? "" : collapsed ? ", chiuso" : ", aperto"));
+                    arrow.getChildren().setAll(Icons.icon(collapsed
+                            ? FontAwesomeSolid.CHEVRON_RIGHT : FontAwesomeSolid.CHEVRON_DOWN));
+                    setGraphic(searching ? null : arrow);
                     getStyleClass().add("group-row");
                 }
                 case HostRow(var profile) -> {
                     setText(profile.name() + "   " + profile.label());
+                    setGraphic(choiceArea);
                     choice.setAccessibleText("Seleziona " + profile.name());
                 }
             }
