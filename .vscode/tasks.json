@@ -1,0 +1,14 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Prepara l'avvio di Tessera",
+            "type": "process",
+            "command": "${workspaceFolder}/gradlew",
+            "args": ["--quiet", "--console=plain", "ideArguments"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "presentation": { "reveal": "silent", "panel": "shared" },
+            "problemMatcher": []
+        }
+    ]
+}

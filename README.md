@@ -42,6 +42,9 @@ Per avviare Tessera:
 ./gradlew run
 ```
 
+Da VS Code, apri la cartella del progetto e avvia la configurazione **Tessera** con `F5`. Prima di ogni
+avvio, Gradle scrive in `build/ide/java.args` le opzioni di Java necessarie.
+
 Per creare un pacchetto `.deb` di prova, in `build/distributions`:
 
 ```bash

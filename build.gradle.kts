@@ -157,6 +157,26 @@ tasks.register<JavaExec>("run") {
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }
 
+// VS Code starts Java by itself, so it does not get the options above. It reads them from this file,
+// and takes the resources from the build, because it does not fill in the version. See .vscode.
+tasks.register("ideArguments") {
+    group = "ide"
+    description = "Writes the Java options for editors that do not run Tessera with Gradle."
+    dependsOn(tasks.processResources)
+    val heap = providers.gradleProperty("maxHeap").get()
+    val arguments = RuntimeArguments(javafx)
+    val target = layout.buildDirectory.file("ide/java.args")
+    inputs.files(javafx)
+    inputs.property("heap", heap)
+    outputs.file(target)
+    doLast {
+        // Java reads one quoted option from each line.
+        target.get().asFile.writeText((listOf("-Xmx$heap") + arguments.asArguments()).joinToString("") {
+            "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"\n"
+        })
+    }
+}
+
 // --- Debian package ---
 
 val licensesDirectory = layout.buildDirectory.dir("package/licenses")

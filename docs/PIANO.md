@@ -93,6 +93,12 @@ Vector API (JEP 537) non porta vantaggi a questo progetto.
 
 ## 5. Architettura
 
+**Avvio dagli editor.** IntelliJ usa i task Gradle, che aggiungono le opzioni di Java. VS Code avvia Java
+da solo: `.vscode/launch.json` esegue prima il task `ideArguments`, che scrive in `build/ide/java.args`
+le stesse opzioni di Gradle (`RuntimeArguments`). Usa anche le risorse preparate da Gradle, perché VS
+Code non inserisce il numero di versione. I test vanno eseguiti con Gradle, che li isola dal desktop e
+dalla cronologia della shell.
+
 Un solo modulo Gradle, diviso in package. JavaFX si carica dal **module path**, la configurazione
 supportata. L'app e le altre librerie restano nel classpath: GhosttyFX e pty4j non sono moduli, e
 dal nome del JAR nativo di GhosttyFX non si ricava un nome di modulo valido. `jpackage` (M5) dovrà
