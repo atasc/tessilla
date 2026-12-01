@@ -539,6 +539,11 @@ non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniz
 - **Tempo:** durante la copia si vede il tempo trascorso e alla fine quello totale, anche se il trasferimento
   è in pausa, annullato o non riuscito. Comprende la preparazione e tutti i tentativi, ma non le pause né
   l'attesa di altri trasferimenti.
+- **File già presenti:** prima di un caricamento si controllano insieme, con un solo viaggio di rete per
+  gruppo (64 file con SFTP, 200 con SCP), così un server lontano non fa aspettare secondi. Non si usa
+  l'elenco della cartella, che può essere lungo e non vede tutti i nomi. Appena si rilasciano i file compare
+  una riga, che si può annullare. Finché non c'è una risposta, gli stessi file rilasciati di nuovo nella
+  stessa cartella sono ignorati.
 - **Trasferimenti:** i canali (6, se non si cambia l'impostazione) sono divisi tra più file e trasferimenti. Bastano due file per copiarli
   insieme. I file si prendono a turno dagli elementi scelti, così le cartelle avanzano insieme, e si
   vedono tutti quelli in corso. Un trasferimento cede i canali in più agli altri e li riprende quando si

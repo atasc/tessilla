@@ -15,6 +15,7 @@ import app.tessera.terminal.TerminalSession;
 import app.tessera.testing.FakePrompts;
 import app.tessera.testing.Fx;
 import app.tessera.testing.OpenSshServer;
+import app.tessera.testing.SlowProxy;
 import app.tessera.testing.TestServer;
 import org.apache.sshd.server.session.ServerSession;
 import org.apache.sshd.sftp.SftpModuleProperties;
@@ -61,6 +62,8 @@ class TransferTest {
     private final List<AutoCloseable> resources = new ArrayList<>();
     private Path local;
     private Path remote;
+    /** Milliseconds of the network in each direction. */
+    private long delay;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -365,10 +368,78 @@ class TransferTest {
 
     // --- Helpers ---
 
+    @ParameterizedTest
+    @EnumSource
+    void findsExistingFilesTogether(Kind kind) throws Exception {
+        var folder = Files.createDirectories(remote.resolve("l'altra $(cartella)"));
+        var strange = List.of("-n", "due  spazi", "l'apice", "$(touch colpito)", "città 🚀", "*", "riga\nnuova");
+        for (var name : strange) {
+            Files.writeString(folder.resolve(name), "");
+        }
+        Files.createDirectory(folder.resolve("cartella"));
+        Files.createSymbolicLink(folder.resolve("rotto"), Path.of("manca"));
+        var expected = new ArrayList<>(strange);
+        expected.addAll(List.of("cartella", "rotto"));
+        var names = new ArrayList<String>();
+        // More than one group, with the missing ones in between.
+        for (int i = 0; i < 450; i++) {
+            names.add("manca-" + i);
+            if (i % 50 == 0) {
+                names.add(expected.get(i / 50));
+            }
+        }
+        var base = kind == Kind.MINA ? "/" : remote + "/";
+        var session = open(kind);
+        try (var files = session.files().orElseThrow().open()) {
+            assertEquals(expected, files.findExisting(base + folder.getFileName(), names));
+            assertEquals(List.of(), files.findExisting(base, List.of()));
+            assertEquals(List.of(), files.findExisting(base + "manca", List.of("a", "b")));
+            if (kind != Kind.MINA) {
+                Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rw-------"));
+                try {
+                    var error = assertThrows(FilesException.class,
+                            () -> files.findExisting(folder.toString(), names));
+                    assertTrue(error.getMessage().startsWith("Permesso negato"), error.getMessage());
+                } finally {
+                    Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rwx------"));
+                }
+            }
+            // The channel still works, and every answer went to its own request.
+            assertEquals(List.of("cartella"), files.findExisting(base + folder.getFileName(),
+                    List.of("manca", "cartella")));
+            assertTrue(files.find(base + folder.getFileName()).orElseThrow().folder());
+        }
+        assertFalse(Files.exists(folder.resolve("colpito")));
+    }
+
+    /** With one answer at a time, 31 files would take more than 3 seconds. */
+    @ParameterizedTest
+    @EnumSource
+    void aDistantServerIsAskedOnlyOnce(Kind kind) throws Exception {
+        delay = 50;
+        var names = new ArrayList<String>();
+        for (int i = 0; i < 31; i++) {
+            names.add("libreria-" + i + ".jar");
+            Files.writeString(remote.resolve(names.getLast()), "");
+        }
+        var base = kind == Kind.MINA ? "/" : remote.toString();
+        try (var files = open(kind).files().orElseThrow().open()) {
+            long start = System.nanoTime();
+            assertTrue(files.find(RemoteFiles.join(base, names.getFirst())).isPresent());
+            long one = (System.nanoTime() - start) / 1_000_000;
+            assertTrue(one >= 100, "the network is not slow: " + one);
+            start = System.nanoTime();
+            assertEquals(names, files.findExisting(base, names));
+            long all = (System.nanoTime() - start) / 1_000_000;
+            System.out.println(kind + ": one file " + one + " ms, 31 files " + all + " ms");
+            assertTrue(all < 1_000, "31 files took " + all + " ms, and one took " + one);
+        }
+    }
+
     private TerminalSession open(Kind kind) throws Exception {
         if (kind != Kind.MINA) {
             var server = register(new OpenSshServer(directory));
-            return connect(new SshHost("127.0.0.1", server.port(), System.getProperty("user.name"),
+            return connect(new SshHost("127.0.0.1", reach(server.port()), System.getProperty("user.name"),
                     AuthMethod.KEY, Optional.of(server.key())), kind == Kind.SCP
                     ? new FileAccess(FileAccess.Protocol.SCP, "") : FileAccess.SFTP);
         }
@@ -379,7 +450,11 @@ class TransferTest {
 
     private SshHost start(TestServer server) throws IOException {
         register(server).start();
-        return new SshHost("127.0.0.1", server.port(), "anna", AuthMethod.PASSWORD, Optional.empty());
+        return new SshHost("127.0.0.1", reach(server.port()), "anna", AuthMethod.PASSWORD, Optional.empty());
+    }
+
+    private int reach(int port) throws IOException {
+        return delay == 0 ? port : register(new SlowProxy(port, delay)).port();
     }
 
     private TerminalSession connect(SshHost host) throws Exception {
