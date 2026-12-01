@@ -35,6 +35,11 @@ public record Appearance(Font font, TerminalTheme light, TerminalTheme dark) {
         return new Appearance(Font.font(chosen, size), terminalTheme(colors, false), terminalTheme(colors, true));
     }
 
+    /** The same font with other colors. */
+    public Appearance withColors(ColorSettings colors) {
+        return new Appearance(font, terminalTheme(colors, false), terminalTheme(colors, true));
+    }
+
     /** Installed fonts whose characters all have the same width, as terminals need. */
     public static List<String> fixedWidthFonts() {
         return Font.getFamilies().stream().filter(Appearance::isFixedWidth).toList();
@@ -63,12 +68,14 @@ public record Appearance(Font font, TerminalTheme light, TerminalTheme dark) {
         var foreground = Color.web(scheme.foreground());
         var cursor = Color.web(scheme.cursor());
         var basic = scheme.colors().stream().map(Color::web).toList();
+        // The dark scheme of Tessera uses some of the standard colors. A host can use it in the light
+        // theme too, and the other way round.
+        boolean standard = scheme.equals(ColorSchemes.TESSERA_DARK);
         // The schemes do not include the other colors.
-        var selection = chosen == null ? Color.web(dark ? "#34455e" : "#c5dcf7")
+        var selection = standard ? Color.web("#34455e")
+                : scheme.equals(ColorSchemes.TESSERA_LIGHT) ? Color.web("#c5dcf7")
                 : background.interpolate(foreground, SELECTION);
         var base = TerminalTheme.defaults();
-        // The dark scheme of Tessera uses some of the standard colors.
-        boolean standard = chosen == null && dark;
         return new TerminalTheme(
                 background, foreground,
                 settings.generate()

@@ -1,12 +1,14 @@
 package app.tessera.profile;
 
 import app.tessera.files.FileAccess;
+import app.tessera.settings.TerminalColors;
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.PortForward;
 import app.tessera.ssh.SshHost;
 import app.tessera.vault.Credential;
 import app.tessera.vault.Credential.KeyCredential;
 import app.tessera.vault.Credential.PasswordCredential;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -26,10 +28,14 @@ import java.util.UUID;
  * @param startCommand command typed in each new terminal, or an empty string
  * @param credential credential in the vault, or null. When present, it replaces {@code user},
  *                   {@code auth} and {@code keyFile}, which are not used
+ * @param colors     color scheme of its terminals in both themes, or null for the one in the settings.
+ *                   It is a whole copy. When it is null it is not saved, so that older versions, which
+ *                   do not know it, can still read the hosts
  */
 public record HostProfile(UUID id, String name, String group, String host, int port, String user,
                           AuthMethod auth, String keyFile, UUID jump, UUID credential,
-                          List<PortForward> forwards, Boolean reuse, FileAccess files, String startCommand) {
+                          List<PortForward> forwards, Boolean reuse, FileAccess files, String startCommand,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) TerminalColors colors) {
 
     /** A host without forwarded ports, whose terminals share their connection. */
     public HostProfile(UUID id, String name, String group, String host, int port, String user,
@@ -37,12 +43,12 @@ public record HostProfile(UUID id, String name, String group, String host, int p
         this(id, name, group, host, port, user, auth, keyFile, jump, credential, List.of(), true);
     }
 
-    /** A host that uses SFTP and has no initial command. */
+    /** A host that uses SFTP and has no initial command and no colors of its own. */
     public HostProfile(UUID id, String name, String group, String host, int port, String user,
                        AuthMethod auth, String keyFile, UUID jump, UUID credential,
                        List<PortForward> forwards, Boolean reuse) {
         this(id, name, group, host, port, user, auth, keyFile, jump, credential, forwards, reuse,
-                FileAccess.SFTP, "");
+                FileAccess.SFTP, "", null);
     }
 
     public HostProfile {
@@ -79,7 +85,7 @@ public record HostProfile(UUID id, String name, String group, String host, int p
     /** A different host with the same settings. */
     HostProfile copy(String newName) {
         return new HostProfile(UUID.randomUUID(), newName, group, host, port, user, auth, keyFile, jump,
-                credential, forwards, reuse, files, startCommand);
+                credential, forwards, reuse, files, startCommand, colors);
     }
 
     /** The address, with the user when it does not depend on the vault. */

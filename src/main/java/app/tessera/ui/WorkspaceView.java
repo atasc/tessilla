@@ -4,8 +4,10 @@ import app.tessera.layout.LayoutNode;
 import app.tessera.layout.Layouts;
 import app.tessera.layout.PaneId;
 import app.tessera.layout.Side;
+import app.tessera.settings.ColorSettings;
 import app.tessera.settings.Command;
 import app.tessera.settings.Settings;
+import app.tessera.settings.TerminalColors;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.TerminalSession;
 import app.tessera.workspace.SavedWorkspace;
@@ -64,6 +66,9 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     private final Map<Command, Button> buttons = new EnumMap<>(Command.class);
 
     private Appearance appearance;
+    private ColorSettings colors = ColorSettings.DEFAULT;
+    /** Color schemes of the sessions that have their own, by the key of their factory. */
+    private Map<String, TerminalColors> schemes = Map.of();
     private Workspace workspace = Workspace.EMPTY;
     private Runnable onChange = () -> { };
     private FileTools fileTools;
@@ -134,7 +139,8 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     /** Changes appearance and shortcuts, also for the open terminals. Call it after adding the commands. */
     public void apply(Settings settings) {
         appearance = Appearance.of(settings.fontFamily(), settings.fontSize(), settings.colors());
-        frames.values().forEach(frame -> frame.terminal().setAppearance(appearance));
+        colors = settings.colors();
+        updateAppearance();
         shortcuts.setShortcuts(settings.shortcuts());
         buttons.forEach((command, button) -> {
             var shortcut = settings.shortcuts().get(command);
@@ -143,6 +149,27 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
                     .filter(text -> !text.isEmpty()).collect(Collectors.joining(" - "));
             button.setTooltip(tooltip.isEmpty() ? null : new Tooltip(tooltip));
         });
+    }
+
+    /**
+     * Changes which sessions have their own color scheme, also for the open terminals.
+     *
+     * @param schemes schemes by the key of the sessions; the other ones use the scheme of the settings
+     */
+    public void setSchemes(Map<String, TerminalColors> schemes) {
+        if (!schemes.equals(this.schemes)) {
+            this.schemes = Map.copyOf(schemes);
+            updateAppearance();
+        }
+    }
+
+    private void updateAppearance() {
+        frames.values().forEach(frame -> frame.terminal().setAppearance(appearanceOf(frame.factory())));
+    }
+
+    private Appearance appearanceOf(TerminalSession.Factory factory) {
+        var scheme = schemes.get(factory.key());
+        return scheme == null ? appearance : appearance.withColors(colors.withScheme(scheme));
     }
 
     /** Lets the panes of remote sessions show their files and their ports. */
@@ -360,7 +387,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     }
 
     private void createFrame(PaneId pane, TerminalSession.Factory factory) {
-        addFrame(pane, factory, new TerminalPane(factory, appearance, () -> closePane(pane)));
+        addFrame(pane, factory, new TerminalPane(factory, appearanceOf(factory), () -> closePane(pane)));
     }
 
     private void addFrame(PaneId pane, TerminalSession.Factory factory, TerminalPane terminal) {
@@ -425,7 +452,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         detached.panes().forEach((pane, moved) -> {
             // From now on, the terminal belongs to this window.
             moved.terminal().setOnCloseRequest(() -> closePane(pane));
-            moved.terminal().setAppearance(appearance);
+            moved.terminal().setAppearance(appearanceOf(moved.factory()));
             addFrame(pane, moved.factory(), moved.terminal());
         });
         apply(workspace.addTab(detached.tab()));

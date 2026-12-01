@@ -6,12 +6,14 @@ import app.tessera.profile.KeyFolder;
 import app.tessera.files.PartialFiles;
 import app.tessera.files.Places;
 import app.tessera.profile.CollapsedGroups;
+import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
 import app.tessera.profile.RouteResolver;
 import app.tessera.profile.SessionCatalog;
 import app.tessera.settings.Command;
 import app.tessera.settings.Settings;
 import app.tessera.settings.SettingsStore;
+import app.tessera.settings.TerminalColors;
 import app.tessera.ssh.SshEnvironment;
 import app.tessera.storage.DocumentsFolder;
 import app.tessera.sync.CloudSync;
@@ -60,8 +62,10 @@ import java.time.Duration;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /** Application entry point: creates the services and the main windows. */
 public final class TesseraApp extends Application {
@@ -88,6 +92,8 @@ public final class TesseraApp extends Application {
     private final SettingsStore settingsStore = new SettingsStore(SettingsStore.defaultFile());
     private final Themes themes = new Themes();
     private Settings settings = Settings.DEFAULT;
+    /** Color schemes of the hosts that have their own, by the key of their sessions. */
+    private Map<String, TerminalColors> schemes = Map.of();
     private final CloudSync cloudSync =
             new CloudSync(SyncStore.ofUser(), vault, new AppData(), Platform::runLater);
     private Stage settingsWindow;
@@ -116,6 +122,7 @@ public final class TesseraApp extends Application {
         var settingsProblem = loadSettings();
         themes.set(settings.theme());
         autoLock.setLimit(lockAfter(settings));
+        loadSchemes();
         openLayout(stage);
         saveLayout.setOnFinished(_ -> saveLayout());
         mainWindows.forEach(window -> window.workspace().setOnChange(saveLayout::playFromStart));
@@ -138,6 +145,7 @@ public final class TesseraApp extends Application {
         workspace.addShortcut(Command.NEW_WINDOW, () -> windows.open().newTab());
         workspace.addShortcut(Command.QUIT, this::quit);
         workspace.apply(settings);
+        workspace.setSchemes(schemes);
         lock.setDisable(vault.state() != Vault.State.UNLOCKED);
         var vaultChanges = vault.onChange(() -> {
             boolean unlocked = vault.state() == Vault.State.UNLOCKED;
@@ -248,7 +256,7 @@ public final class TesseraApp extends Application {
         ProfileStore store;
         try {
             // Opened every time, so that a file fixed by hand works without a restart.
-            store = ProfileStore.open(ProfileStore.defaultFile());
+            store = openHosts();
         } catch (IOException e) {
             LOG.warn("Could not read the hosts", e);
             showError(owner, "Impossibile leggere gli host salvati",
@@ -260,7 +268,7 @@ public final class TesseraApp extends Application {
         var hosts = new HostsPane(store, collapsedGroups, System.getProperty("user.name"),
                 current -> chooseKey(window, current),
                 () -> chooseTabbyFile(window), vault, Path.of(System.getProperty("user.home")),
-                () -> showCredentials(owner),
+                () -> showCredentials(owner), () -> settings.colors().custom(),
                 (question, action) -> confirm(window, question, action),
                 profiles -> connect(target -> target.openTabs(profiles.stream().map(sessions::saved).toList())),
                 profile -> connect(target -> target.openFiles(sessions.saved(profile))),
@@ -277,6 +285,29 @@ public final class TesseraApp extends Application {
         });
         prepare(window);
         window.show();
+    }
+
+    /** Opens the saved hosts. Their colors are applied now, and after each change. */
+    private ProfileStore openHosts() throws IOException {
+        var store = ProfileStore.open(ProfileStore.defaultFile());
+        store.setOnChange(() -> applySchemes(store.hosts()));
+        applySchemes(store.hosts());
+        return store;
+    }
+
+    private void applySchemes(List<HostProfile> hosts) {
+        schemes = hosts.stream().filter(host -> host.colors() != null)
+                .collect(Collectors.toUnmodifiableMap(SessionCatalog::keyOf, HostProfile::colors));
+        mainWindows.forEach(open -> open.workspace().setSchemes(schemes));
+    }
+
+    /** Without the hosts, their terminals use the general scheme. The window of the hosts shows the problem. */
+    private void loadSchemes() {
+        try {
+            openHosts();
+        } catch (IOException e) {
+            LOG.warn("Could not read the colors of the hosts", e);
+        }
     }
 
     private void showPreferences(Stage owner) {
@@ -365,7 +396,7 @@ public final class TesseraApp extends Application {
 
         @Override
         public ProfileStore hosts() throws IOException {
-            return hostsStore != null ? hostsStore : ProfileStore.open(ProfileStore.defaultFile());
+            return hostsStore != null ? hostsStore : openHosts();
         }
 
         @Override

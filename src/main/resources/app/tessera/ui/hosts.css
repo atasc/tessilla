@@ -104,6 +104,11 @@
     -fx-icon-color: -tessera-success-text;
 }
 
+/* Space below the tabs. */
+.host-tab {
+    -fx-padding: 12 0 0 0;
+}
+
 .form {
     -fx-hgap: 12;
     -fx-vgap: 8;

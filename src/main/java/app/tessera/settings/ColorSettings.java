@@ -37,6 +37,11 @@ public record ColorSettings(TerminalColors light, TerminalColors dark, List<Term
         return new ColorSettings(forDark ? light : scheme, forDark ? scheme : dark, custom, generate, harmonious);
     }
 
+    /** Uses a scheme in both themes. */
+    public ColorSettings withScheme(TerminalColors scheme) {
+        return new ColorSettings(scheme, scheme, custom, generate, harmonious);
+    }
+
     public ColorSettings withCustom(List<TerminalColors> schemes) {
         return new ColorSettings(light, dark, schemes, generate, harmonious);
     }

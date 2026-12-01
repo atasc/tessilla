@@ -368,6 +368,11 @@ e dopo una sospensione.
   - **Palette di 256 colori:** si può generare dai 16 di base, mescolandoli in CIELAB. Con gli schemi
     chiari va dallo scuro al chiaro, come si aspettano i programmi, a meno che sia **armoniosa**. Su tutti
     i 191 schemi, i colori differiscono da quelli di Tabby al massimo di 1 su 255.
+  - **Per ogni host:** la scheda **Colori** del suo modulo può scegliere uno schema, usato in entrambi i
+    temi al posto di quello generale. Si salva una copia completa nell'host, con il resto del modulo, e
+    vale subito anche per i suoi terminali aperti. Si importa da Tabby, anche se viene dal gruppo o dai
+    valori predefiniti. Gli host senza schema non hanno il campo `colors` in `profiles.json`: le versioni
+    che non lo conoscono **rifiutano tutto il file** appena un host ha uno schema.
 - **Cloud:** sincronizza **solo le preferenze**, con un file non cifrato su un server WebDAV. Host,
   credenziali e vault non vengono inviati.
   - Utente e password sono in una credenziale del vault: se è bloccato, la sincronizzazione aspetta.

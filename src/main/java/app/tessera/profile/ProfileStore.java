@@ -44,6 +44,7 @@ public final class ProfileStore {
             .build();
     private final Path file;
     private List<HostProfile> hosts;
+    private Runnable onChange = () -> { };
 
     private ProfileStore(Path file) {
         this.file = file;
@@ -59,6 +60,11 @@ public final class ProfileStore {
         var store = new ProfileStore(file);
         store.hosts = store.read();
         return store;
+    }
+
+    /** Sets what to call after each change is saved. */
+    public void setOnChange(Runnable action) {
+        onChange = action;
     }
 
     public List<HostProfile> hosts() {
@@ -158,6 +164,7 @@ public final class ProfileStore {
         validate(sorted);
         PrivateFile.replace(file, format(sorted));
         hosts = sorted;
+        onChange.run();
     }
 
     /** The hosts as they are saved. */

@@ -108,6 +108,42 @@ class TabbyConfigTest {
     }
 
     @Test
+    void importsTheColorsOfEachHost() throws Exception {
+        var sixteen = "['#000000', '#AA0000'" + ", '#00aa00'".repeat(14) + "]";
+        var scheme = "{name: %s, foreground: '#E0DEF4', background: '#232136', cursor: '#59546d', colors: "
+                + sixteen + "}";
+        var result = read("""
+                profileDefaults: {ssh: {terminalColorScheme: %s}}
+                groups:
+                  - {id: g, name: Gruppo, defaults: {ssh: {terminalColorScheme: %s}}}
+                profiles:
+                  - {type: ssh, name: suo, group: g, terminalColorScheme: %s, options: {host: a.test}}
+                  - {type: ssh, name: gruppo, group: g, options: {host: a.test}}
+                  - {type: ssh, name: tutti, options: {host: a.test}}
+                  - {type: ssh, name: nessuno, group: g, terminalColorScheme: null, options: {host: a.test}}
+                  - {type: ssh, name: senza nome, terminalColorScheme: %s, options: {host: a.test}}
+                  - {type: ssh, name: sbagliato, terminalColorScheme: {name: x, colors: [rosso]}, options: {host: a.test}}
+                """.formatted(scheme.formatted("Tutti"), scheme.formatted("Del gruppo"),
+                scheme.formatted("Rose Pine Moon"), scheme.formatted("''")), Optional.empty());
+        assertEquals(List.of("Rose Pine Moon", "Del gruppo", "Tutti", "-", "Schema di Tabby", "-"),
+                result.hosts().stream().map(host -> host.colors().map(colors -> colors.name()).orElse("-")).toList());
+        var own = result.hosts().getFirst().colors().orElseThrow();
+        assertEquals("#e0def4", own.foreground());
+        assertEquals("#232136", own.background());
+        assertEquals("#59546d", own.cursor());
+        assertEquals("#aa0000", own.colors().get(1));
+        assertEquals(List.of(), result.hosts().get(3).notes());
+        assertEquals(List.of("Lo schema colori non è valido: si usa quello delle impostazioni"),
+                result.hosts().get(5).notes());
+
+        var store = ProfileStore.open(directory.resolve("colors.json"));
+        new HostImporter(store, TestVaults.at(directory.resolve("colors-vault.json")))
+                .save(result.hosts(), result.hosts(), false);
+        assertEquals(own, store.hosts().stream().filter(host -> host.name().equals("suo")).findFirst()
+                .orElseThrow().colors());
+    }
+
+    @Test
     void leavesOutHostsThatWouldConnectInAnotherWay() throws Exception {
         var result = read("""
                 ssh: {connections: [{name: vecchia}]}

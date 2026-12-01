@@ -266,7 +266,7 @@ class CredentialsPaneTest {
                 null, saved.id());
         vault.lock();
         var editor = get(() -> new HostEditor(host, List.of(host), "anna", _ -> Optional.empty(),
-                vault::credentials, () -> { }));
+                vault::credentials, () -> { }, List.of()));
         run(() -> stage.setScene(themes.install(new Scene(editor, 620, 520))));
         var combo = get(() -> (ComboBox<?>) editor.lookup("#host-credential"));
         assertEquals("Credenziale associata (vault bloccato)", label(combo));

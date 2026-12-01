@@ -25,6 +25,28 @@ class ProfileStoreTest {
     Path directory;
 
     @Test
+    void savesColorsAndTellsWhenTheHostsChange() throws Exception {
+        var file = directory.resolve("colors.json");
+        var store = ProfileStore.open(file);
+        var seen = new java.util.ArrayList<Integer>();
+        store.setOnChange(() -> seen.add(store.hosts().size()));
+        var colors = app.tessera.terminal.ColorSchemes.TESSERA_LIGHT;
+        var host = new HostProfile(UUID.randomUUID(), "web", "", "web.test", 22, "anna", AuthMethod.AUTO, "",
+                null, null, List.of(), true, app.tessera.files.FileAccess.SFTP, "", colors);
+        store.save(host);
+        assertEquals(List.of(host), ProfileStore.open(file).hosts());
+        assertEquals(colors, ProfileStore.open(file).hosts().getFirst().colors());
+        store.delete(host.id());
+        assertEquals(List.of(1, 0), seen);
+
+        // A wrong color must not be accepted, as for every other value.
+        store.save(host);
+        java.nio.file.Files.writeString(file, java.nio.file.Files.readString(file)
+                .replace(colors.background(), "rosso"));
+        assertThrows(java.io.IOException.class, () -> ProfileStore.open(file));
+    }
+
+    @Test
     void savesAndReloadsSortedHostsWithPrivatePermissions() throws Exception {
         var file = directory.resolve("config/tessera/profiles.json");
         var store = ProfileStore.open(file);
