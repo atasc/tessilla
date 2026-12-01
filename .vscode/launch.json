@@ -6,7 +6,9 @@
             "name": "Tessera",
             "request": "launch",
             "mainClass": "app.tessera.TesseraApp",
-            "projectName": "${workspaceFolderBasename}",
+            // Without "projectName", Run and Debug above the main method use this configuration too. Otherwise
+            // VS Code compares the name before it replaces variables, and adds a configuration without options.
+
             // Before the others, because only Gradle fills in the version.
             "classPaths": ["${workspaceFolder}/build/resources/main", "$Auto"],
             // Written by the task below with the same options that Gradle uses.
