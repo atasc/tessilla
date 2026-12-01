@@ -1,5 +1,6 @@
 package app.tessera.ui;
 
+import app.tessera.files.Places.Favorites;
 import app.tessera.files.RemoteFile;
 import app.tessera.files.Transfer.Conflict;
 import javafx.event.ActionEvent;
@@ -16,6 +17,7 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -80,6 +82,40 @@ public final class WindowFileDialogs implements FileDialogs {
             }
         });
         dialog.setResultConverter(type -> type == accept ? form.toChange() : null);
+        return dialog.showAndWait();
+    }
+
+    @Override
+    public Optional<String> editFavorites(Favorites current, boolean local, String here, SaveFavorites save) {
+        var editor = new FavoritesEditor(current, local, here);
+        var open = new ButtonType("Salva e apri", ButtonBar.ButtonData.OTHER);
+        var accept = new ButtonType("Salva", ButtonBar.ButtonData.OK_DONE);
+        var dialog = new Dialog<String>();
+        dialog.initOwner(owner.get());
+        var pane = dialog.getDialogPane();
+        themes.install(pane.getScene());
+        dialog.setTitle("Preferiti - Tessera");
+        dialog.setHeaderText(local ? "Preferiti di questo computer" : "Preferiti del server");
+        dialog.setResizable(true);
+        pane.setContent(editor);
+        pane.getButtonTypes().setAll(open, accept, new ButtonType("Annulla", ButtonBar.ButtonData.CANCEL_CLOSE));
+        for (var type : List.of(open, accept)) {
+            pane.lookupButton(type).addEventFilter(ActionEvent.ACTION, event -> {
+                try {
+                    save.save(editor.toFavorites());
+                } catch (IOException e) {
+                    editor.showProblem("Preferiti non salvati: " + e.getMessage());
+                    event.consume();
+                }
+            });
+        }
+        var openButton = (Button) pane.lookupButton(open);
+        Runnable update = () -> openButton.setDisable(editor.selected().isEmpty());
+        editor.setOnSelection(update);
+        editor.setOnOpen(openButton::fire);
+        update.run();
+        dialog.setOnShown(_ -> editor.focusFirst());
+        dialog.setResultConverter(type -> type == open ? editor.selected().orElse(null) : null);
         return dialog.showAndWait();
     }
 

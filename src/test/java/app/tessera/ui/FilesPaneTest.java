@@ -23,6 +23,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.TableRow;
 import java.nio.file.attribute.PosixFilePermissions;
 import app.tessera.files.OperationLog;
+import app.tessera.files.Places.Favorites;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -77,6 +78,8 @@ class FilesPaneTest {
         private Optional<String> name = Optional.empty();
         private Optional<Conflict> conflict = Optional.empty();
         private boolean confirmed;
+        private java.util.function.UnaryOperator<Favorites> favorites = current -> current;
+        private Optional<String> toOpen = Optional.empty();
         private Optional<Path> copy = Optional.empty();
         private Optional<AttributeChange> attributes = Optional.empty();
 
@@ -106,6 +109,17 @@ class FilesPaneTest {
                 return real.askName(title, current);
             }
             return name;
+        }
+
+        @Override
+        public Optional<String> editFavorites(Favorites current, boolean onThisComputer, String here,
+                                              SaveFavorites save) {
+            try {
+                save.save(favorites.apply(current));
+                return toOpen;
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
         }
 
         @Override
@@ -825,6 +839,24 @@ class FilesPaneTest {
         awaitNames("vecchi", "nota.txt");
         choosePlace("files-places", "Togli questa cartella dai preferiti");
         assertEquals(List.of(), tools.places().remote(""));
+
+        // The menu follows the chosen order. A folder in both lists is shown only once.
+        answers.favorites = _ -> new Favorites(List.of("/z", "/documenti"), List.of("/documenti", "/etc"));
+        answers.toOpen = Optional.of("/");
+        choosePlace("files-places", "Gestisci preferiti…");
+        awaitNames("documenti", "leggimi");
+        assertEquals(List.of("/z", "/documenti", "/etc"), get(() -> {
+            var button = (PlacesButton) terminal().lookup("#files-places");
+            button.refresh();
+            return button.getItems().stream().map(javafx.scene.control.MenuItem::getText)
+                    .filter(text -> text != null && text.startsWith("/")).toList();
+        }));
+        answers.toOpen = Optional.empty();
+        answers.favorites = current -> new Favorites(current.own().reversed(), List.of());
+        tools.places().setLocal("/tmp", true);
+        choosePlace("local-places", "Gestisci preferiti…");
+        assertEquals(List.of("/tmp", local.toString()), tools.places().local());
+        assertEquals(List.of("/documenti", "/etc"), tools.places().favorites("").shared());
 
         press("files-close");
         await("not remembered", () -> tools.places().lastLocal("").equals(Optional.of(local.toString())));

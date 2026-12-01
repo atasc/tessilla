@@ -4,6 +4,7 @@ import app.tessera.files.FilesException;
 import app.tessera.files.LocalFile;
 import app.tessera.files.LocalFiles;
 import app.tessera.files.OperationLog;
+import app.tessera.files.Places.Favorites;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -79,15 +80,20 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
         path.setOnAction(_ -> openTyped());
         var favorites = new PlacesButton("local-places", new PlacesButton.Store() {
             @Override
-            public List<String> load() throws IOException {
-                return tools.places().local();
+            public Favorites load() throws IOException {
+                return new Favorites(tools.places().local(), List.of());
             }
 
             @Override
             public void set(String folder, boolean favorite) throws IOException {
                 tools.places().setLocal(folder, favorite);
             }
-        }, () -> folder == null ? "" : folder.toString(), chosen -> open(Path.of(chosen)),
+
+            @Override
+            public void replace(Favorites before, Favorites after) throws IOException {
+                tools.places().replaceLocal(before.own(), after.own());
+            }
+        }, dialogs, true, () -> folder == null ? "" : folder.toString(), chosen -> open(Path.of(chosen)),
                 () -> FilesPane.type(path), onMessage);
         bar = new FolderBar("local", favorites, chosen -> open(Path.of(chosen)), this::goUp,
                 () -> open(home()), this::refresh);
