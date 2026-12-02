@@ -19,6 +19,8 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +41,7 @@ final class ExternalEdits implements AutoCloseable {
     /** Larger files would take long to compare at every check. */
     static final int MAX_BYTES = 64 * 1024 * 1024;
     private static final Duration CHECK_EVERY = Duration.seconds(1);
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     /** Where the copies are, and where their changes go. */
     interface Host {
@@ -48,6 +51,9 @@ final class ExternalEdits implements AutoCloseable {
         OperationLog log();
 
         void showProblem(String problem);
+
+        /** Shows what is happening to the changes, or nothing with an empty text. */
+        void showStatus(Messages.Kind kind, String text);
 
         /** Called after each upload. */
         void saved();
@@ -161,19 +167,25 @@ final class ExternalEdits implements AutoCloseable {
     private void upload(Edit edit, byte[] contents, boolean anyway) {
         edit.uploading = true;
         var current = edit.copy;
+        var name = RemoteFile.visible(current.path());
+        host.showStatus(Messages.Kind.INFO, tr("externalEdits.uploading", name));
         host.request(remote -> save(remote, current, contents, anyway), saved -> {
             edit.uploading = false;
             if (saved.isPresent()) {
                 edit.copy = saved.get();
+                host.showStatus(Messages.Kind.SUCCESS, tr("externalEdits.uploaded", name,
+                        LocalTime.now().format(TIME)));
                 host.saved();
-            } else if (dialogs.confirm(tr("externalEdits.confirmReplace", RemoteFile.visible(current.path())),
-                    tr("textEditorPane.replace"))) {
+            } else if (dialogs.confirm(tr("externalEdits.confirmReplace", name), tr("textEditorPane.replace"))) {
                 upload(edit, contents, true);
+            } else {
+                host.showStatus(Messages.Kind.WARNING, tr("externalEdits.kept", name));
             }
         }, problem -> {
             edit.uploading = false;
+            host.showStatus(Messages.Kind.INFO, "");
             // The changes stay in the copy: the next time the program saves it, they are uploaded again.
-            host.showProblem(tr("externalEdits.notSaved", RemoteFile.visible(current.path()), problem));
+            host.showProblem(tr("externalEdits.notSaved", name, problem));
         });
     }
 
@@ -203,6 +215,7 @@ final class ExternalEdits implements AutoCloseable {
         }
         closed = true;
         checks.stop();
+        host.showStatus(Messages.Kind.INFO, "");
         edits.values().forEach(edit -> scratch.remove(edit.folder));
         edits.clear();
     }
