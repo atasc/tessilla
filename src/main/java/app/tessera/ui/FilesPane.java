@@ -229,11 +229,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         VBox.setVgrow(table, Priority.ALWAYS);
 
         message.setId("files-message");
-        message.setGraphic(Icons.icon(FontAwesomeSolid.EXCLAMATION_TRIANGLE));
-        message.setMaxWidth(Double.MAX_VALUE);
-        message.setWrapText(true);
-        message.setMinHeight(USE_PREF_SIZE);
-        showWhen(message, message.textProperty().isNotEmpty());
+        Messages.message(message, Messages.Kind.ERROR);
         var transferList = new ScrollPane(rows);
         transferList.setFitToWidth(true);
         transferList.setId("files-transfers");

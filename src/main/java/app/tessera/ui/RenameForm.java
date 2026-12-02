@@ -47,8 +47,7 @@ final class RenameForm extends VBox {
         preview.setPrefSize(560, 260);
         VBox.setVgrow(preview, Priority.ALWAYS);
         status.setId("rename-status");
-        status.setWrapText(true);
-        status.setMinHeight(USE_PREF_SIZE);
+        Messages.message(status, Messages.Kind.INFO);
         var fields = new GridPane(12, 6);
         fields.addRow(0, new Label(tr("renameForm.find")), find);
         fields.addRow(1, new Label(tr("renameForm.replacement")), replacement);
@@ -78,10 +77,11 @@ final class RenameForm extends VBox {
             long changed = changes.stream().filter(BatchRename.Change::changes).count();
             long wrong = changes.stream().filter(change -> !change.problem().isEmpty()).count();
             valid.set(changed > 0 && wrong == 0);
-            status.setText(wrong > 0 ? tr("renameForm.wrong", wrong) : tr("renameForm.changed", changed));
+            Messages.show(status, wrong > 0 ? Messages.Kind.ERROR : Messages.Kind.INFO,
+                    wrong > 0 ? tr("renameForm.wrong", wrong) : tr("renameForm.changed", changed));
         } catch (IllegalArgumentException e) {
             valid.set(false);
-            status.setText(e.getMessage());
+            Messages.show(status, Messages.Kind.ERROR, e.getMessage());
         }
     }
 

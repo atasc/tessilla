@@ -50,8 +50,7 @@ final class ForwardsPane extends VBox {
         scroll.setFitToWidth(true);
         VBox.setVgrow(scroll, Priority.ALWAYS);
         message.setId("forwards-message");
-        message.getStyleClass().add("problem-text");
-        message.managedProperty().bind(message.textProperty().isNotEmpty());
+        Messages.message(message, Messages.Kind.ERROR);
         getChildren().addAll(top,
                 wrapped(tr("forwardsPane.help")),
                 scroll, form, message, button(tr("forwardsPane.open"), "forwards-start", this::add));

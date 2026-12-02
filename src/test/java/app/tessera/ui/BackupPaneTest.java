@@ -157,6 +157,7 @@ class BackupPaneTest {
         press("export-button");
         assertEquals("", text("backup-error"));
         assertTrue(text("backup-notice").startsWith("Backup salvato"));
+        Fx.save(Fx.snapshot(pane), "backup-saved");
         try (var files = Files.list(directory)) {
             assertEquals(2, files.filter(path -> path.toString().endsWith(".tessera-backup")).count());
         }
@@ -165,6 +166,7 @@ class BackupPaneTest {
         press("import-button");
         assertTrue(text("backup-error").contains("non è un backup"), text("backup-error"));
         assertEquals("", text("backup-notice"));
+        Fx.save(Fx.snapshot(pane), "backup-error");
     }
 
     private CheckBox choice(String id) {

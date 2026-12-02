@@ -91,10 +91,7 @@ public final class ColorsPane extends BorderPane {
         listPage = new VBox(8, generate, harmonious, new HBox(light, dark), header, currentPreview, schemes);
 
         error.setId("colors-error");
-        error.getStyleClass().add("form-error");
-        error.setWrapText(true);
-        error.setMinHeight(USE_PREF_SIZE);
-        error.managedProperty().bind(error.textProperty().isNotEmpty());
+        Messages.message(error, Messages.Kind.ERROR);
         getStyleClass().addAll("hosts-pane", "colors-pane");
         getStylesheets().add(HostsPane.class.getResource("hosts.css").toExternalForm());
         setBottom(error);

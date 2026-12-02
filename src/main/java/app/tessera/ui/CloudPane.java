@@ -106,8 +106,8 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
 
         status.setId("sync-status");
         error.setId("sync-error");
-        error.getStyleClass().add("form-error");
-        error.managedProperty().bind(error.textProperty().isNotEmpty());
+        Messages.message(error, Messages.Kind.ERROR);
+        Messages.message(status, Messages.Kind.INFO);
         var save = button(tr("common.save"), "sync-save", this::save);
         var spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -154,7 +154,12 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
 
     private void showStatus() {
         var current = sync.status();
-        status.setText(current.message());
+        Messages.show(status, switch (current.state()) {
+            case DONE -> Messages.Kind.SUCCESS;
+            case CONFLICT, LOCKED -> Messages.Kind.WARNING;
+            case FAILED -> Messages.Kind.ERROR;
+            case IDLE, RUNNING -> Messages.Kind.INFO;
+        }, current.message());
         boolean configured = sync.config().isPresent();
         boolean running = current.state() == State.RUNNING;
         boolean conflict = current.state() == State.CONFLICT;
