@@ -53,6 +53,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Drives the real interface with real shells. Events are sent to the test window only. */
@@ -669,15 +670,7 @@ class WorkspaceViewTest {
         sendLine(pane, "clear; printf 'https://menu.test/x?a=1\\n%s\\n' LINK\"\"END");
         assertTrue(Fx.waitUntil(() -> occurrences(pane, "LINKEND") == 1, 5_000));
         // After "clear", the link is on the first row.
-        run(() -> {
-            var terminal = terminalOf(pane);
-            var sample = new javafx.scene.text.Text("MMMMMMMMMM");
-            sample.setFont(terminal.getFont());
-            double height = terminal.getHeight() / terminal.getTerminalSize().rows();
-            var point = terminal.localToScene(3.5 * sample.getLayoutBounds().getWidth() / 10, height / 2);
-            input.send(terminal, new MouseEvent(MouseEvent.MOUSE_MOVED, point.getX(), point.getY(), 0, 0,
-                        MouseButton.NONE, 0, false, false, false, false, false, false, false, false, false, true, null));
-        });
+        moveOnFirstRow(pane);
         assertTrue(Fx.waitUntil(() -> get(() -> view.frame(pane).terminal().hoveredLink().isPresent()), 5_000),
                 "the link is not under the mouse");
         setClipboard("");
@@ -685,6 +678,29 @@ class WorkspaceViewTest {
         assertEquals("https://menu.test/x?a=1", clipboard());
         choose(() -> view.terminalMenu(pane).getItems(), "Apri link");
         assertEquals(List.of("https://menu.test/x?a=1"), opened);
+
+        // Also when the program uses the mouse, as Claude Code does: GhosttyFX then shows no links.
+        sendLine(pane, "printf '\\e[?1000h'; cat");
+        assertTrue(Fx.waitUntil(() -> get(() -> terminalOf(pane).isMouseTrackingEnabled()), 5_000));
+        // GhosttyFX forgets the link when the mouse moves again.
+        moveOnFirstRow(pane);
+        assertNull(Fx.call(() -> terminalOf(pane).getHoveredLink()));
+        setClipboard("");
+        choose(() -> view.terminalMenu(pane).getItems(), "Copia link");
+        assertEquals("https://menu.test/x?a=1", clipboard());
+    }
+
+    /** Moves the mouse on the fourth column of the first row. */
+    private void moveOnFirstRow(PaneId pane) throws Exception {
+        run(() -> {
+            var terminal = terminalOf(pane);
+            var sample = new javafx.scene.text.Text("MMMMMMMMMM");
+            sample.setFont(terminal.getFont());
+            double height = terminal.getHeight() / terminal.getTerminalSize().rows();
+            var point = terminal.localToScene(3.5 * sample.getLayoutBounds().getWidth() / 10, height / 2);
+            input.send(terminal, new MouseEvent(MouseEvent.MOUSE_MOVED, point.getX(), point.getY(), 0, 0,
+                    MouseButton.NONE, 0, false, false, false, false, false, false, false, false, false, true, null));
+        });
     }
 
     @Test

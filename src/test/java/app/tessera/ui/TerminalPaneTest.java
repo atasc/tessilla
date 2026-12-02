@@ -301,11 +301,34 @@ class TerminalPaneTest {
             awaitText("https://example.test/login?code=1");
             assertTrue(Fx.waitUntil(() -> Files.exists(captured) && tracking(), 5_000), "the program uses the mouse");
 
-            // Without Shift, the program gets the click.
-            click(3, false);
-            assertTrue(Fx.waitUntil(() -> read(captured).contains("\u001b[<0;4;1M"), 5_000), read(captured));
+            // Without Shift, the program gets the clicks, except those on a link, which opens.
+            click(36, false);
+            // The columns of the test are approximate: only the row and the button matter.
+            assertTrue(Fx.waitUntil(() -> read(captured).matches("(?s).*\u001b\\[<0;\\d+;1M.*"), 5_000),
+                    read(captured));
             int seen = read(captured).length();
             assertEquals(List.of(), opened);
+            assertTrue(TerminalLinks.available(), "GhosttyFX has changed: see TerminalLinks");
+            mouse(MouseEvent.MOUSE_MOVED, 3, false, 0);
+            assertEquals(Optional.of("https://example.test/login?code=1"), Fx.call(() -> pane.hoveredLink()));
+            assertTrue(Fx.waitUntil(() -> {
+                try {
+                    return Fx.call(() -> pane.view().getCursor()) == javafx.scene.Cursor.HAND;
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }, 5_000), "the pointer must show the link");
+            click(3, false);
+            assertEquals(List.of("https://example.test/login?code=1"), opened);
+            // A drag that starts on the link opens nothing, and does not reach the program either.
+            mouse(MouseEvent.MOUSE_PRESSED, 3, false, 1);
+            mouse(MouseEvent.MOUSE_DRAGGED, 36, false, 1);
+            mouse(MouseEvent.MOUSE_RELEASED, 36, false, 1);
+            mouse(MouseEvent.MOUSE_MOVED, 36, false, 0);
+            assertEquals(Optional.empty(), Fx.call(() -> pane.hoveredLink()));
+            Thread.sleep(200);
+            assertEquals(seen, read(captured).length(), "the program saw the click on the link: " + read(captured));
+            opened.clear();
 
             fxKey(KeyEvent.KEY_PRESSED, KeyCode.SHIFT, false);
             assertTrue(Fx.waitUntil(() -> !tracking(), 5_000), "Shift must give the mouse to the terminal");
