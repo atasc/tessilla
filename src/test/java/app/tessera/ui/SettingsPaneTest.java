@@ -10,6 +10,7 @@ import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -87,6 +88,19 @@ class SettingsPaneTest {
         run(() -> ((Button) pane.lookup("#save-settings")).fire());
         assertEquals("", Fx.call(() -> ((Label) pane.lookup("#settings-error")).getText()));
         assertFalse(Fx.call(pane::isEditing));
+    }
+
+    @Test
+    void choosesWhetherToConfirmClosing() throws Exception {
+        var confirm = Fx.call(() -> (CheckBox) pane.lookup("#settings-confirm-close"));
+        assertTrue(Fx.call(confirm::isSelected));
+        run(() -> confirm.setSelected(false));
+        assertTrue(Fx.call(pane::isEditing));
+        click("save-settings");
+        assertFalse(saved.confirmClose());
+        assertFalse(Fx.call(pane::isEditing));
+        run(() -> pane.load(Settings.DEFAULT));
+        assertTrue(Fx.call(confirm::isSelected));
     }
 
     /** Otherwise the synchronization could replace what the user is writing. */
