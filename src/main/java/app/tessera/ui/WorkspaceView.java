@@ -601,6 +601,12 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         }
 
         var menu = new ContextMenu(copy, paste, new SeparatorMenuItem());
+        terminal.hoveredLink().ifPresent(link -> {
+            var open = item(tr("workspaceView.openLink"), () -> terminal.openLink(link));
+            open.setDisable(!TerminalPane.isWebAddress(link));
+            var copyLink = item(tr("workspaceView.copyLink"), () -> TerminalPane.copyText(link));
+            menu.getItems().addAll(0, List.of(open, copyLink, new SeparatorMenuItem()));
+        });
         if (terminal.canReconnect()) {
             var disconnect = item(tr("workspaceView.disconnect"), terminal::disconnect);
             disconnect.setDisable(!terminal.canDisconnect());

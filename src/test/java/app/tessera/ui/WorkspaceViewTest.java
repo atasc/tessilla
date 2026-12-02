@@ -634,6 +634,35 @@ class WorkspaceViewTest {
     }
 
     @Test
+    void theMenuOpensAndCopiesTheLinkUnderTheMouse() throws Exception {
+        var pane = focused();
+        var opened = new CopyOnWriteArrayList<String>();
+        run(() -> view.frame(pane).terminal().setBrowser(opened::add));
+        assertTrue(Fx.call(() -> view.terminalMenu(pane).getItems().stream()
+                .noneMatch(item -> "Copia link".equals(item.getText()))), "no link under the mouse");
+        // The quotes keep the end mark out of the command, so it appears only once the output is there.
+        sendLine(pane, "clear; printf 'https://menu.test/x?a=1\\n%s\\n' LINK\"\"END");
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "LINKEND") == 1, 5_000));
+        // After "clear", the link is on the first row.
+        run(() -> {
+            var terminal = terminalOf(pane);
+            var sample = new javafx.scene.text.Text("MMMMMMMMMM");
+            sample.setFont(terminal.getFont());
+            double height = terminal.getHeight() / terminal.getTerminalSize().rows();
+            var point = terminal.localToScene(3.5 * sample.getLayoutBounds().getWidth() / 10, height / 2);
+            input.send(terminal, new MouseEvent(MouseEvent.MOUSE_MOVED, point.getX(), point.getY(), 0, 0,
+                        MouseButton.NONE, 0, false, false, false, false, false, false, false, false, false, true, null));
+        });
+        assertTrue(Fx.waitUntil(() -> get(() -> view.frame(pane).terminal().hoveredLink().isPresent()), 5_000),
+                "the link is not under the mouse");
+        setClipboard("");
+        choose(() -> view.terminalMenu(pane).getItems(), "Copia link");
+        assertEquals("https://menu.test/x?a=1", clipboard());
+        choose(() -> view.terminalMenu(pane).getItems(), "Apri link");
+        assertEquals(List.of("https://menu.test/x?a=1"), opened);
+    }
+
+    @Test
     void copiesAndPastesText() throws Exception {
         var pane = focused();
         setClipboard("");

@@ -5,10 +5,13 @@ import app.tessera.files.OperationLog;
 import app.tessera.ssh.PortForwards;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.FinalMessage;
+import app.tessera.terminal.ProgramOutput;
 import app.tessera.terminal.TerminalSession;
 import app.tessera.terminal.UserCancellation;
 import app.tessera.terminal.UserPrompts.Prompt;
 import io.github.vlaaad.ghosttyfx.Terminal;
+import io.github.vlaaad.ghosttyfx.TerminalLink;
+import io.github.vlaaad.ghosttyfx.TerminalLinkMatcher;
 import io.github.vlaaad.ghosttyfx.TerminalState;
 import io.github.vlaaad.ghosttyfx.TerminalView;
 import javafx.application.ColorScheme;
@@ -24,6 +27,8 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextInputControl;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -40,8 +45,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -81,6 +88,8 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private FileTools filesWhenReady;
     private Runnable onCloseRequest;
     private Consumer<ContextMenuEvent> onMenuRequest = _ -> { };
+    /** Receives the web addresses to open. */
+    private Consumer<String> browser = TerminalPane::browse;
     private Appearance appearance;
     private Run run;
     private PromptForm prompt;
@@ -132,6 +141,62 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     /** Changes what the button that closes the pane does, for example in another window. */
     void setOnCloseRequest(Runnable action) {
         onCloseRequest = action;
+    }
+
+    /** Changes how web addresses are opened. For the tests. */
+    void setBrowser(Consumer<String> action) {
+        browser = action;
+    }
+
+    /** The address of the link under the mouse, if there is one. */
+    Optional<String> hoveredLink() {
+        return switch (run.view.getHoveredLink()) {
+            case TerminalLink.Osc8(var target) -> Optional.of(target);
+            case TerminalLink.Regex(_, var match) -> Optional.of(match.group());
+            case null -> Optional.empty();
+        };
+    }
+
+    /**
+     * Opens a web address in the browser. Other kinds of link are ignored: a program could use them to
+     * open local files, or start other programs.
+     */
+    void openLink(String address) {
+        if (isWebAddress(address)) {
+            browser.accept(address);
+        }
+    }
+
+    static boolean isWebAddress(String address) {
+        try {
+            var scheme = URI.create(address).getScheme();
+            return scheme != null && List.of("http", "https").contains(scheme.toLowerCase(Locale.ROOT));
+        } catch (IllegalArgumentException _) {
+            return false;
+        }
+    }
+
+    private static void browse(String address) {
+        Thread.ofPlatform().daemon().name("tessera-open-link").start(() -> {
+            try {
+                var process = new ProcessBuilder("xdg-open", address).redirectErrorStream(true)
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                if (process.waitFor() != 0) {
+                    LOG.warn("xdg-open could not open a link, exit code {}", process.exitValue());
+                }
+            } catch (IOException e) {
+                LOG.warn("Could not open a link", e);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+        });
+    }
+
+    /** Puts a text in the clipboard of the desktop. */
+    static void copyText(String text) {
+        var content = new ClipboardContent();
+        content.putString(text);
+        Clipboard.getSystemClipboard().setContent(content);
     }
 
     /** Changes what opens the menu of the terminal, for example in another window. */
@@ -208,6 +273,74 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
             }
             event.consume();
         });
+    }
+
+    /**
+     * Links open with a click, or with Shift and a click if the program uses the mouse. While Shift is
+     * held, the mouse selects text, as in other terminals, and the program does not see it. The program
+     * gets the mouse back when Shift is released, but not during a click: the end of that click would
+     * reach it alone.
+     */
+    private void installLinksAndSelection(Run current) {
+        var view = current.view;
+        view.setOsc8LinkAction(this::openLink);
+        view.getLinkMatchers().setAll(view.defaultLinkMatchers().stream()
+                .map(matcher -> new TerminalLinkMatcher(matcher.pattern(), match -> openLink(match.group())))
+                .toList());
+        var mouse = new MouseHandover(current);
+        view.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == KeyCode.SHIFT) {
+                mouse.shiftHeld = true;
+                if (view.isMouseTrackingEnabled()) {
+                    mouse.suspend();
+                }
+            }
+        });
+        view.addEventFilter(KeyEvent.KEY_RELEASED, event -> {
+            if (event.getCode() == KeyCode.SHIFT) {
+                mouse.shiftHeld = false;
+                mouse.resumeIfDone();
+            }
+        });
+        view.addEventFilter(MouseEvent.MOUSE_PRESSED, _ -> mouse.buttonHeld = true);
+        // After the terminal has handled the release, which can open a link.
+        view.addEventFilter(MouseEvent.MOUSE_RELEASED, _ -> Platform.runLater(() -> {
+            mouse.buttonHeld = false;
+            mouse.resumeIfDone();
+        }));
+        view.focusedProperty().subscribe(focused -> {
+            if (!focused) {
+                mouse.shiftHeld = false;
+                mouse.buttonHeld = false;
+                mouse.resumeIfDone();
+            }
+        });
+    }
+
+    /** Whether the screen has the mouse instead of the program, and what keeps it there. */
+    private static final class MouseHandover {
+
+        private final Run run;
+        private boolean suspended;
+        private boolean shiftHeld;
+        private boolean buttonHeld;
+
+        private MouseHandover(Run run) {
+            this.run = run;
+        }
+
+        private void suspend() {
+            if (!suspended) {
+                suspended = run.suspendMouse();
+            }
+        }
+
+        private void resumeIfDone() {
+            if (suspended && !shiftHeld && !buttonHeld) {
+                suspended = false;
+                run.resumeMouse();
+            }
+        }
     }
 
     /**
@@ -506,6 +639,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
             }
         });
         installMenu(current.view);
+        installLinksAndSelection(current);
         installReconnect(current.view);
         content.getChildren().setAll(current.view);
     }
@@ -683,6 +817,8 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         private boolean disconnected;
         /** The thread that is opening the session, or null. */
         private Thread opener;
+        /** The output of the session, once it is open. */
+        private volatile ProgramOutput output;
         /** Must stay last: creating it calls {@link #open} on another thread, which uses the other fields. */
         private final TerminalView view = new TerminalView(this::open);
 
@@ -720,7 +856,27 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
                 showForwardProblems(this);
                 openRequestedFiles(this);
             });
-            return withFinalMessage(opened);
+            var watched = new ProgramOutput(withFinalMessage(opened),
+                    text -> Platform.runLater(() -> copyText(text)));
+            output = watched;
+            return watched;
+        }
+
+        /** Returns false if the session is not open. */
+        private boolean suspendMouse() {
+            var current = output;
+            if (current == null) {
+                return false;
+            }
+            current.suspendMouse();
+            return true;
+        }
+
+        private void resumeMouse() {
+            var current = output;
+            if (current != null) {
+                current.resumeMouse();
+            }
         }
 
         private synchronized boolean isCancelled() {

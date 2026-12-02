@@ -301,6 +301,18 @@ processi attivi.
   programma) e `Ctrl+V` di GhosttyFX. Dopo la copia la selezione scompare. Incollare più righe non chiede
   conferma: se la shell non supporta il *bracketed paste*, possono essere eseguite subito.
   Il tasto centrale non incolla. I test usano una clipboard separata da quella del desktop.
+- **Link:** un clic apre gli indirizzi `http` e `https` nel browser (`xdg-open`), anche quelli spezzati su
+  più righe dal terminale e quelli OSC 8. Gli altri link (`file:`, `ssh:`…) non si aprono, perché un
+  programma potrebbe usarli per aprire file locali o avviare programmi. Sopra un link, il tasto destro
+  offre anche **Apri link** e **Copia link**.
+- **Programmi che usano il mouse** (Claude Code, `vim`, `htop`…): finché si tiene premuto `Maiusc`, il mouse
+  torna al terminale e si può selezionare testo, aprire i link o usare il menu. Il programma non riceve
+  quei clic. Al rilascio di `Maiusc`, o del tasto del mouse se è ancora premuto, il programma ritrova la
+  sua modalità. GhosttyFX non ha questa funzione: Tessera disattiva per un momento il mouse nel terminale
+  e lo riattiva, tra una sequenza e l'altra dell'output (`ProgramOutput`).
+- **Copia chiesta dal programma** (OSC 52), per esempio il tasto `c` del login di Claude Code: il testo va
+  negli appunti, al massimo 1 MiB. Le richieste di leggere gli appunti non ricevono risposta, e una
+  richiesta vuota non li svuota.
 - Conferma prima di chiudere un pannello, un tab o la finestra con programmi in esecuzione. Il
   controllo cerca processi figli della shell, anche in background. Non rileva i programmi avviati
   con `exec`, che sostituiscono la shell.
