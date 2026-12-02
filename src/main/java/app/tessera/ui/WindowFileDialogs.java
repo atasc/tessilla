@@ -6,7 +6,7 @@ import app.tessera.files.Places.Favorites;
 import app.tessera.files.RemoteFile;
 import app.tessera.files.Transfer.Conflict;
 import app.tessera.files.WebSite;
-import app.tessera.storage.SaveFolder;
+import app.tessera.storage.LastFolder;
 import javafx.event.ActionEvent;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
@@ -40,36 +40,45 @@ public final class WindowFileDialogs implements FileDialogs {
 
     private final Supplier<Stage> owner;
     private final Themes themes;
-    private final SaveFolder saveFolder;
+    private final LastFolder lastFolder;
 
-    /** Remembers the folder of the last save only while Tessera runs. */
+    /** Remembers the last folder only while Tessera runs. */
     public WindowFileDialogs(Supplier<Stage> owner, Themes themes) {
-        this(owner, themes, new SaveFolder(null));
+        this(owner, themes, new LastFolder(null));
     }
 
     /**
      * @param owner      window in use, which changes when a terminal moves to another one
-     * @param saveFolder where the last file was saved, where the next save dialog opens
+     * @param lastFolder where the user last saved, opened or chose something, where the next dialog opens
      */
-    public WindowFileDialogs(Supplier<Stage> owner, Themes themes, SaveFolder saveFolder) {
+    public WindowFileDialogs(Supplier<Stage> owner, Themes themes, LastFolder lastFolder) {
         this.owner = owner;
         this.themes = themes;
-        this.saveFolder = saveFolder;
+        this.lastFolder = lastFolder;
     }
 
     @Override
     public List<Path> chooseFiles() {
         var chooser = new FileChooser();
         chooser.setTitle(tr("windowFileDialogs.chooseFiles"));
+        lastFolder.last().ifPresent(folder -> chooser.setInitialDirectory(folder.toFile()));
         var files = chooser.showOpenMultipleDialog(owner.get());
-        return files == null ? List.of() : files.stream().map(File::toPath).toList();
+        if (files == null || files.isEmpty()) {
+            return List.of();
+        }
+        var chosen = files.stream().map(File::toPath).toList();
+        lastFolder.rememberFile(chosen.getFirst());
+        return chosen;
     }
 
     @Override
     public Optional<Path> chooseFolder(String title) {
         var chooser = new DirectoryChooser();
         chooser.setTitle(title);
-        return Optional.ofNullable(chooser.showDialog(owner.get())).map(File::toPath);
+        lastFolder.last().ifPresent(folder -> chooser.setInitialDirectory(folder.toFile()));
+        var chosen = Optional.ofNullable(chooser.showDialog(owner.get())).map(File::toPath);
+        chosen.ifPresent(lastFolder::rememberFolder);
+        return chosen;
     }
 
     @Override
@@ -77,9 +86,9 @@ public final class WindowFileDialogs implements FileDialogs {
         var chooser = new FileChooser();
         chooser.setTitle(tr("windowFileDialogs.saveCopy"));
         chooser.setInitialFileName(name);
-        saveFolder.last().ifPresent(folder -> chooser.setInitialDirectory(folder.toFile()));
+        lastFolder.last().ifPresent(folder -> chooser.setInitialDirectory(folder.toFile()));
         var chosen = Optional.ofNullable(chooser.showSaveDialog(owner.get())).map(File::toPath);
-        chosen.ifPresent(saveFolder::remember);
+        chosen.ifPresent(lastFolder::rememberFile);
         return chosen;
     }
 

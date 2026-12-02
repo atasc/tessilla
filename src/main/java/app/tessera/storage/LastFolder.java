@@ -13,13 +13,14 @@ import java.nio.file.Path;
 import java.util.Optional;
 
 /**
- * Folder where the user last saved a file, where the next save dialog opens, also after a restart.
+ * Folder where the user last saved, opened or chose something, where the next file dialog opens,
+ * also after a restart.
  * It only saves a few clicks, so a damaged file is ignored and replaced, and a failed save is
  * forgotten when the process ends. Use on one thread only.
  */
-public final class SaveFolder {
+public final class LastFolder {
 
-    private static final Logger LOG = LoggerFactory.getLogger(SaveFolder.class);
+    private static final Logger LOG = LoggerFactory.getLogger(LastFolder.class);
     private static final int VERSION = 1;
     private static final long MAX_FILE_BYTES = 64 * 1024;
 
@@ -36,14 +37,14 @@ public final class SaveFolder {
     private Path folder;
 
     /** @param file where the folder is kept, or null to keep it only while Tessera runs */
-    public SaveFolder(Path file) {
+    public LastFolder(Path file) {
         this.file = file;
         load();
     }
 
     /** File in the user's state directory. */
     public static Path defaultFile() {
-        return UserDirectories.state().resolve("save-folder.json");
+        return UserDirectories.state().resolve("last-folder.json");
     }
 
     /** The last folder, if it still exists. */
@@ -51,13 +52,21 @@ public final class SaveFolder {
         return Optional.ofNullable(folder).filter(Files::isDirectory);
     }
 
-    /** Remembers the folder of a file the user chose to save. */
-    public void remember(Path saved) {
-        var parent = saved.toAbsolutePath().getParent();
-        if (parent == null || parent.equals(folder)) {
+    /** Remembers the folder of a file the user chose to save or open. */
+    public void rememberFile(Path chosen) {
+        var parent = chosen.toAbsolutePath().getParent();
+        if (parent != null) {
+            rememberFolder(parent);
+        }
+    }
+
+    /** Remembers a folder the user chose. */
+    public void rememberFolder(Path chosen) {
+        var absolute = chosen.toAbsolutePath();
+        if (absolute.equals(folder)) {
             return;
         }
-        folder = parent;
+        folder = absolute;
         save();
     }
 
@@ -79,7 +88,7 @@ public final class SaveFolder {
             }
             folder = saved;
         } catch (IOException | JacksonException | IllegalArgumentException e) {
-            LOG.warn("Ignoring the folder of the last save: {}", e.getClass().getSimpleName());
+            LOG.warn("Ignoring the last folder: {}", e.getClass().getSimpleName());
         }
     }
 
@@ -90,7 +99,7 @@ public final class SaveFolder {
         try {
             PrivateFile.replace(file, json.writeValueAsBytes(new Contents(VERSION, folder.toString())));
         } catch (IOException e) {
-            LOG.warn("Could not save the folder of the last save: {}", e.getClass().getSimpleName());
+            LOG.warn("Could not save the last folder: {}", e.getClass().getSimpleName());
         }
     }
 }
