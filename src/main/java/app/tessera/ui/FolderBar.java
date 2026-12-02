@@ -27,6 +27,8 @@ final class FolderBar extends HBox {
 
     private final StringProperty folder = new SimpleStringProperty("");
     private final MenuButton current = new MenuButton();
+    private final FolderHistory history = new FolderHistory();
+    private final Consumer<String> onOpen;
 
     /**
      * @param side   start of the identifiers of the buttons
@@ -35,6 +37,7 @@ final class FolderBar extends HBox {
      */
     FolderBar(String side, PlacesButton places, Consumer<String> onOpen, Runnable onUp, Runnable onHome,
               Runnable onRefresh) {
+        this.onOpen = onOpen;
         current.setId(side + "-folder");
         current.setGraphic(Icons.icon(FontAwesomeSolid.FOLDER, "folder-icon"));
         current.setMnemonicParsing(false);
@@ -47,6 +50,11 @@ final class FolderBar extends HBox {
         folder.subscribe(path -> current.getItems().setAll(chain(path).stream()
                 .map(target -> item(target, target.equals(path), onOpen)).toList()));
 
+        var back = Icons.button(FontAwesomeSolid.ARROW_LEFT, side + "-back", tr("folderBar.back"), this::back);
+        var forward = Icons.button(FontAwesomeSolid.ARROW_RIGHT, side + "-forward", tr("folderBar.forward"),
+                this::forward);
+        back.disableProperty().bind(history.canGoBackProperty().not());
+        forward.disableProperty().bind(history.canGoForwardProperty().not());
         var up = Icons.button(FontAwesomeSolid.LEVEL_UP_ALT, side + "-up", tr("folderBar.up"), onUp);
         var root = Icons.button(FontAwesomeSolid.HDD, side + "-root", tr("folderBar.root"),
                 () -> onOpen.accept(ROOT));
@@ -58,7 +66,7 @@ final class FolderBar extends HBox {
         setAlignment(Pos.CENTER_LEFT);
         setSpacing(4);
         getStyleClass().add("folder-bar");
-        getChildren().addAll(current, places, space, up, root,
+        getChildren().addAll(current, places, space, back, forward, up, root,
                 Icons.button(FontAwesomeSolid.HOME, side + "-home", tr("folderBar.home"), onHome),
                 Icons.button(FontAwesomeSolid.SYNC_ALT, side + "-refresh", tr("folderBar.refresh"), onRefresh));
     }
@@ -66,6 +74,17 @@ final class FolderBar extends HBox {
     /** Shows the open folder, or nothing if the path is empty. */
     void show(String path) {
         folder.set(path);
+        history.opened(path);
+    }
+
+    /** Opens the folder that was open before the current one, if there is one. */
+    void back() {
+        history.back().ifPresent(onOpen);
+    }
+
+    /** Opens again the folder left by going back, if there is one. */
+    void forward() {
+        history.forward().ifPresent(onOpen);
     }
 
     /** Whether there is a folder above the given one. */
