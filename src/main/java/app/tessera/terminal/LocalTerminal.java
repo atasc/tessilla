@@ -23,7 +23,10 @@ public final class LocalTerminal implements TerminalSession {
 
     private static final LazyConstant<List<String>> DEFAULT_SHELL = LazyConstant.of(() -> {
         var shell = System.getenv("SHELL");
-        return List.of(shell == null || shell.isBlank() ? "/bin/sh" : shell);
+        var program = shell == null || shell.isBlank() ? "/bin/sh" : shell;
+        // On macOS terminals start a login shell: an app opened from the Finder gets only a short PATH,
+        // which the login files (path_helper in /etc/zprofile) complete.
+        return System.getProperty("os.name", "").startsWith("Mac") ? List.of(program, "-l") : List.of(program);
     });
 
     private final PtyProcess process;
