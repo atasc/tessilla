@@ -477,7 +477,7 @@ class WorkspaceViewTest {
     }
 
     @Test
-    void rightClickOpensTheMenuUnlessTheProgramUsesTheMouse() throws Exception {
+    void rightClickAlwaysOpensTheMenu() throws Exception {
         split(Side.RIGHT);
         var pane = Fx.call(() -> view.workspace().panes().findFirst().orElseThrow());
         rightClick(pane, false);
@@ -493,9 +493,34 @@ class WorkspaceViewTest {
         // The terminal shows the escape code of each click that the program receives.
         assertEquals(0, occurrences(pane, "[<"), "the program received the click for the menu");
 
+        // With a real keyboard, Shift arrives before the click and gives the mouse to the terminal first.
+        run(() -> input.send(terminalOf(pane), keyEvent(KeyEvent.KEY_PRESSED, KeyCode.SHIFT, KeyEvent.CHAR_UNDEFINED,
+                false, true, false)));
+        assertTrue(Fx.waitUntil(() -> !get(() -> terminalOf(pane).isMouseTrackingEnabled()), 5_000));
+        rightClick(pane, true);
+        assertTrue(closeMenu(), "no menu with the Shift key held");
+        run(() -> input.send(terminalOf(pane), keyEvent(KeyEvent.KEY_RELEASED, KeyCode.SHIFT, KeyEvent.CHAR_UNDEFINED,
+                false, false, false)));
+        assertTrue(Fx.waitUntil(() -> get(() -> terminalOf(pane).isMouseTrackingEnabled()), 5_000));
+        Thread.sleep(300);
+        assertEquals(0, occurrences(pane, "[<"), "the program received the click for the menu");
+
+        // Also without Shift: programs such as Claude Code have no use for the right button.
         rightClick(pane, false);
-        assertFalse(closeMenu(), "the click belongs to the program");
-        assertTrue(Fx.waitUntil(() -> occurrences(pane, "[<2;") > 0, 5_000), "click not received");
+        assertTrue(closeMenu(), "no menu in a program that uses the mouse");
+        assertFocused(pane);
+        // Other buttons still reach the program.
+        run(() -> {
+            var node = terminalOf(pane);
+            var point = inNodeNow(node, 0.5, 0.5);
+            for (var type : List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED)) {
+                input.send(node, new MouseEvent(type, point.getX(), point.getY(), point.getX(), point.getY(),
+                        MouseButton.PRIMARY, 1, false, false, false, false, type == MouseEvent.MOUSE_PRESSED,
+                        false, false, false, false, true, null));
+            }
+        });
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "[<0;") > 0, 5_000), "left click not received");
+        assertEquals(0, occurrences(pane, "[<2;"), "the program received a right click");
     }
 
     /** JavaFX keeps a menu open when the click is on the node that opened it, here the whole terminal. */
