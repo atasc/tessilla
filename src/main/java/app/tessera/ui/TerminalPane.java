@@ -10,7 +10,6 @@ import app.tessera.terminal.TerminalSession;
 import app.tessera.terminal.UserCancellation;
 import app.tessera.terminal.UserPrompts.Prompt;
 import io.github.vlaaad.ghosttyfx.Terminal;
-import io.github.vlaaad.ghosttyfx.TerminalLink;
 import io.github.vlaaad.ghosttyfx.TerminalLinkMatcher;
 import io.github.vlaaad.ghosttyfx.TerminalState;
 import io.github.vlaaad.ghosttyfx.TerminalView;
@@ -22,7 +21,9 @@ import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.event.EventTarget;
+import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -90,6 +91,8 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private Consumer<ContextMenuEvent> onMenuRequest = _ -> { };
     /** Receives the web addresses to open. */
     private Consumer<String> browser = TerminalPane::browse;
+    /** Where the mouse is in the terminal, or null if it is elsewhere. */
+    private Point2D pointer;
     private Appearance appearance;
     private Run run;
     private PromptForm prompt;
@@ -148,13 +151,17 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         browser = action;
     }
 
-    /** The address of the link under the mouse, if there is one. */
+    /**
+     * The address of the link under the mouse, if there is one. GhosttyFX does not look for it when the
+     * program uses the mouse, so it is looked for here too.
+     */
     Optional<String> hoveredLink() {
-        return switch (run.view.getHoveredLink()) {
-            case TerminalLink.Osc8(var target) -> Optional.of(target);
-            case TerminalLink.Regex(_, var match) -> Optional.of(match.group());
-            case null -> Optional.empty();
-        };
+        var view = run.view;
+        var link = Optional.ofNullable(view.getHoveredLink());
+        if (link.isEmpty() && pointer != null) {
+            link = TerminalLinks.at(view, pointer.getX(), pointer.getY());
+        }
+        return link.map(TerminalLinks::address);
     }
 
     /**
@@ -285,6 +292,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         view.getLinkMatchers().setAll(view.defaultLinkMatchers().stream()
                 .map(matcher -> new TerminalLinkMatcher(matcher.pattern(), match -> openLink(match.group())))
                 .toList());
+        installLinksForMousePrograms(view);
         var mouse = new MouseHandover(current);
         view.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() == KeyCode.SHIFT) {
@@ -311,6 +319,55 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
                 mouse.shiftHeld = false;
                 mouse.buttonHeld = false;
                 mouse.resumeIfDone();
+            }
+        });
+    }
+
+    /**
+     * When the program uses the mouse, GhosttyFX gives it every click and shows no links. A click on a
+     * link opens it instead, and the program receives no part of it, not even a drag that starts there.
+     * Text is still selected with Shift. The pointer becomes a hand above a link.
+     */
+    private void installLinksForMousePrograms(TerminalView view) {
+        var pressed = new String[1];
+        view.addEventFilter(MouseEvent.ANY, event -> {
+            var type = event.getEventType();
+            if (type == MouseEvent.MOUSE_EXITED || type == MouseEvent.MOUSE_EXITED_TARGET) {
+                pointer = null;
+                return;
+            }
+            pointer = new Point2D(event.getX(), event.getY());
+            if (type == MouseEvent.MOUSE_PRESSED) {
+                pressed[0] = null;
+                if (event.getButton() == MouseButton.PRIMARY && !event.isShiftDown() && !event.isShortcutDown()
+                        && view.isMouseTrackingEnabled()) {
+                    pressed[0] = TerminalLinks.at(view, event.getX(), event.getY())
+                            .map(TerminalLinks::address).orElse(null);
+                }
+            }
+            if (pressed[0] == null) {
+                return;
+            }
+            event.consume();
+            if (type == MouseEvent.MOUSE_RELEASED) {
+                var address = pressed[0];
+                pressed[0] = null;
+                // A drag that ends on another link, or elsewhere, opens nothing.
+                if (TerminalLinks.at(view, event.getX(), event.getY()).map(TerminalLinks::address)
+                        .filter(address::equals).isPresent()) {
+                    openLink(address);
+                }
+            }
+        });
+        // After GhosttyFX, which sets the pointer of the program at each movement.
+        view.addEventHandler(MouseEvent.MOUSE_MOVED, event -> {
+            if (view.isMouseTrackingEnabled()) {
+                var onLink = TerminalLinks.at(view, event.getX(), event.getY()).isPresent();
+                Platform.runLater(() -> {
+                    if (onLink && view.isMouseTrackingEnabled()) {
+                        view.setCursor(Cursor.HAND);
+                    }
+                });
             }
         });
     }

@@ -303,11 +303,15 @@ processi attivi.
   conferma: se la shell non supporta il *bracketed paste*, possono essere eseguite subito.
   Il tasto centrale non incolla. I test usano una clipboard separata da quella del desktop.
 - **Link:** un clic apre gli indirizzi `http` e `https` nel browser (`xdg-open`), anche quelli spezzati su
-  più righe dal terminale e quelli OSC 8. Gli altri link (`file:`, `ssh:`…) non si aprono, perché un
+  più righe dal terminale e quelli OSC 8. Anche nei programmi che usano il mouse, come Claude Code: lì il
+  puntatore diventa una mano sopra un link, e il programma non riceve il clic, né un trascinamento che
+  parte dal link. GhosttyFX in quel caso non cerca i link, quindi Tessera chiama il suo metodo privato
+  (`TerminalLinks`); se una versione futura lo cambia, i link restano solo dove li trova GhosttyFX. Gli altri link (`file:`, `ssh:`…) non si aprono, perché un
   programma potrebbe usarli per aprire file locali o avviare programmi. Sopra un link, il tasto destro
   offre anche **Apri link** e **Copia link**.
 - **Programmi che usano il mouse** (Claude Code, `vim`, `htop`…): finché si tiene premuto `Maiusc`, il mouse
-  torna al terminale e si può selezionare testo, aprire i link o usare il menu. Il programma non riceve
+  torna al terminale e si può selezionare testo. La selezione che il programma disegna da sé, senza
+  `Maiusc`, è sua: **Copia** non la vede, ma il programma può copiarla con OSC 52. Il programma non riceve
   quei clic. Al rilascio di `Maiusc`, o del tasto del mouse se è ancora premuto, il programma ritrova la
   sua modalità. GhosttyFX non ha questa funzione: Tessera disattiva per un momento il mouse nel terminale
   e lo riattiva, tra una sequenza e l'altra dell'output (`ProgramOutput`).
