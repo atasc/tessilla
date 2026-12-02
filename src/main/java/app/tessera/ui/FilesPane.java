@@ -125,6 +125,8 @@ final class FilesPane extends VBox implements AutoCloseable {
     private final BooleanProperty remoteReady = new SimpleBooleanProperty();
     private final Label placeholder = new Label();
     private final Label message = new Label();
+    /** What happened to the last change saved in an external editor. */
+    private final Label editStatus = Messages.message(new Label(), Messages.Kind.INFO);
     /** The transfers, and the uploads that are still being checked. */
     private final VBox rows = new VBox();
 
@@ -176,6 +178,11 @@ final class FilesPane extends VBox implements AutoCloseable {
             @Override
             public void showProblem(String problem) {
                 FilesPane.this.showProblem(problem);
+            }
+
+            @Override
+            public void showStatus(Messages.Kind kind, String text) {
+                Messages.show(editStatus, kind, text);
             }
 
             @Override
@@ -277,7 +284,8 @@ final class FilesPane extends VBox implements AutoCloseable {
         body.setMinSize(0, 0);
         VBox.setVgrow(body, Priority.ALWAYS);
         // Above both lists: below them, it would be far from what the user is looking at.
-        getChildren().addAll(message, body, transferList, logPane);
+        editStatus.setId("files-edit-status");
+        getChildren().addAll(message, editStatus, body, transferList, logPane);
         getStyleClass().add("files-pane");
         setMinWidth(0);
         installDrop();

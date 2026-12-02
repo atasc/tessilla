@@ -1288,6 +1288,8 @@ class FilesPaneTest {
         // Every save of the program reaches the server, without questions.
         Files.writeString(copy, "ciao dal mio editor\n");
         await("not uploaded", () -> Files.readString(remote.resolve("leggimi")).equals("ciao dal mio editor\n"));
+        await("not shown", () -> label("files-edit-status").startsWith("/leggimi caricato sul server alle "));
+        Fx.save(Fx.snapshot(view), "external-editor-uploaded");
         Files.writeString(copy, "seconda versione\n");
         await("not uploaded again", () -> Files.readString(remote.resolve("leggimi")).equals("seconda versione\n"));
         assertEquals(List.of(), answers.questions);
@@ -1305,6 +1307,7 @@ class FilesPaneTest {
         await("no question", () -> answers.questions.size() == 1);
         assertTrue(answers.questions.getFirst().contains("leggimi"), answers.questions.getFirst());
         assertEquals("di altri", Files.readString(remote.resolve("leggimi")));
+        await("not explained", () -> label("files-edit-status").contains("non è stato caricato"));
         answers.confirmed = true;
         Files.writeString(copy, "quarta versione\n");
         await("not replaced", () -> Files.readString(remote.resolve("leggimi")).equals("quarta versione\n"));
