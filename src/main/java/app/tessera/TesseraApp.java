@@ -21,7 +21,7 @@ import app.tessera.settings.SettingsStore;
 import app.tessera.settings.TerminalColors;
 import app.tessera.ssh.SshEnvironment;
 import app.tessera.storage.DocumentsFolder;
-import app.tessera.storage.SaveFolder;
+import app.tessera.storage.LastFolder;
 import app.tessera.sync.CloudSync;
 import app.tessera.sync.SyncStore;
 import app.tessera.terminal.Appearance;
@@ -127,9 +127,9 @@ public final class TesseraApp extends Application {
     private SettingsPane preferencesPane;
     private ColorsPane colorsPane;
     private final List<MainWindow> mainWindows = new ArrayList<>();
-    private final SaveFolder saveFolder = new SaveFolder(SaveFolder.defaultFile());
+    private final LastFolder lastFolder = new LastFolder(LastFolder.defaultFile());
     private final FileTools fileTools = new FileTools(
-            new WindowFileDialogs(() -> current().stage(), themes, saveFolder),
+            new WindowFileDialogs(() -> current().stage(), themes, lastFolder),
             new PartialFiles(PartialFiles.defaultFile()), new Places(Places.defaultFile()),
             new Scratch(Scratch.defaultFolder()), LocalPrograms.installed());
     private final Windows windows = new OpenWindows();
@@ -522,27 +522,35 @@ public final class TesseraApp extends Application {
         open.accept(target);
     }
 
-    private static Optional<Path> chooseTabbyFile(Stage owner) {
+    private Optional<Path> chooseTabbyFile(Stage owner) {
         var chooser = new FileChooser();
         chooser.setTitle(tr("app.chooseTabby"));
         chooser.getExtensionFilters().addAll(
                 new FileChooser.ExtensionFilter(tr("app.tabbyFilter"), "*.yaml", "*.yml"),
                 new FileChooser.ExtensionFilter(tr("app.allFiles"), "*"));
-        return Optional.ofNullable(chooser.showOpenDialog(owner)).map(File::toPath);
+        return openWithLastFolder(chooser, owner);
     }
 
     private Optional<Path> chooseBackupTarget(Stage owner, String name) {
         var chooser = backupChooser(tr("app.exportTitle"));
-        chooser.setInitialDirectory(saveFolder.last().orElseGet(
+        chooser.setInitialDirectory(lastFolder.last().orElseGet(
                 () -> DocumentsFolder.find(System.getenv(), Path.of(System.getProperty("user.home")))).toFile());
         chooser.setInitialFileName(name);
         var chosen = Optional.ofNullable(chooser.showSaveDialog(owner)).map(File::toPath);
-        chosen.ifPresent(saveFolder::remember);
+        chosen.ifPresent(lastFolder::rememberFile);
         return chosen;
     }
 
-    private static Optional<Path> chooseBackup(Stage owner) {
-        return Optional.ofNullable(backupChooser(tr("app.chooseBackup")).showOpenDialog(owner)).map(File::toPath);
+    private Optional<Path> chooseBackup(Stage owner) {
+        return openWithLastFolder(backupChooser(tr("app.chooseBackup")), owner);
+    }
+
+    /** Opens the dialog in the last folder used, and remembers the folder of the chosen file. */
+    private Optional<Path> openWithLastFolder(FileChooser chooser, Stage owner) {
+        lastFolder.last().ifPresent(folder -> chooser.setInitialDirectory(folder.toFile()));
+        var chosen = Optional.ofNullable(chooser.showOpenDialog(owner)).map(File::toPath);
+        chosen.ifPresent(lastFolder::rememberFile);
+        return chosen;
     }
 
     private static FileChooser backupChooser(String title) {
