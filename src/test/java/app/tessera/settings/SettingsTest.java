@@ -120,6 +120,25 @@ class SettingsTest {
     }
 
     @Test
+    void savesWhetherToConfirmClosingAndReadsFilesWithoutIt() throws Exception {
+        var file = Files.writeString(directory.resolve("settings.json"),
+                "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":20,\"lockMinutes\":7,\"restoreLayout\":false,"
+                        + "\"theme\":\"DARK\",\"shortcuts\":{}}");
+        var store = new SettingsStore(file);
+        var loaded = store.load();
+        assertTrue(loaded.confirmClose(), "files saved before the choice existed keep asking");
+        assertTrue(Settings.DEFAULT.confirmClose());
+        for (boolean confirm : new boolean[]{false, true}) {
+            var changed = loaded.withConfirmClose(confirm);
+            store.save(changed);
+            assertEquals(changed, store.load());
+            assertEquals(confirm, changed.withColors(ColorSettings.DEFAULT).withTransfers(3)
+                    .withLanguage(Language.ENGLISH).confirmClose(), "lost with the other changes");
+        }
+        assertEquals(20, store.load().fontSize());
+    }
+
+    @Test
     void savesColorsAndReadsFilesWithoutThem() throws Exception {
         var file = Files.writeString(directory.resolve("settings.json"),
                 "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":20,\"lockMinutes\":7,\"restoreLayout\":false,"

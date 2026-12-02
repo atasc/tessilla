@@ -911,7 +911,7 @@ class WorkspaceViewTest {
         // The other settings still reach the terminals of the host.
         run(() -> view.apply(new Settings("", 20, 15, true, Theme.LIGHT,
                 app.tessera.settings.ColorSettings.DEFAULT.withScheme(general).withPalette(true, false), Map.of(), Settings.DEFAULT_TRANSFERS,
-                Settings.DEFAULT.language())));
+                Settings.DEFAULT.language(), true)));
         assertBackground(own.background(), host);
         assertBackground(general.background(), local);
         assertEquals(20, Fx.call(() -> terminalOf(host).getFont().getSize()));

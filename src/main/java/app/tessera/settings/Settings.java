@@ -21,10 +21,11 @@ import static app.tessera.i18n.Texts.tr;
  * @param shortcuts     shortcuts of the commands; those without an entry have none
  * @param transfers     greatest number of files that each file manager copies at the same time
  * @param language      language of the texts, used the next time Tessera starts
+ * @param confirmClose  whether to ask before closing a pane, tab or window with an active program or connection
  */
 public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
                        Theme theme, ColorSettings colors, Map<Command, Shortcut> shortcuts, int transfers,
-                       Language language) {
+                       Language language, boolean confirmClose) {
 
     public static final int MIN_FONT_SIZE = 8;
     public static final int MAX_FONT_SIZE = 40;
@@ -39,11 +40,11 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
 
     public static final Settings DEFAULT = new Settings("", 14, 15, true, Theme.SYSTEM, defaultShortcuts());
 
-    /** Preferences with the default colors, number of files and language. */
+    /** Preferences with the default colors, number of files, language and confirmation. */
     public Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
                     Theme theme, Map<Command, Shortcut> shortcuts) {
         this(fontFamily, fontSize, lockMinutes, restoreLayout, theme, ColorSettings.DEFAULT, shortcuts,
-                DEFAULT_TRANSFERS, Language.SYSTEM);
+                DEFAULT_TRANSFERS, Language.SYSTEM, true);
     }
 
     public Settings {
@@ -76,17 +77,22 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
 
     public Settings withColors(ColorSettings newColors) {
         return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, newColors, shortcuts, transfers,
-                language);
+                language, confirmClose);
     }
 
     public Settings withTransfers(int newTransfers) {
         return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, newTransfers,
-                language);
+                language, confirmClose);
     }
 
     public Settings withLanguage(Language newLanguage) {
         return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-                newLanguage);
+                newLanguage, confirmClose);
+    }
+
+    public Settings withConfirmClose(boolean newConfirmClose) {
+        return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
+                language, newConfirmClose);
     }
 
     public static Map<Command, Shortcut> defaultShortcuts() {

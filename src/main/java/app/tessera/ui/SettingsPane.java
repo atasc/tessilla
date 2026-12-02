@@ -54,6 +54,7 @@ public final class SettingsPane extends BorderPane {
     private final TextField lockMinutes = new TextField();
     private final TextField transfers = new TextField();
     private final CheckBox restoreLayout = new CheckBox(tr("settingsPane.restore"));
+    private final CheckBox confirmClose = new CheckBox(tr("settingsPane.confirmClose"));
     private final Map<Command, TextField> shortcutFields = new EnumMap<>(Command.class);
     private final Map<Command, Shortcut> shortcuts = new EnumMap<>(Command.class);
     private final Label error = new Label();
@@ -81,6 +82,7 @@ public final class SettingsPane extends BorderPane {
         row(general, tr("settingsPane.transfers", Settings.MIN_TRANSFERS, Settings.MAX_TRANSFERS),
                 transfers);
         row(general, "", restoreLayout);
+        row(general, "", confirmClose);
 
         var keys = form();
         for (var command : Command.values()) {
@@ -129,6 +131,7 @@ public final class SettingsPane extends BorderPane {
         lockMinutes.setId("settings-lock");
         transfers.setId("settings-transfers");
         restoreLayout.setId("settings-restore");
+        confirmClose.setId("settings-confirm-close");
         load(current);
     }
 
@@ -163,6 +166,7 @@ public final class SettingsPane extends BorderPane {
         lockMinutes.setText(Integer.toString(settings.lockMinutes()));
         transfers.setText(Integer.toString(settings.transfers()));
         restoreLayout.setSelected(settings.restoreLayout());
+        confirmClose.setSelected(settings.confirmClose());
         shortcuts.clear();
         shortcuts.putAll(settings.shortcuts());
         shortcutFields.keySet().forEach(this::showShortcut);
@@ -224,7 +228,8 @@ public final class SettingsPane extends BorderPane {
                 number(lockMinutes, tr("settingsPane.lockField")),
                 restoreLayout.isSelected(), theme.getValue(), shortcuts)
                 .withTransfers(number(transfers, tr("settingsPane.transfersField")))
-                .withLanguage(language.getValue());
+                .withLanguage(language.getValue())
+                .withConfirmClose(confirmClose.isSelected());
     }
 
     private static int number(TextField field, String name) {

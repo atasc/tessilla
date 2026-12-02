@@ -158,7 +158,8 @@ public final class TesseraApp extends Application {
 
     private MainWindow openWindow(Stage stage) {
         var workspace = new WorkspaceView(sessions.local(), Appearance.defaults(),
-                question -> confirm(stage, question, tr("common.close")), stage::close);
+                question -> !settings.confirmClose() || confirm(stage, question, tr("common.close")),
+                stage::close);
         workspace.setFileTools(fileTools);
         workspace.setWindows(windows);
         workspace.addCommand(Command.HOSTS, this::showHosts);
@@ -230,7 +231,8 @@ public final class TesseraApp extends Application {
     /** Closes every window, asking once. Unlike closing them one by one, all of them will open again. */
     private void quit() {
         long busy = mainWindows.stream().mapToLong(window -> window.workspace().countBusy()).sum();
-        if (busy > 0 && !confirm(current().stage(), tr("app.confirmQuit", busy), tr("common.close"))) {
+        if (busy > 0 && settings.confirmClose()
+                && !confirm(current().stage(), tr("app.confirmQuit", busy), tr("common.close"))) {
             return;
         }
         saveLayout.stop();
