@@ -186,10 +186,12 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private static void browse(String address) {
         Thread.ofPlatform().daemon().name("tessera-open-link").start(() -> {
             try {
-                var process = new ProcessBuilder("xdg-open", address).redirectErrorStream(true)
+                // macOS has "open" instead of "xdg-open".
+                var opener = System.getProperty("os.name", "").startsWith("Mac") ? "open" : "xdg-open";
+                var process = new ProcessBuilder(opener, address).redirectErrorStream(true)
                         .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
                 if (process.waitFor() != 0) {
-                    LOG.warn("xdg-open could not open a link, exit code {}", process.exitValue());
+                    LOG.warn("{} could not open a link, exit code {}", opener, process.exitValue());
                 }
             } catch (IOException e) {
                 LOG.warn("Could not open a link", e);

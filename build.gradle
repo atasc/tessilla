@@ -26,9 +26,12 @@ def ikonliVersion = providers.gradleProperty('ikonliVersion').get()
 def junitVersion = providers.gradleProperty('junitVersion').get()
 
 // JavaFX and GhosttyFX select native artifacts through Maven profiles, which Gradle ignores.
-// Linux x86_64 is the only target for now.
-def javafxPlatform = 'linux'
-def ghosttyPlatform = 'linux-x86_64'
+// The platform of the machine that runs Gradle is chosen, so that "run" works on Linux and macOS.
+// The Debian package is built on Linux x86_64.
+def os = org.gradle.internal.os.OperatingSystem.current()
+def arm = System.getProperty('os.arch') in ['aarch64', 'arm64']
+def javafxPlatform = os.macOsX ? (arm ? 'mac-aarch64' : 'mac') : (arm ? 'linux-aarch64' : 'linux')
+def ghosttyPlatform = (os.macOsX ? 'macos' : 'linux') + (arm ? '-aarch64' : '-x86_64')
 
 repositories {
     mavenCentral()
@@ -295,7 +298,7 @@ def collectLicenses = tasks.register('collectLicenses', CollectLicenses) {
 }
 
 def preparePackage = tasks.register('preparePackage', Sync) {
-    description = 'Puts together the files of the Debian package.'
+    description = 'Puts together the files of the Debian package and of the macOS app.'
     into(packageInput)
     from(tasks.named('jar'))
     from(configurations.runtimeClasspath)
@@ -334,6 +337,66 @@ tasks.register('packageDeb', Exec) {
         '--java-options', '-Xmx' + providers.gradleProperty('maxHeap').get(),
         '--java-options', '--enable-preview',
         // Single quotes, because the launcher replaces $APPDIR, not Groovy.
+        '--java-options', '--module-path=$APPDIR/javafx',
+        '--java-options', '--add-modules=javafx.controls',
+        '--java-options', '--enable-native-access=ALL-UNNAMED,javafx.graphics',
+        '--dest', destination.path,
+    ])
+}
+
+// --- macOS app ---
+
+def macIconSet = layout.buildDirectory.dir('package/mac/tessera.iconset')
+def macIcon = layout.buildDirectory.file('package/mac/tessera.icns')
+
+def prepareMacIcon = tasks.register('prepareMacIcon', Sync) {
+    description = 'Names the PNG icons as macOS expects them in an icon set.'
+    // Size of each PNG, by the names that iconutil reads.
+    def names = [
+        'icon_16x16.png': 16, 'icon_16x16@2x.png': 32, 'icon_32x32.png': 32, 'icon_32x32@2x.png': 64,
+        'icon_128x128.png': 128, 'icon_128x128@2x.png': 256, 'icon_256x256.png': 256,
+        'icon_256x256@2x.png': 512, 'icon_512x512.png': 512,
+    ]
+    into(macIconSet)
+    names.each { name, size ->
+        from("src/main/resources/app/tessera/icons/tessera-${size}.png") { rename { name } }
+    }
+}
+
+def makeMacIcon = tasks.register('makeMacIcon', Exec) {
+    description = 'Builds the icon of the macOS app.'
+    dependsOn(prepareMacIcon)
+    inputs.dir(macIconSet)
+    outputs.file(macIcon)
+    commandLine('iconutil', '--convert', 'icns', '--output', macIcon.get().asFile.path, macIconSet.get().asFile.path)
+}
+
+tasks.register('packageMac', Exec) {
+    group = 'distribution'
+    description = 'Builds Tessera.app for the Mac that runs Gradle. Use -PruntimeJdk=/path to choose the JDK 27 to bundle.'
+    onlyIf('macOS only') { org.gradle.internal.os.OperatingSystem.current().macOsX }
+    dependsOn(preparePackage, makeMacIcon)
+    def destination = layout.buildDirectory.dir('distributions').get().asFile
+    def jdk = providers.gradleProperty('runtimeJdk')
+        .orElse(javaToolchains.launcherFor(java.toolchain).map { it.metadata.installationPath.asFile.path }).get()
+    def input = packageInput.get().asFile.path
+    def jarName = tasks.named('jar').flatMap { it.archiveFileName }.get()
+    def app = new File(destination, 'Tessera.app')
+    // jpackage refuses to overwrite an existing app.
+    doFirst {
+        app.deleteDir()
+        destination.mkdirs()
+    }
+    commandLine([
+        "$jdk/bin/jpackage", '--type', 'app-image', '--name', 'Tessera', '--app-version', packageVersion,
+        '--vendor', 'Tessera', '--copyright', 'Copyright 2026 Andrea Tasca',
+        '--mac-package-identifier', 'app.tessera', '--mac-package-name', 'Tessera',
+        '--icon', macIcon.get().asFile.path,
+        '--input', input, '--main-jar', jarName, '--main-class', 'app.tessera.TesseraApp',
+        '--add-modules', providers.gradleProperty('runtimeModules').get(),
+        '--jlink-options', '--strip-native-commands --strip-debug --no-man-pages --no-header-files',
+        '--java-options', '-Xmx' + providers.gradleProperty('maxHeap').get(),
+        '--java-options', '--enable-preview',
         '--java-options', '--module-path=$APPDIR/javafx',
         '--java-options', '--add-modules=javafx.controls',
         '--java-options', '--enable-native-access=ALL-UNNAMED,javafx.graphics',
