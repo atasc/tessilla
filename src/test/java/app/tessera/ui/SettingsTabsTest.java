@@ -64,7 +64,8 @@ class SettingsTabsTest {
             cloud = new CloudPane(new CloudSync(new SyncStore(directory.resolve("sync.json"),
                     directory.resolve("sync-state.json")), vault, null, Runnable::run), vault, () -> { }, (_, _) -> true);
             tabs = new SettingsTabs(new SettingsPane(Settings.DEFAULT, List.of(), _ -> { }, () -> { }),
-                    new ColorsPane(ColorSettings.DEFAULT, false, _ -> { }, _ -> true), credentials, backup,
+                    new ColorsPane(ColorSettings.DEFAULT, false, _ -> { }, _ -> true),
+                    new EditorsPane(app.tessera.settings.EditorSettings.DEFAULT, List.of(), _ -> { }), credentials, backup,
                     cloud);
             stage = new Stage();
             input = new IsolatedInput(stage);

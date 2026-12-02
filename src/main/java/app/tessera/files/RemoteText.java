@@ -3,7 +3,6 @@ package app.tessera.files;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.util.Arrays;
 import java.util.Optional;
 
 import static app.tessera.i18n.Texts.tr;
@@ -20,18 +19,14 @@ public final class RemoteText {
 
     private static final String BYTE_ORDER_MARK = "﻿";
 
-    private final String path;
-    private final int permissions;
-    private final byte[] contents;
+    private final RemoteCopy copy;
     private final String text;
     private final boolean marked;
     private final boolean windowsLines;
 
-    private RemoteText(String path, int permissions, byte[] contents) throws FilesException {
-        this.path = path;
-        this.permissions = permissions;
-        this.contents = contents;
-        var decoded = decode(contents);
+    private RemoteText(RemoteCopy copy) throws FilesException {
+        this.copy = copy;
+        var decoded = decode(copy.contents());
         marked = decoded.startsWith(BYTE_ORDER_MARK);
         if (marked) {
             decoded = decoded.substring(1);
@@ -50,21 +45,11 @@ public final class RemoteText {
 
     /** Reads a file. Fails if it could not be saved safely later. */
     public static RemoteText load(RemoteFiles remote, RemoteFile file) throws IOException {
-        if (!remote.canReplace()) {
-            throw new FilesException(tr("remoteText.unsafeReplace"));
-        }
-        var found = remote.find(file.path()).filter(RemoteFile::regular)
-                .orElseThrow(() -> new FilesException(tr("remoteText.notFile", file.label())));
-        if (found.size() > MAX_BYTES) {
-            throw tooLarge();
-        }
-        // Later, the file must be replaced and not a link to it.
-        var path = found.link() ? remote.resolve(file.path()) : file.path();
-        return new RemoteText(path, found.permissions(), read(remote, path));
+        return new RemoteText(RemoteCopy.load(remote, file, MAX_BYTES));
     }
 
     public String path() {
-        return path;
+        return copy.path();
     }
 
     /** The text, where each line ends with a single {@code \n}. */
@@ -83,71 +68,14 @@ public final class RemoteText {
     }
 
     /**
-     * Saves another text in one step, and returns what is now on the server. Compares the whole
-     * contents first, because size and time do not reveal every change.
+     * Saves another text in one step, and returns what is now on the server.
      *
      * @param anyway whether to also replace changes made by others
      * @return empty, without saving, if the file was changed or deleted by others
      */
     public Optional<RemoteText> save(RemoteFiles remote, String changed, boolean anyway) throws IOException {
-        var bytes = encode(changed);
-        if (bytes.length > MAX_BYTES) {
-            throw tooLarge();
-        }
-        var found = remote.find(path);
-        boolean same = found.filter(file -> file.regular() && !file.link() && file.size() == contents.length)
-                .isPresent() && Arrays.equals(read(remote, path), contents);
-        if (!same && !anyway) {
-            return Optional.empty();
-        }
-        if (found.isPresent() && (!found.get().regular() || found.get().link())) {
-            throw new FilesException(tr("remoteText.somethingElse", RemoteFile.visible(path)));
-        }
-        int wanted = found.map(RemoteFile::permissions).orElse(permissions);
-        var temporary = RemoteFiles.join(RemoteFiles.parentOf(path), PartialFiles.newName());
-        try {
-            try (var output = remote.create(temporary, bytes.length)) {
-                output.write(bytes);
-            }
-            remote.setPermissions(temporary, wanted);
-            if (found.isPresent()) {
-                remote.publishOver(temporary, path);
-            } else {
-                remote.publish(temporary, path);
-            }
-        } catch (IOException | RuntimeException e) {
-            remove(remote, temporary, e);
-            throw e;
-        }
-        return Optional.of(new RemoteText(path, wanted, bytes));
-    }
-
-    private static void remove(RemoteFiles remote, String temporary, Exception problem) {
-        try {
-            if (remote.find(temporary).isPresent()) {
-                remote.remove(temporary);
-            }
-        } catch (IOException | RuntimeException e) {
-            problem.addSuppressed(e);
-        }
-    }
-
-    private static byte[] read(RemoteFiles remote, String path) throws IOException {
-        try (var input = remote.read(path)) {
-            var bytes = input.readNBytes(MAX_BYTES + 1);
-            if (bytes.length > MAX_BYTES) {
-                throw tooLarge();
-            }
-            // Some protocols can only use the channel again after the end was read.
-            if (input.read() >= 0) {
-                throw tooLarge();
-            }
-            return bytes;
-        }
-    }
-
-    private static FilesException tooLarge() {
-        return new FilesException(tr("remoteText.tooLarge", MAX_BYTES / 1024 / 1024));
+        var saved = copy.save(remote, encode(changed), anyway);
+        return saved.isEmpty() ? Optional.empty() : Optional.of(new RemoteText(saved.get()));
     }
 
     private static String decode(byte[] bytes) throws FilesException {

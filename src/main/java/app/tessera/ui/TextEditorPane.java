@@ -4,6 +4,7 @@ import app.tessera.files.OperationLog;
 import app.tessera.files.RemoteFile;
 import app.tessera.files.RemoteFiles;
 import app.tessera.files.RemoteText;
+import app.tessera.settings.EditorSettings;
 import app.tessera.storage.PrivateFile;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -18,6 +19,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Optional;
 
 import static app.tessera.i18n.Texts.tr;
@@ -39,11 +42,13 @@ final class TextEditorPane extends VBox {
     private boolean saving;
 
     /**
-     * @param onSaved called after each time the file is saved
+     * @param settings how the text is shown
+     * @param onSaved  called after each time the file is saved
      * @param onClose called when the user closes the editor, after any question
      * @throws IllegalArgumentException if the editor would change some characters of the text
      */
-    TextEditorPane(FilesPane files, FileDialogs dialogs, RemoteText file, Runnable onSaved, Runnable onClose) {
+    TextEditorPane(FilesPane files, FileDialogs dialogs, RemoteText file, EditorSettings settings, Runnable onSaved,
+                   Runnable onClose) {
         super(6);
         this.files = files;
         this.dialogs = dialogs;
@@ -55,6 +60,14 @@ final class TextEditorPane extends VBox {
         }
         area.setId("editor-text");
         area.getStyleClass().add("editor-text");
+        area.setWrapText(settings.wrapLines());
+        var family = settings.fontFamily().isEmpty() ? "" : " -fx-font-family: \"" + cssText(settings.fontFamily())
+                + "\";";
+        area.setStyle("-fx-font-size: " + settings.fontSize() + "px;" + family);
+        // The width of tabs belongs to the text inside the area, which only a style sheet can reach.
+        var tabs = ".text-area .text { -fx-tab-size: " + settings.tabSize() + "; }";
+        area.getStylesheets().add("data:text/css;base64,"
+                + Base64.getEncoder().encodeToString(tabs.getBytes(StandardCharsets.UTF_8)));
         area.positionCaret(0);
         area.textProperty().subscribe((_, _) -> update());
         VBox.setVgrow(area, Priority.ALWAYS);
@@ -143,6 +156,11 @@ final class TextEditorPane extends VBox {
         title.setText(RemoteFile.visible(file.path()));
         status.setText(saving ? tr("textEditorPane.saving") : unsaved ? tr("textEditorPane.unsaved") : "");
         save.setDisable(saving || !unsaved);
+    }
+
+    /** A font name inside CSS quotes. */
+    private static String cssText(String name) {
+        return name.replace("\\", "").replace("\"", "");
     }
 
     private static Button button(String text, String id, Runnable action) {

@@ -22,10 +22,11 @@ import static app.tessera.i18n.Texts.tr;
  * @param transfers     greatest number of files that each file manager copies at the same time
  * @param language      language of the texts, used the next time Tessera starts
  * @param confirmClose  whether to ask before closing a pane, tab or window with an active program or connection
+ * @param editors       how remote files are edited
  */
 public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
                        Theme theme, ColorSettings colors, Map<Command, Shortcut> shortcuts, int transfers,
-                       Language language, boolean confirmClose) {
+                       Language language, boolean confirmClose, EditorSettings editors) {
 
     public static final int MIN_FONT_SIZE = 8;
     public static final int MAX_FONT_SIZE = 40;
@@ -40,17 +41,18 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
 
     public static final Settings DEFAULT = new Settings("", 14, 15, true, Theme.SYSTEM, defaultShortcuts());
 
-    /** Preferences with the default colors, number of files, language and confirmation. */
+    /** Preferences with the default colors, number of files, language, confirmation and editors. */
     public Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
                     Theme theme, Map<Command, Shortcut> shortcuts) {
         this(fontFamily, fontSize, lockMinutes, restoreLayout, theme, ColorSettings.DEFAULT, shortcuts,
-                DEFAULT_TRANSFERS, Language.SYSTEM, true);
+                DEFAULT_TRANSFERS, Language.SYSTEM, true, EditorSettings.DEFAULT);
     }
 
     public Settings {
         Objects.requireNonNull(theme);
         Objects.requireNonNull(colors);
         Objects.requireNonNull(language);
+        Objects.requireNonNull(editors);
         fontFamily = fontFamily.strip();
         if (fontSize < MIN_FONT_SIZE || fontSize > MAX_FONT_SIZE) {
             throw new IllegalArgumentException(
@@ -77,22 +79,27 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
 
     public Settings withColors(ColorSettings newColors) {
         return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, newColors, shortcuts, transfers,
-                language, confirmClose);
+                language, confirmClose, editors);
     }
 
     public Settings withTransfers(int newTransfers) {
         return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, newTransfers,
-                language, confirmClose);
+                language, confirmClose, editors);
     }
 
     public Settings withLanguage(Language newLanguage) {
         return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-                newLanguage, confirmClose);
+                newLanguage, confirmClose, editors);
+    }
+
+    public Settings withEditors(EditorSettings newEditors) {
+        return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
+                language, confirmClose, newEditors);
     }
 
     public Settings withConfirmClose(boolean newConfirmClose) {
         return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-                language, newConfirmClose);
+                language, newConfirmClose, editors);
     }
 
     public static Map<Command, Shortcut> defaultShortcuts() {

@@ -4,6 +4,7 @@ import app.tessera.files.FileEntry;
 import app.tessera.files.FileSource;
 import app.tessera.files.LocalFile;
 import app.tessera.files.OperationLog;
+import app.tessera.files.RemoteCopy;
 import app.tessera.files.Places.Favorites;
 import app.tessera.files.RemoteFile;
 import app.tessera.files.RemoteFiles;
@@ -11,6 +12,7 @@ import app.tessera.files.RemoteText;
 import app.tessera.files.Transfer;
 import app.tessera.files.Transfer.Conflict;
 import app.tessera.files.TransferQueue;
+import app.tessera.settings.EditorSettings.Editor;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -24,6 +26,7 @@ import javafx.css.PseudoClass;
 import javafx.scene.Node;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SeparatorMenuItem;
@@ -115,6 +118,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     private final FolderBar bar;
     private final VBox remoteSide = new VBox(6);
     private final FileActions fileActions;
+    private final ExternalEdits externalEdits;
     /** What to do when a transfer is complete, even if it was resumed. */
     private final Map<Transfer, Consumer<TransferRow>> whenDone = new HashMap<>();
     private final BooleanProperty wide = new SimpleBooleanProperty();
@@ -158,6 +162,27 @@ final class FilesPane extends VBox implements AutoCloseable {
         logPane = new OperationLogPane(log, () -> showLog(false));
         dialogs = tools.dialogs();
         fileActions = new FileActions(this, table, source, tools, log, host, onInsert);
+        externalEdits = new ExternalEdits(new ExternalEdits.Host() {
+            @Override
+            public <T> void request(Request<T> request, Consumer<T> onResult, Consumer<String> onProblem) {
+                FilesPane.this.request(request, onResult, onProblem);
+            }
+
+            @Override
+            public OperationLog log() {
+                return log;
+            }
+
+            @Override
+            public void showProblem(String problem) {
+                FilesPane.this.showProblem(problem);
+            }
+
+            @Override
+            public void saved() {
+                refresh();
+            }
+        }, dialogs, tools.scratch(), tools.launcher());
         transfers = new TransferQueue(source, tools.partials(), tools.transfers().get(), log);
         // Ends with the pane, because the property lasts as long as Tessera.
         transferLimit = tools.transfers().subscribe((_, limit) -> transfers.setLimit(limit.intValue()));
@@ -374,7 +399,7 @@ final class FilesPane extends VBox implements AutoCloseable {
 
     /** Whether closing the pane would interrupt a transfer or lose some text. */
     boolean isBusy() {
-        return transfers.isBusy() || fileActions.isBusy() || hasUnsavedText();
+        return transfers.isBusy() || fileActions.isBusy() || hasUnsavedText() || externalEdits.isBusy();
     }
 
     private boolean hasUnsavedText() {
@@ -420,6 +445,9 @@ final class FilesPane extends VBox implements AutoCloseable {
         transferLimit.unsubscribe();
         logPane.setActive(false);
         fileActions.close();
+        // Changes saved just now are still uploaded, if the channel is open.
+        externalEdits.check();
+        externalEdits.close();
         if (resumable) {
             transfers.closeKeepingFiles();
         } else {
@@ -647,9 +675,8 @@ final class FilesPane extends VBox implements AutoCloseable {
         });
         var rename = item(tr("filesPane.renameMenu"), "files-menu-rename", this::rename);
         var delete = item(tr("filesPane.deleteMenu"), "files-menu-delete", this::delete);
-        var edit = item(tr("common.edit"), "files-menu-edit", this::edit);
+        var edit = editMenu();
         var attributes = item(tr("filesPane.attributesMenu"), "files-menu-attributes", this::changeAttributes);
-        edit.setAccelerator(new KeyCodeCombination(KeyCode.F4));
         delete.setAccelerator(new KeyCodeCombination(KeyCode.F8));
         rename.setAccelerator(new KeyCodeCombination(KeyCode.F2));
         attributes.setAccelerator(new KeyCodeCombination(KeyCode.F9));
@@ -767,7 +794,61 @@ final class FilesPane extends VBox implements AutoCloseable {
         });
     }
 
+    /** The editors that can open the selected file. */
+    private Menu editMenu() {
+        var menu = new Menu(tr("common.edit"));
+        menu.setId("files-menu-edit");
+        var usual = item(tr("common.edit"), "files-menu-edit-default", this::edit);
+        usual.setAccelerator(new KeyCodeCombination(KeyCode.F4));
+        menu.getItems().addAll(usual, new SeparatorMenuItem());
+        var editors = tools.editors().get().editors();
+        for (int i = 0; i < editors.size(); i++) {
+            var editor = editors.get(i);
+            var choice = item(editor.label(), editor.internal() ? "files-menu-edit-internal" : "files-menu-editor-" + i,
+                    () -> editWith(editor));
+            // Names chosen by the user: an underscore must not become a shortcut.
+            choice.setMnemonicParsing(false);
+            menu.getItems().add(choice);
+        }
+        menu.getItems().addAll(new SeparatorMenuItem(),
+                item(tr("filesPane.editWith"), "files-menu-edit-with", this::editWithCommand),
+                item(tr("filesPane.configureEditors"), "files-menu-edit-configure", tools.configureEditors()));
+        return menu;
+    }
+
+    /** Opens the selected file with the first editor whose mask matches its name. */
     private void edit() {
+        table.selectedOne().filter(RemoteFile::regular)
+                .ifPresent(file -> editWith(tools.editors().get().editorFor(file.name())));
+    }
+
+    /** Asks for the command of a program, and opens the selected file with it. */
+    private void editWithCommand() {
+        if (table.selectedOne().filter(RemoteFile::regular).isEmpty()) {
+            return;
+        }
+        dialogs.askText(tr("filesPane.editWith"), tr("filesPane.editWithHelp"), "").ifPresent(command -> {
+            try {
+                editWith(new Editor(command, command, "*"));
+            } catch (IllegalArgumentException e) {
+                showProblem(e.getMessage());
+            }
+        });
+    }
+
+    private void editWith(Editor editor) {
+        if (editor.internal()) {
+            editInside();
+            return;
+        }
+        table.selectedOne().filter(RemoteFile::regular).ifPresent(file -> request(
+                remote -> log.get(tr("filesPane.openFile"), file.path(),
+                        () -> RemoteCopy.load(remote, file, ExternalEdits.MAX_BYTES)),
+                copy -> externalEdits.open(copy, editor), this::showProblem));
+    }
+
+    /** Opens the selected file in the editor of this pane. */
+    private void editInside() {
         table.selectedOne().filter(RemoteFile::regular).ifPresent(file ->
                 request(remote -> log.get(tr("filesPane.openFile"), file.path(),
                         () -> RemoteText.load(remote, file)), text -> {
@@ -776,7 +857,8 @@ final class FilesPane extends VBox implements AutoCloseable {
                         return;
                     }
                     try {
-                        editor = new TextEditorPane(this, dialogs, text, this::refresh, this::showLists);
+                        editor = new TextEditorPane(this, dialogs, text, tools.editors().get(), this::refresh,
+                                this::showLists);
                         showPage(editor);
                     } catch (IllegalArgumentException e) {
                         showProblem(e.getMessage());

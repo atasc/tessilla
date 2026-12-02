@@ -30,7 +30,7 @@ public final class SettingsStore {
     /** Only the shortcuts that differ from the default ones are saved, so new defaults take effect. */
     private record Contents(int version, String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
                             Theme theme, ColorSettings colors, Map<String, String> shortcuts, int transfers,
-                            Language language, boolean confirmClose) {
+                            Language language, boolean confirmClose, EditorSettings editors) {
     }
 
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -81,6 +81,9 @@ public final class SettingsStore {
                 if (!object.has("confirmClose")) {
                     object.put("confirmClose", true);
                 }
+                if (!object.has("editors")) {
+                    object.set("editors", JSON.valueToTree(EditorSettings.DEFAULT));
+                }
             }
             var contents = JSON.treeToValue(tree, Contents.class);
             if (contents == null || contents.version() != VERSION) {
@@ -89,7 +92,7 @@ public final class SettingsStore {
             return new Settings(contents.fontFamily(), contents.fontSize(), contents.lockMinutes(),
                     contents.restoreLayout(), contents.theme(),
                     contents.colors(), readShortcuts(contents.shortcuts()), contents.transfers(),
-                    contents.language(), contents.confirmClose());
+                    contents.language(), contents.confirmClose(), contents.editors());
         } catch (JacksonException | IllegalArgumentException | NullPointerException e) {
             throw new IOException(tr("settingsStore.invalid", source), e);
         }
@@ -106,7 +109,7 @@ public final class SettingsStore {
         return JSON.writeValueAsBytes(new Contents(VERSION, settings.fontFamily(),
                 settings.fontSize(), settings.lockMinutes(), settings.restoreLayout(), settings.theme(),
                 settings.colors(), writeShortcuts(settings.shortcuts()), settings.transfers(),
-                settings.language(), settings.confirmClose()));
+                settings.language(), settings.confirmClose(), settings.editors()));
     }
 
     /**
