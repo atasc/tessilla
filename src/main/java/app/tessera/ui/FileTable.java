@@ -117,7 +117,10 @@ final class FileTable<T extends FileEntry> extends TableView<FileTable.Row<T>> {
         getItems().setAll(rows);
         sort();
         getSelectionModel().clearSelection();
-        selected.stream().map(Entry::new).filter(getItems()::contains).forEach(getSelectionModel()::select);
+        // By name: a file that was just saved has another size and time, but it is the same file.
+        var names = selected.stream().map(FileEntry::name).collect(java.util.stream.Collectors.toSet());
+        getItems().stream().filter(row -> row instanceof Entry<T>(var file) && names.contains(file.name()))
+                .toList().forEach(getSelectionModel()::select);
     }
 
     /** Selects only the file with a name, and scrolls to it. Does nothing if it is not shown. */

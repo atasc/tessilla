@@ -27,6 +27,8 @@ import java.nio.file.attribute.PosixFilePermissions;
 import app.tessera.files.OperationLog;
 import app.tessera.files.BatchRename;
 import app.tessera.files.LocalPrograms;
+import app.tessera.settings.EditorSettings;
+import app.tessera.settings.EditorSettings.Editor;
 import app.tessera.files.Places.Favorites;
 import app.tessera.files.Scratch;
 import javafx.application.Platform;
@@ -95,6 +97,10 @@ class FilesPaneTest {
         Fx.start();
     }
 
+    private final List<List<String>> launched = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private volatile String launchProblem;
+    private int configured;
+
     @BeforeEach
     void open() throws Exception {
         remote = Files.createDirectory(directory.resolve("remote"));
@@ -103,7 +109,13 @@ class FilesPaneTest {
         // Never the real printers.
         tools = new FileTools(answers, app.tessera.files.PartialFiles.inMemory(),
                 app.tessera.files.Places.inMemory(), scratch, new LocalPrograms("diff",
-                directory.resolve("lp").toString(), directory.resolve("lpstat").toString()));
+                directory.resolve("lp").toString(), directory.resolve("lpstat").toString()), command -> {
+                    // Never a real program.
+                    if (launchProblem != null) {
+                        throw new IOException(launchProblem);
+                    }
+                    launched.add(command);
+                }, () -> configured++);
         Files.createDirectories(remote.resolve("documenti/vecchi"));
         Files.writeString(remote.resolve("documenti/nota.txt"), "nota");
         Files.writeString(remote.resolve("leggimi"), "ciao");
@@ -1250,6 +1262,73 @@ class FilesPaneTest {
         key(KeyCode.F4);
         await("no error", () -> message().contains("non può conservare"));
         assertTrue(get(() -> text() == null));
+    }
+
+    @Test
+    void editsWithAnExternalEditorAndUploadsEverySave() throws Exception {
+        run(() -> tools.editors().set(EditorSettings.DEFAULT.withEditors(List.of(
+                new Editor("Prova", "prova-editor --wait {file} --fine", "*.txt;LEGGIMI"), Editor.INTERNAL))));
+        openManager();
+        select("leggimi");
+        key(KeyCode.F4);
+        await("not started", () -> launched.size() == 1);
+        var command = launched.getFirst();
+        assertEquals("prova-editor", command.get(0));
+        assertEquals("--wait", command.get(1));
+        assertEquals("--fine", command.get(3));
+        var copy = Path.of(command.get(2));
+        assertEquals("leggimi", copy.getFileName().toString(), "the program recognizes files by their name");
+        assertTrue(copy.startsWith(directory.resolve("appunti")));
+        assertEquals("ciao", Files.readString(copy));
+        assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
+                Files.getPosixFilePermissions(copy)), "the copy can contain secrets of the server");
+        assertEquals("rwx------", java.nio.file.attribute.PosixFilePermissions.toString(
+                Files.getPosixFilePermissions(copy.getParent())));
+
+        // Every save of the program reaches the server, without questions.
+        Files.writeString(copy, "ciao dal mio editor\n");
+        await("not uploaded", () -> Files.readString(remote.resolve("leggimi")).equals("ciao dal mio editor\n"));
+        Files.writeString(copy, "seconda versione\n");
+        await("not uploaded again", () -> Files.readString(remote.resolve("leggimi")).equals("seconda versione\n"));
+        assertEquals(List.of(), answers.questions);
+        await("not listed", () -> files().log().entries().stream()
+                .filter(entry -> entry.action().equals("Carica file modificato")).count() == 2);
+
+        // Opening it again uses the same copy. The file stays selected, though its size changed.
+        key(KeyCode.F4);
+        await("not started again", () -> launched.size() == 2);
+        assertEquals(copy.toString(), launched.get(1).get(2));
+
+        // Someone else changed it: only a confirmation replaces their version.
+        Files.writeString(remote.resolve("leggimi"), "di altri");
+        Files.writeString(copy, "terza versione\n");
+        await("no question", () -> answers.questions.size() == 1);
+        assertTrue(answers.questions.getFirst().contains("leggimi"), answers.questions.getFirst());
+        assertEquals("di altri", Files.readString(remote.resolve("leggimi")));
+        answers.confirmed = true;
+        Files.writeString(copy, "quarta versione\n");
+        await("not replaced", () -> Files.readString(remote.resolve("leggimi")).equals("quarta versione\n"));
+
+        // Other editors, from the menu.
+        answers.text = Optional.of("altro-editor -n");
+        run(() -> showMenu(_ -> fireMenuNow("files-menu-edit-with")));
+        await("not started with the command", () -> launched.size() == 3);
+        assertEquals(List.of("altro-editor", "-n", copy.toString()), launched.get(2));
+        run(() -> showMenu(_ -> fireMenuNow("files-menu-edit-configure")));
+        assertEquals(1, configured);
+        run(() -> showMenu(_ -> fireMenuNow("files-menu-edit-internal")));
+        await("no internal editor", () -> text() != null);
+        assertEquals("quarta versione\n", get(() -> text().getText()));
+        press("editor-close");
+
+        launchProblem = "programma assente";
+        run(() -> showMenu(_ -> fireMenuNow("files-menu-editor-0")));
+        await("no problem shown", () -> message().contains("programma assente"));
+        assertTrue(message().contains("Prova"), message());
+
+        // The copy is deleted with the file manager.
+        run(() -> terminal().toggleFileManager(tools));
+        await("copy left behind", () -> !Files.exists(copy.getParent()));
     }
 
     @Test

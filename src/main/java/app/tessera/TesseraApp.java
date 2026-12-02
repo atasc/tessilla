@@ -31,8 +31,10 @@ import app.tessera.ui.BackupPane;
 import app.tessera.ui.CloudPane;
 import app.tessera.ui.ColorsPane;
 import app.tessera.ui.CredentialsPane;
+import app.tessera.ui.EditorsPane;
 import app.tessera.ui.FileTools;
 import app.tessera.ui.HostsPane;
+import app.tessera.ui.ProgramLauncher;
 import app.tessera.ui.SettingsPane;
 import app.tessera.ui.SettingsTabs;
 import app.tessera.ui.Themes;
@@ -126,12 +128,14 @@ public final class TesseraApp extends Application {
     private SettingsTabs settingsTabs;
     private SettingsPane preferencesPane;
     private ColorsPane colorsPane;
+    private EditorsPane editorsPane;
     private final List<MainWindow> mainWindows = new ArrayList<>();
     private final LastFolder lastFolder = new LastFolder(LastFolder.defaultFile());
     private final FileTools fileTools = new FileTools(
             new WindowFileDialogs(() -> current().stage(), themes, lastFolder),
             new PartialFiles(PartialFiles.defaultFile()), new Places(Places.defaultFile()),
-            new Scratch(Scratch.defaultFolder()), LocalPrograms.installed());
+            new Scratch(Scratch.defaultFolder()), LocalPrograms.installed(), ProgramLauncher.SYSTEM,
+            () -> showEditors(current().stage()));
     private final Windows windows = new OpenWindows();
     /** Window used last, where hosts are opened. */
     private MainWindow lastUsed;
@@ -147,6 +151,7 @@ public final class TesseraApp extends Application {
         var settingsProblem = loadSettings();
         themes.set(settings.theme());
         fileTools.transfers().set(settings.transfers());
+        fileTools.editors().set(settings.editors());
         autoLock.setLimit(lockAfter(settings));
         loadSchemes();
         openLayout(stage);
@@ -342,6 +347,11 @@ public final class TesseraApp extends Application {
         settingsTabs.showPreferences();
     }
 
+    private void showEditors(Stage owner) {
+        openSettings(owner);
+        settingsTabs.showEditors();
+    }
+
     private void showCredentials(Stage owner) {
         openSettings(owner);
         settingsTabs.showCredentials();
@@ -357,11 +367,14 @@ public final class TesseraApp extends Application {
         settingsWindow = window;
         var preferences = new SettingsPane(settings, Appearance.fixedWidthFonts(),
                 // This form does not include the colors, which may have changed while it was open.
-                edited -> applySettings(edited.withColors(settings.colors())), window::close);
+                edited -> applySettings(edited.withColors(settings.colors()).withEditors(settings.editors())),
+                window::close);
         var colors = new ColorsPane(settings.colors(),
                 owner.getScene().getPreferences().getColorScheme() == ColorScheme.DARK,
                 changed -> applySettings(settings.withColors(changed)),
                 question -> confirm(window, question, tr("common.delete")));
+        var editors = new EditorsPane(settings.editors(), Appearance.fixedWidthFonts(),
+                changed -> applySettings(settings.withEditors(changed)));
         var credentials = new CredentialsPane(vault,
                 id -> ProfileStore.open(ProfileStore.defaultFile()).usersOf(id),
                 System.getProperty("user.name"), current -> chooseKey(window, current),
@@ -372,7 +385,8 @@ public final class TesseraApp extends Application {
                 (question, action) -> confirm(window, question, action));
         preferencesPane = preferences;
         colorsPane = colors;
-        settingsTabs = new SettingsTabs(preferences, colors, credentials, backup, cloud);
+        editorsPane = editors;
+        settingsTabs = new SettingsTabs(preferences, colors, editors, credentials, backup, cloud);
         window.initOwner(owner);
         window.setTitle(tr("app.settingsTitle"));
         window.setScene(themes.install(new Scene(settingsTabs, 620, 660)));
@@ -384,6 +398,7 @@ public final class TesseraApp extends Application {
             settingsTabs = null;
             preferencesPane = null;
             colorsPane = null;
+            editorsPane = null;
         });
         prepare(window);
         window.show();
@@ -394,6 +409,7 @@ public final class TesseraApp extends Application {
         settings = changed;
         themes.set(settings.theme());
         fileTools.transfers().set(settings.transfers());
+        fileTools.editors().set(settings.editors());
         mainWindows.forEach(open -> open.workspace().apply(settings));
         autoLock.setLimit(lockAfter(settings));
         saveLayout();
@@ -414,12 +430,14 @@ public final class TesseraApp extends Application {
             if (preferencesPane != null) {
                 preferencesPane.load(imported);
                 colorsPane.show(imported.colors());
+                editorsPane.load(imported.editors());
             }
         }
 
         @Override
         public boolean isEditing() {
-            return preferencesPane != null && (preferencesPane.isEditing() || colorsPane.isEditing());
+            return preferencesPane != null && (preferencesPane.isEditing() || colorsPane.isEditing()
+                    || editorsPane.isEditing());
         }
 
         @Override

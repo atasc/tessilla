@@ -46,6 +46,14 @@ public final class Scratch implements AutoCloseable {
         return Files.createTempDirectory(own, "", onlyOwner);
     }
 
+    /** Deletes a folder made by {@link #create}, with what it contains. Others are left alone. */
+    public synchronized void remove(Path folder) {
+        var absolute = folder.toAbsolutePath().normalize();
+        if (absolute.getParent() != null && absolute.getParent().equals(own) && Files.isDirectory(absolute)) {
+            delete(absolute);
+        }
+    }
+
     private void deleteAbandoned() throws IOException {
         try (var folders = Files.newDirectoryStream(root)) {
             for (var folder : folders) {
