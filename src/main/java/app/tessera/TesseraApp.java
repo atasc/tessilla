@@ -11,6 +11,7 @@ import app.tessera.files.Places;
 import app.tessera.files.Scratch;
 import app.tessera.profile.CollapsedGroups;
 import app.tessera.profile.HostProfile;
+import app.tessera.profile.HostShortcuts;
 import app.tessera.profile.ProfileStore;
 import app.tessera.profile.RouteResolver;
 import app.tessera.profile.SessionCatalog;
@@ -115,6 +116,7 @@ public final class TesseraApp extends Application {
             new CloudSync(SyncStore.ofUser(), vault, new AppData(), Platform::runLater);
     private Stage settingsWindow;
     private final CollapsedGroups collapsedGroups = new CollapsedGroups(CollapsedGroups.defaultFile());
+    private final HostShortcuts hostShortcuts = HostShortcuts.ofUser();
     private Stage hostsWindow;
     /** Content of the hosts window and its data, while it is open. */
     private HostsPane hostsPane;
@@ -285,7 +287,7 @@ public final class TesseraApp extends Application {
         }
         var window = new Stage();
         hostsWindow = window;
-        var hosts = new HostsPane(store, collapsedGroups, System.getProperty("user.name"),
+        var hosts = new HostsPane(store, collapsedGroups, hostShortcuts, System.getProperty("user.name"),
                 current -> chooseKey(window, current),
                 () -> chooseTabbyFile(window), vault, Path.of(System.getProperty("user.home")),
                 () -> showCredentials(owner), () -> settings.colors().custom(),

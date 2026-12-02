@@ -3,6 +3,7 @@ package app.tessera.ui;
 import app.tessera.files.FileAccess;
 import app.tessera.profile.CollapsedGroups;
 import app.tessera.profile.HostProfile;
+import app.tessera.profile.HostShortcuts;
 import app.tessera.profile.ProfileStore;
 import app.tessera.settings.TerminalColors;
 import app.tessera.ssh.AuthMethod;
@@ -74,6 +75,7 @@ class HostsPaneTest {
     private boolean answer = true;
     private ProfileStore store;
     private CollapsedGroups groups;
+    private HostShortcuts shortcuts;
     private HostsPane pane;
     private final Themes themes = new Themes();
     private Stage stage;
@@ -90,9 +92,10 @@ class HostsPaneTest {
     void open() throws Exception {
         store = ProfileStore.open(directory.resolve("profiles.json"));
         groups = new CollapsedGroups(directory.resolve("host-groups.json"));
+        shortcuts = new HostShortcuts(directory.resolve("recent-hosts.json"), directory.resolve("favorite-hosts.json"));
         vault = TestVaults.at(directory.resolve("vault.json"));
         run(() -> {
-            pane = new HostsPane(store, groups, "anna", current -> {
+            pane = new HostsPane(store, groups, shortcuts, "anna", current -> {
                         browsedFrom = current;
                         return Optional.of(Path.of("/tmp/chiave"));
                     },
@@ -274,7 +277,9 @@ class HostsPaneTest {
         assertEquals("web-2", store.hosts().getLast().name());
         assertEquals(2, store.hosts().size());
 
-        run(() -> list().getSelectionModel().clearAndSelect(0));
+        // web is also among the recent hosts, at the top.
+        int bastionRow = hostRow("bastion");
+        run(() -> list().getSelectionModel().clearAndSelect(bastionRow));
         press("delete-button");
         assertEquals("È il jump host di: web-2", error());
         run(() -> list().getSelectionModel().clearAndSelect(list().getItems().size() - 1));
@@ -339,12 +344,13 @@ class HostsPaneTest {
         press("connect-button");
         assertEquals(List.of("a", "b", "c", "d", "e", "f"), openedNames());
 
-        // A plain double click opens only that host.
-        click(3, false, false, 1);
-        click(3, false, false, 2);
+        // A plain double click opens only that host. The hosts opened before are now also at the top.
+        int c = hostRow("c");
+        click(c, false, false, 1);
+        click(c, false, false, 2);
         assertEquals(List.of("c"), openedNames());
         run(() -> list().getSelectionModel().clearAndSelect(0));
-        assertTrue(Fx.call(() -> pane.lookup("#connect-button").isDisabled()), "only a group is selected");
+        assertTrue(Fx.call(() -> pane.lookup("#connect-button").isDisabled()), "only a section is selected");
         press("new-button");
         press("cancel-button");
         assertEquals("Connetti", connectText());
@@ -468,6 +474,96 @@ class HostsPaneTest {
         press("connect-button");
         assertEquals(List.of("nuovo"), openedNames());
         assertFalse(new CollapsedGroups(directory.resolve("host-groups.json")).contains("Web"));
+    }
+
+    @Test
+    void showsRecentAndFavoriteHostsFirst() throws Exception {
+        saveTwoGroups();
+        run(pane::reload);
+        var groupsOnly = List.of("Lan (3)", "a", "b", "c", "Web (3)", "d", "e", "f");
+        assertEquals(groupsOnly, rowTexts());
+        click(6, false, false, 1);
+        click(6, false, false, 2);
+        assertEquals(List.of("e"), openedNames());
+        click(2, false, false, 1);
+        press("files-button");
+        assertEquals("b", withFiles.getLast().name());
+        assertEquals(groupsOnly, rowTexts(), "the rows must not move under the mouse");
+
+        run(pane::reload);
+        assertEquals(List.of("Recenti (2)", "b", "e", "Lan (3)", "a", "b", "c", "Web (3)", "d", "e", "f"),
+                rowTexts());
+        assertEquals("Connetti", connectText(), "b is still selected, once");
+        assertEquals("Aggiungi d ai preferiti", starText(hostRow("d")));
+        clickStar(hostRow("d"));
+        // Only the first rows are visible.
+        assertEquals(13, rows());
+        assertEquals(List.of("Recenti (2)", "b", "e", "Preferiti (1)", "d", "Lan (3)", "a", "b", "c", "Web (3)"),
+                rowTexts().subList(0, 10));
+        assertEquals(List.of(), openedNames());
+        assertEquals("Connetti", connectText(), "the star does not select its row");
+        assertEquals("Togli d dai preferiti", starText(4));
+        assertEquals("Togli d dai preferiti", starText(hostRow("d")));
+        themes("hosts-shortcuts");
+
+        // A host is chosen once, wherever it is chosen, and the hosts open in the order of their groups.
+        click(2, false, false, 1);
+        click(hostRow("e"), true, false, 1);
+        click(hostRow("a"), true, false, 1);
+        assertEquals("Connetti (2)", connectText());
+        assertEquals("Seleziona tutti (6)", Fx.call(() -> selectAll().getText()));
+        assertTrue(Fx.call(() -> selectAll().isIndeterminate()));
+        press("connect-button");
+        assertEquals(List.of("a", "e"), openedNames());
+        pressSelectAll();
+        assertEquals("Connetti (6)", connectText());
+        assertFalse(Fx.call(() -> selectAll().isIndeterminate()));
+
+        // A search shows each host once, in its group.
+        write("host-search", "d");
+        assertEquals(List.of("Web (1)", "d"), rowTexts());
+        write("host-search", "");
+        assertEquals(List.of("Recenti (3)", "a", "e", "b", "Preferiti (1)", "d"), rowTexts().subList(0, 6));
+
+        var saved = new HostShortcuts(directory.resolve("recent-hosts.json"), directory.resolve("favorite-hosts.json"));
+        assertEquals(List.of("a", "e", "b"), saved.recent(store.hosts()).stream().map(HostProfile::name).toList());
+        assertEquals(List.of("d"), saved.favorites(store.hosts()).stream().map(HostProfile::name).toList());
+
+        clickStar(5);
+        assertEquals(List.of("Recenti (3)", "a", "e", "b", "Lan (3)"), rowTexts().subList(0, 5));
+        assertEquals(List.of(), new HostShortcuts(directory.resolve("recent-hosts.json"),
+                directory.resolve("favorite-hosts.json")).favorites(store.hosts()));
+    }
+
+    private Button starOf(int row) {
+        return (Button) pane.lookupAll(".list-cell").stream().map(ListCell.class::cast)
+                .filter(cell -> cell.getIndex() == row && cell.isVisible())
+                .findFirst().orElseThrow().getGraphic().lookup(".favorite-button");
+    }
+
+    private String starText(int row) throws Exception {
+        return Fx.call(() -> {
+            pane.applyCss();
+            pane.layout();
+            return starOf(row).getAccessibleText();
+        });
+    }
+
+    /** Clicks the star of a row with the mouse. */
+    private void clickStar(int row) throws Exception {
+        run(() -> {
+            pane.applyCss();
+            pane.layout();
+            var star = starOf(row);
+            var point = star.localToScene(star.getWidth() / 2, star.getHeight() / 2);
+            input.send(star, new MouseEvent(MouseEvent.MOUSE_ENTERED, point.getX(), point.getY(), 0, 0,
+                    MouseButton.NONE, 0, false, false, false, false, false, false, false, false, false, true, null));
+            for (var type : List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED)) {
+                input.send(star, new MouseEvent(type, point.getX(), point.getY(), 0, 0, MouseButton.PRIMARY, 1,
+                        false, false, false, false, type == MouseEvent.MOUSE_PRESSED, false, false, false, false,
+                        true, null));
+            }
+        });
     }
 
     /** Texts of the rows, without the addresses of the hosts. */
@@ -1044,6 +1140,13 @@ class HostsPaneTest {
 
     private ListView<?> list() {
         return (ListView<?>) pane.lookup("#host-list");
+    }
+
+    /** Row of a host in its group, after any section that contains it. Its row must be visible. */
+    private int hostRow(String name) throws Exception {
+        return Fx.call(() -> pane.lookupAll(".list-cell").stream().map(ListCell.class::cast)
+                .filter(cell -> cell.getText() != null && cell.getText().startsWith(name + "   "))
+                .mapToInt(ListCell::getIndex).max().orElseThrow());
     }
 
     private int rows() throws Exception {

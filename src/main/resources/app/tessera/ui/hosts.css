@@ -144,3 +144,24 @@
     -fx-padding: 0 0 0 26;
     -fx-text-fill: -tessera-text-muted;
 }
+
+/* Recent and favorite hosts, before the groups. Their icon stands where the groups have their arrow. */
+.hosts-pane .section-row .group-arrow .ikonli-font-icon {
+    -fx-icon-size: 11px;
+}
+
+.hosts-pane .favorite-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0 4 0 2;
+    -fx-cursor: hand;
+}
+
+.hosts-pane .favorite-button .ikonli-font-icon {
+    -fx-icon-color: -tessera-text-muted;
+    -fx-icon-size: 13px;
+}
+
+.hosts-pane .favorite-button:hover .ikonli-font-icon,
+.hosts-pane .favorite-button:favorite .ikonli-font-icon {
+    -fx-icon-color: -tessera-accent;
+}

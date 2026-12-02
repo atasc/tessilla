@@ -469,6 +469,14 @@ conferma, la cartella del terminale e file grandi su una rete lenta o interrotta
 - **Gruppi** degli host: si aprono e si chiudono con un clic, oppure con `←`, `→`, Spazio o Invio. Quelli
   chiusi restano tali anche dopo un riavvio (`~/.local/state/tessera/host-groups.json`). I loro host
   non sono selezionati, quindi non si possono eliminare per sbaglio. La ricerca mostra tutti i risultati.
+- **Recenti e preferiti** in cima alla lista degli host: gli ultimi 5 aperti con *Connetti*, doppio clic o
+  *File*, poi i preferiti, scelti con la stella di ogni riga. Gli host restano anche nel loro gruppo e
+  vengono contati e aperti una volta sola, nell'ordine dei gruppi. Durante una ricerca le due sezioni
+  non compaiono. Dopo una connessione i recenti si aggiornano solo quando la lista viene ricaricata
+  (finestra riaperta, ricerca, stella, modifica), così le righe non si spostano sotto il mouse. Sono salvati a parte, per non rendere `profiles.json` illeggibile alle
+  versioni precedenti: `~/.local/state/tessera/recent-hosts.json` e
+  `~/.config/tessera/favorite-hosts.json`. Un file dei preferiti danneggiato viene conservato con il
+  suffisso `.damaged`. Non sono inclusi nel backup né nella sincronizzazione.
 - **Selezione multipla** degli host, con le caselle, **Seleziona tutti**, `Ctrl`, `Maiusc` o `Ctrl+A`:
   **Connetti** (o Invio) apre un tab per ognuno e mostra il primo. Con più di 5 host chiede conferma.
   **Modifica**, **Duplica** e **File** valgono per un solo host.

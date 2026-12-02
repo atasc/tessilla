@@ -2,12 +2,14 @@ package app.tessera.ui;
 
 import app.tessera.profile.CollapsedGroups;
 import app.tessera.profile.HostProfile;
+import app.tessera.profile.HostShortcuts;
 import app.tessera.profile.ProfileStore;
 import app.tessera.settings.TerminalColors;
 import app.tessera.ssh.SshHost;
 import app.tessera.vault.Vault;
 import javafx.beans.binding.Bindings;
 import javafx.collections.ListChangeListener;
+import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -30,6 +32,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import org.kordamp.ikonli.Ikon;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeRegular;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,6 +45,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -59,6 +64,7 @@ public final class HostsPane extends BorderPane {
     /** How many names a question can show. */
     private static final int MAX_NAMES = 10;
     private static final Logger LOG = LoggerFactory.getLogger(HostsPane.class);
+    private static final PseudoClass FAVORITE = PseudoClass.getPseudoClass("favorite");
 
     private sealed interface Row {
     }
@@ -70,11 +76,17 @@ public final class HostsPane extends BorderPane {
     private record GroupRow(String name, int hosts, boolean collapsed, boolean searching) implements Row {
     }
 
-    private record HostRow(HostProfile profile) implements Row {
+    /** Recent or favorite hosts. Their hosts are also in their groups. */
+    private record SectionRow(String name, int hosts, Ikon icon) implements Row {
+    }
+
+    /** @param section name of the section, or an empty string in the groups */
+    private record HostRow(HostProfile profile, String section) implements Row {
     }
 
     private final ProfileStore store;
     private final CollapsedGroups groups;
+    private final HostShortcuts shortcuts;
     private final String defaultUser;
     private final Function<String, Optional<Path>> keyChooser;
     private final Supplier<Optional<Path>> tabbyChooser;
@@ -98,16 +110,17 @@ public final class HostsPane extends BorderPane {
 
     /**
      * @param groups         groups that the list does not expand
+     * @param shortcuts      recent and favorite hosts, shown first
      * @param tabbyChooser   lets the user pick a configuration of Tabby
      * @param home           home folder, where the hosts to import usually are
      * @param onCredentials  opens the window that manages the credentials
      * @param customSchemes  color schemes made by the user
      * @param confirmation   asks the user a question, given the name of the action, and returns whether to go on
-     * @param onConnect      opens one or more saved hosts, in the order of the list
+     * @param onConnect      opens one or more saved hosts, in the order of their groups
      * @param onFiles        opens a saved host and its files
      * @param onQuickConnect opens a host that is not saved
      */
-    public HostsPane(ProfileStore store, CollapsedGroups groups, String defaultUser,
+    public HostsPane(ProfileStore store, CollapsedGroups groups, HostShortcuts shortcuts, String defaultUser,
                      Function<String, Optional<Path>> keyChooser,
                      Supplier<Optional<Path>> tabbyChooser, Vault vault, Path home, Runnable onCredentials,
                      Supplier<List<TerminalColors>> customSchemes,
@@ -115,6 +128,7 @@ public final class HostsPane extends BorderPane {
                      Consumer<HostProfile> onFiles, Consumer<SshHost> onQuickConnect) {
         this.store = store;
         this.groups = groups;
+        this.shortcuts = shortcuts;
         this.defaultUser = defaultUser;
         this.keyChooser = keyChooser;
         this.tabbyChooser = tabbyChooser;
@@ -159,7 +173,10 @@ public final class HostsPane extends BorderPane {
         delete.setTooltip(new Tooltip(tr("hostsPane.deleteHelp")));
         var connect = button(tr("common.connect"), "connect-button", () -> connect(selectedHosts()));
         connect.setTooltip(new Tooltip(tr("hostsPane.connectHelp")));
-        var files = button(tr("hostsPane.files"), "files-button", () -> selected().ifPresent(onFiles));
+        var files = button(tr("hostsPane.files"), "files-button", () -> selected().ifPresent(profile -> {
+            shortcuts.opened(List.of(profile), store.hosts());
+            onFiles.accept(profile);
+        }));
         files.setTooltip(new Tooltip(tr("hostsPane.filesHelp")));
         var count = Bindings.createIntegerBinding(() -> selectedHosts().size(),
                 list.getSelectionModel().getSelectedItems());
@@ -205,7 +222,7 @@ public final class HostsPane extends BorderPane {
     }
 
     private void refresh(HostProfile toSelect) {
-        var wanted = toSelect != null ? List.of(toSelect) : selectedHosts();
+        var wanted = toSelect != null ? List.of(new HostRow(toSelect, "")) : selectedRows();
         var words = search.getText().toLowerCase(Locale.ROOT).strip().split("\\s+");
         if (toSelect != null && groups.contains(toSelect.group())) {
             collapse(toSelect.group(), false);
@@ -216,6 +233,11 @@ public final class HostsPane extends BorderPane {
         store.hosts().stream().filter(profile -> matches(profile, words)).forEach(profile ->
                 shown.computeIfAbsent(profile.group().toLowerCase(Locale.ROOT), _ -> new ArrayList<>()).add(profile));
         var rows = new ArrayList<Row>();
+        // The results of a search are in their groups only.
+        if (!searching) {
+            section(rows, tr("hostsPane.recent"), FontAwesomeSolid.HISTORY, shortcuts.recent(store.hosts()));
+            section(rows, tr("hostsPane.favorites"), FontAwesomeSolid.STAR, shortcuts.favorites(store.hosts()));
+        }
         for (var hosts : shown.values()) {
             var group = hosts.getFirst().group();
             boolean collapsed = !group.isEmpty() && !searching && groups.contains(group);
@@ -224,13 +246,43 @@ public final class HostsPane extends BorderPane {
             }
             // A host that cannot be seen must not be in the list: it could be selected, then deleted.
             if (!collapsed) {
-                hosts.forEach(host -> rows.add(new HostRow(host)));
+                hosts.forEach(host -> rows.add(new HostRow(host, "")));
             }
         }
         list.getSelectionModel().clearSelection();
         list.getItems().setAll(rows);
-        wanted.stream().map(HostRow::new).filter(rows::contains).forEach(list.getSelectionModel()::select);
+        for (var row : wanted) {
+            index(rows, row).ifPresent(list.getSelectionModel()::select);
+        }
         showSelection();
+    }
+
+    private static void section(List<Row> rows, String name, Ikon icon, List<HostProfile> hosts) {
+        if (!hosts.isEmpty()) {
+            rows.add(new SectionRow(name, hosts.size(), icon));
+            hosts.forEach(host -> rows.add(new HostRow(host, name)));
+        }
+    }
+
+    /** Where the host of a row is now: in the same section, if it is still there. Its profile can have changed. */
+    private static Optional<Integer> index(List<Row> rows, HostRow wanted) {
+        Integer other = null;
+        for (int index = 0; index < rows.size(); index++) {
+            if (rows.get(index) instanceof HostRow(var profile, var section) && profile.id().equals(wanted.profile().id())) {
+                if (section.equals(wanted.section())) {
+                    return Optional.of(index);
+                }
+                other = other == null ? index : other;
+            }
+        }
+        return Optional.ofNullable(other);
+    }
+
+    private void favorite(HostProfile profile) {
+        attempt(() -> {
+            shortcuts.setFavorite(profile.id(), !shortcuts.isFavorite(profile.id()), store.hosts());
+            refresh(null);
+        });
     }
 
     private void collapse(String group, boolean collapsed) {
@@ -291,7 +343,9 @@ public final class HostsPane extends BorderPane {
     }
 
     private void showSelection() {
-        int total = hostRows().length;
+        // A host can be in a section and in its group.
+        int total = (int) IntStream.of(hostRows())
+                .mapToObj(index -> ((HostRow) list.getItems().get(index)).profile().id()).distinct().count();
         int selected = selectedHosts().size();
         selectAll.setText(tr("hostsPane.selectAll", total));
         selectAll.setDisable(total == 0);
@@ -311,16 +365,25 @@ public final class HostsPane extends BorderPane {
         return hosts.size() == 1 ? Optional.of(hosts.getFirst()) : Optional.empty();
     }
 
-    /** The selected hosts, in the order of the list. A selection can also contain the names of groups. */
+    /**
+     * The selected hosts, each one once and in the order of their groups, also when they were chosen among
+     * the recent ones. A selection can also contain the names of groups and sections.
+     */
     private List<HostProfile> selectedHosts() {
+        var ids = selectedRows().stream().map(row -> row.profile().id()).collect(Collectors.toSet());
+        return store.hosts().stream().filter(host -> ids.contains(host.id())).toList();
+    }
+
+    private List<HostRow> selectedRows() {
         return list.getSelectionModel().getSelectedItems().stream()
-                .filter(HostRow.class::isInstance).map(row -> ((HostRow) row).profile())
-                .toList();
+                .filter(HostRow.class::isInstance).map(HostRow.class::cast).toList();
     }
 
     private void connect(List<HostProfile> hosts) {
         if (!hosts.isEmpty() && (hosts.size() <= MAX_UNCONFIRMED || confirmation.test(
                 tr("hostsPane.confirmConnect", hosts.size()), tr("common.connect")))) {
+            // The list shows the change only later, so that its rows do not move under the mouse.
+            shortcuts.opened(hosts, store.hosts());
             onConnect.accept(hosts);
         }
     }
@@ -439,6 +502,9 @@ public final class HostsPane extends BorderPane {
         private final CheckBox choice = new CheckBox();
         private final StackPane choiceArea = new StackPane(choice);
         private final StackPane arrow = new StackPane();
+        private final Button star = new Button();
+        private final StackPane starArea = new StackPane(star);
+        private final HBox hostGraphic = new HBox(2, choiceArea, starArea);
 
         private Cell() {
             setAlignment(Pos.CENTER_LEFT);
@@ -456,11 +522,23 @@ public final class HostsPane extends BorderPane {
             // checkbox ignores consumed events, so they stop only after it has received them.
             for (var type : List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED)) {
                 choiceArea.addEventHandler(type, MouseEvent::consume);
+                starArea.addEventHandler(type, MouseEvent::consume);
             }
+            star.setFocusTraversable(false);
+            star.getStyleClass().setAll("favorite-button");
+            star.setOnAction(_ -> {
+                if (getItem() instanceof HostRow(var profile, _)) {
+                    favorite(profile);
+                }
+                list.requestFocus();
+            });
+            hostGraphic.setAlignment(Pos.CENTER_LEFT);
             arrow.getStyleClass().add("group-arrow");
-            // A click on a group only expands or collapses it: the selected hosts must stay selected.
+            // A click on a group only expands or collapses it: the selected hosts must stay selected. A click
+            // on a section does nothing.
             addEventFilter(MouseEvent.ANY, event -> {
-                if (!(getItem() instanceof GroupRow group) || event.getButton() != MouseButton.PRIMARY) {
+                if (!(getItem() instanceof GroupRow || getItem() instanceof SectionRow)
+                        || event.getButton() != MouseButton.PRIMARY) {
                     return;
                 }
                 var type = event.getEventType();
@@ -469,7 +547,7 @@ public final class HostsPane extends BorderPane {
                 } else if (type == MouseEvent.MOUSE_CLICKED) {
                     event.consume();
                     lastClicked = null;
-                    if (event.isStillSincePress()) {
+                    if (event.isStillSincePress() && getItem() instanceof GroupRow group) {
                         list.requestFocus();
                         toggle(group);
                     }
@@ -481,7 +559,7 @@ public final class HostsPane extends BorderPane {
                 if (sameRow && event.getButton() == MouseButton.PRIMARY && event.getClickCount() == 2
                         // These keys change the selection, also with quick clicks.
                         && !event.isShortcutDown() && !event.isShiftDown()
-                        && getItem() instanceof HostRow(var profile)) {
+                        && getItem() instanceof HostRow(var profile, _)) {
                     connect(List.of(profile));
                 }
             });
@@ -490,7 +568,7 @@ public final class HostsPane extends BorderPane {
         @Override
         protected void updateItem(Row row, boolean empty) {
             super.updateItem(row, empty);
-            getStyleClass().removeAll(List.of("group-row"));
+            getStyleClass().removeAll(List.of("group-row", "section-row"));
             setAccessibleText(null);
             switch (empty ? null : row) {
                 case null -> {
@@ -506,9 +584,21 @@ public final class HostsPane extends BorderPane {
                     setGraphic(searching ? null : arrow);
                     getStyleClass().add("group-row");
                 }
-                case HostRow(var profile) -> {
+                case SectionRow(var name, int hosts, var icon) -> {
+                    setText(name + " (" + hosts + ")");
+                    arrow.getChildren().setAll(Icons.icon(icon));
+                    setGraphic(arrow);
+                    getStyleClass().addAll("group-row", "section-row");
+                }
+                case HostRow(var profile, _) -> {
                     setText(profile.name() + "   " + profile.label());
-                    setGraphic(choiceArea);
+                    boolean favorite = shortcuts.isFavorite(profile.id());
+                    star.setGraphic(Icons.icon(favorite ? FontAwesomeSolid.STAR : FontAwesomeRegular.STAR));
+                    star.pseudoClassStateChanged(FAVORITE, favorite);
+                    var action = tr(favorite ? "hostsPane.unfavorite" : "hostsPane.favorite", profile.name());
+                    star.setAccessibleText(action);
+                    star.setTooltip(new Tooltip(action));
+                    setGraphic(hostGraphic);
                     choice.setAccessibleText(tr("hostsPane.select", profile.name()));
                 }
             }
