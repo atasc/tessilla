@@ -244,8 +244,8 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     }
 
     /**
-     * A right click opens the menu. If the program uses the mouse, it receives the click instead,
-     * and the menu needs Shift. That click must not reach the program too.
+     * A right click always opens the menu, also in programs that use the mouse, which never receive it:
+     * programs such as Claude Code have no use for it, and Shift is taken by the selection.
      */
     private void installMenu(TerminalView view) {
         var forMenu = new boolean[1];
@@ -254,7 +254,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
                 return;
             }
             if (event.getEventType() == MouseEvent.MOUSE_PRESSED) {
-                forMenu[0] = event.isShiftDown() && view.isMouseTrackingEnabled();
+                forMenu[0] = view.isMouseTrackingEnabled();
                 if (forMenu[0]) {
                     view.requestFocus();
                 }
@@ -268,9 +268,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
             if (isInTextField(event.getTarget())) {
                 return;
             }
-            if (event.isKeyboardTrigger() || forMenu[0] || !view.isMouseTrackingEnabled()) {
-                onMenuRequest.accept(event);
-            }
+            onMenuRequest.accept(event);
             event.consume();
         });
     }

@@ -289,8 +289,9 @@ processi attivi.
   tab riordinato o unito a un altro. `Esc` annulla.
 - Ogni tipo di spostamento è disponibile anche da menu. Da menu, spostare un pannello o unire un tab
   a un altro lo mette sempre a destra del pannello attivo di destinazione.
-- **Tasto destro nel terminale:** Copia, Incolla, Nuovo terminale, Chiudi e Dividi (quattro direzioni). Se
-  il programma usa il mouse, il clic va al programma e il menu si apre con `Maiusc` + tasto destro.
+- **Tasto destro nel terminale:** Copia, Incolla, Nuovo terminale, Chiudi e Dividi (quattro direzioni). Il
+  menu si apre sempre, anche nei programmi che usano il mouse, che quindi non ricevono mai il tasto destro
+  (`Maiusc` serve già a selezionare). Gli altri tasti e la rotella arrivano ai programmi come prima.
   - Solo per SSH, anche **Disconnetti** e **Riconnetti**. Disconnetti lascia aperti il pannello e il suo
     testo, anche se il server non risponde più, oppure annulla la connessione in corso. Riconnetti
     sostituisce anche una sessione attiva. Entrambi chiedono conferma solo se interrompono un
