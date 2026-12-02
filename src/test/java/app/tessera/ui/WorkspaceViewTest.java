@@ -357,6 +357,88 @@ class WorkspaceViewTest {
         assertFocused(panesOf(tabs().get(1)).getFirst());
     }
 
+    /** A connection that takes a while: the tab is shown, and resized, before it is open. */
+    private static final class SlowSession implements TerminalSession {
+        final List<String> sizes = new CopyOnWriteArrayList<>();
+        private final java.io.PipedOutputStream feed = new java.io.PipedOutputStream();
+        private final java.io.PipedInputStream output;
+
+        SlowSession(int columns, int rows) throws IOException {
+            output = new java.io.PipedInputStream(feed);
+            sizes.add(columns + "x" + rows);
+        }
+
+        @Override
+        public java.io.InputStream output() {
+            return output;
+        }
+
+        @Override
+        public java.io.OutputStream input() {
+            return java.io.OutputStream.nullOutputStream();
+        }
+
+        @Override
+        public void resize(int columns, int rows, int widthPx, int heightPx) {
+            sizes.add(columns + "x" + rows);
+        }
+
+        @Override
+        public java.util.OptionalInt exitCode() {
+            return java.util.OptionalInt.empty();
+        }
+
+        @Override
+        public boolean busy() {
+            return false;
+        }
+
+        @Override
+        public void close() {
+            try {
+                feed.close();
+            } catch (IOException _) {
+            }
+        }
+    }
+
+    /**
+     * Connecting to several hosts at once: tabs that were never shown must not shrink to a few columns,
+     * or the programs draw for that size and the text ends up mixed when the tab is shown.
+     */
+    @Test
+    void hiddenTabsKeepAUsableSizeWhileTheyConnect() throws Exception {
+        var slow = new CopyOnWriteArrayList<SlowSession>();
+        TerminalSession.Factory factory = (columns, rows, _) -> {
+            Thread.sleep(1000);
+            var session = new SlowSession(columns, rows);
+            slow.add(session);
+            return session;
+        };
+        run(() -> view.openTabs(List.of(factory, factory, factory)));
+        assertTrue(Fx.waitUntil(() -> slow.size() == 3, 10_000));
+        Thread.sleep(500);
+        var opened = tabs().subList(1, 4);
+        for (var tab : opened) {
+            run(() -> view.apply(view.workspace().select(tab)));
+            var pane = panesOf(tab).getFirst();
+            var expected = Fx.call(() -> {
+                var size = terminalOf(pane).getTerminalSize();
+                return size.columns() + "x" + size.rows();
+            });
+            assertTrue(Fx.waitUntil(() -> slow.stream().anyMatch(session -> session.sizes.getLast().equals(expected)),
+                    5_000), expected + " " + slow.stream().map(session -> session.sizes).toList());
+        }
+        for (var session : slow) {
+            for (var size : session.sizes) {
+                var parts = size.split("x");
+                assertTrue(Integer.parseInt(parts[0]) >= 20 && Integer.parseInt(parts[1]) >= 10,
+                        "too small: " + session.sizes);
+            }
+            session.close();
+        }
+    }
+
     @Test
     void restoresTheLayoutWithNewSessions() throws Exception {
         split(Side.RIGHT);
