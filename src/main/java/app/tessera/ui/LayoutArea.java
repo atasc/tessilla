@@ -106,6 +106,15 @@ final class LayoutArea extends Pane {
     protected void layoutChildren() {
         geometry = compute();
         geometry.panes().forEach((pane, area) -> place(frames.get(pane), area));
+        // A hidden terminal still runs, and its programs draw for its size: one that has never been
+        // shown gets the whole area, as if it had a tab of its own, and not a size near zero.
+        var whole = new Rect(0, 0, getWidth(), getHeight());
+        frames.forEach((pane, frame) -> {
+            if (!geometry.panes().containsKey(pane) && (frame.getWidth() < 1 || frame.getHeight() < 1)
+                    && whole.width() >= 1 && whole.height() >= 1) {
+                place(frame, whole);
+            }
+        });
         for (int i = 0; i < geometry.dividers().size(); i++) {
             var divider = geometry.dividers().get(i);
             handles.get(i).setCursor(divider.axis() == Axis.HORIZONTAL ? Cursor.H_RESIZE : Cursor.V_RESIZE);
