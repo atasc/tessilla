@@ -1,5 +1,9 @@
 package app.tessera.ui;
 
+import java.util.Optional;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.Clipboard;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
 import app.tessera.terminal.TerminalSession;
@@ -278,6 +282,145 @@ class TerminalPaneTest {
         Fx.save(Fx.snapshot(pane), "less");
         Fx.call(() -> pane.view().sendText("q"));
         assertTrue(waitForMessage("codice 0"), "message: " + message());
+    }
+
+    @Test
+    void shiftGivesTheMouseBackForLinksAndSelection() throws Exception {
+        var captured = Files.createTempFile("tessera-input", ".bin");
+        try {
+            Files.delete(captured);
+            var opened = new java.util.concurrent.CopyOnWriteArrayList<String>();
+            show((columns, rows, _) -> run(columns, rows, "/bin/sh", "-c",
+                    "stty raw -echo; printf '\\033[?1000h\\033[?1006hhttps://example.test/login?code=1 fine';"
+                            + " exec cat > \"$0\"", captured.toString()));
+            Fx.call(() -> {
+                pane.setBrowser(opened::add);
+                return null;
+            });
+            waitForDrawing();
+            awaitText("https://example.test/login?code=1");
+            assertTrue(Fx.waitUntil(() -> Files.exists(captured) && tracking(), 5_000), "the program uses the mouse");
+
+            // Without Shift, the program gets the click.
+            click(3, false);
+            assertTrue(Fx.waitUntil(() -> read(captured).contains("\u001b[<0;4;1M"), 5_000), read(captured));
+            int seen = read(captured).length();
+            assertEquals(List.of(), opened);
+
+            fxKey(KeyEvent.KEY_PRESSED, KeyCode.SHIFT, false);
+            assertTrue(Fx.waitUntil(() -> !tracking(), 5_000), "Shift must give the mouse to the terminal");
+            mouse(MouseEvent.MOUSE_MOVED, 3, true, 0);
+            assertEquals(Optional.of("https://example.test/login?code=1"), Fx.call(() -> pane.hoveredLink()));
+            click(3, true);
+            assertEquals(List.of("https://example.test/login?code=1"), opened);
+
+            // A selection keeps the mouse until the button is released, even without Shift.
+            mouse(MouseEvent.MOUSE_PRESSED, 0, true, 1);
+            mouse(MouseEvent.MOUSE_DRAGGED, 4, true, 1);
+            fxKey(KeyEvent.KEY_RELEASED, KeyCode.SHIFT, false);
+            mouse(MouseEvent.MOUSE_DRAGGED, 7, false, 1);
+            Thread.sleep(200);
+            assertFalse(tracking(), "the program would get only the end of the drag");
+            mouse(MouseEvent.MOUSE_RELEASED, 7, false, 1);
+            assertTrue(Fx.waitUntil(this::tracking, 5_000), "the program must get the mouse back");
+            assertTrue(Fx.call(() -> pane.canCopy()));
+            Fx.call(() -> {
+                pane.copy();
+                return null;
+            });
+            assertEquals("https://", Fx.call(() -> Clipboard.getSystemClipboard().getString()));
+            Thread.sleep(200);
+            assertEquals(seen, read(captured).length(), "the program saw nothing: " + read(captured));
+            assertEquals(List.of("https://example.test/login?code=1"), opened);
+        } finally {
+            Files.deleteIfExists(captured);
+        }
+    }
+
+    @Test
+    void opensOnlyWebAddresses() throws Exception {
+        var opened = new java.util.concurrent.CopyOnWriteArrayList<String>();
+        show((columns, rows, _) -> run(columns, rows, "/bin/sh", "-c", "exec cat > /dev/null"));
+        Fx.call(() -> {
+            pane.setBrowser(opened::add);
+            for (var link : List.of("https://a.test", "HTTP://b.test/x", "file:///etc/passwd", "ssh://c.test",
+                    "javascript:alert(1)", "/tmp/x", "non è un link")) {
+                pane.openLink(link);
+            }
+            return null;
+        });
+        assertEquals(List.of("https://a.test", "HTTP://b.test/x"), opened);
+    }
+
+    @Test
+    void textCopiedByTheProgramCanBePastedBack() throws Exception {
+        var captured = Files.createTempFile("tessera-input", ".bin");
+        try {
+            Files.delete(captured);
+            Fx.call(() -> {
+                Clipboard.getSystemClipboard().clear();
+                return null;
+            });
+            // As the login of Claude Code: "c" copies the address, then a code is pasted.
+            show((columns, rows, _) -> run(columns, rows, "/bin/sh", "-c",
+                    "stty raw -echo; printf '\\033[?2004h\\033]52;c;%s\\007pronto' \"$(printf 'codice-123' | base64)\";"
+                            + " exec cat > \"$0\"", captured.toString()));
+            waitForDrawing();
+            assertTrue(Fx.waitUntil(() -> Files.exists(captured) && "codice-123".equals(clipboard()), 5_000),
+                    "copied: " + clipboard());
+            fxKey(KeyEvent.KEY_PRESSED, KeyCode.V, true);
+            assertTrue(Fx.waitUntil(() -> read(captured).equals("\u001b[200~codice-123\u001b[201~"), 5_000),
+                    read(captured));
+        } finally {
+            Files.deleteIfExists(captured);
+        }
+    }
+
+    private void fxKey(javafx.event.EventType<KeyEvent> type, KeyCode code, boolean ctrl) throws Exception {
+        Fx.call(() -> {
+            key(type, code, ctrl);
+            return null;
+        });
+    }
+
+    private String clipboard() {
+        try {
+            return Fx.call(() -> Clipboard.getSystemClipboard().getString());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private boolean tracking() {
+        try {
+            return Fx.call(() -> pane.view().isMouseTrackingEnabled());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void click(int column, boolean shift) throws Exception {
+        mouse(MouseEvent.MOUSE_PRESSED, column, shift, 1);
+        mouse(MouseEvent.MOUSE_RELEASED, column, shift, 1);
+        mouse(MouseEvent.MOUSE_CLICKED, column, shift, 1);
+    }
+
+    /** An event of the mouse on a column of the first row. */
+    private void mouse(javafx.event.EventType<MouseEvent> type, int column, boolean shift, int clicks)
+            throws Exception {
+        Fx.call(() -> {
+            var view = pane.view();
+            var sample = new javafx.scene.text.Text("MMMMMMMMMM");
+            sample.setFont(view.getFont());
+            double width = sample.getLayoutBounds().getWidth() / 10;
+            double height = view.getHeight() / view.getTerminalSize().rows();
+            var point = view.localToScene((column + 0.5) * width, height / 2);
+            boolean down = type == MouseEvent.MOUSE_PRESSED || type == MouseEvent.MOUSE_DRAGGED;
+            var button = type == MouseEvent.MOUSE_MOVED ? MouseButton.NONE : MouseButton.PRIMARY;
+            fire(new MouseEvent(type, point.getX(), point.getY(), 0, 0, button, clicks, shift, false, false, false,
+                    down, false, false, false, false, type != MouseEvent.MOUSE_DRAGGED, null));
+            return null;
+        });
     }
 
     private void show(TerminalSession.Factory factory) throws Exception {
