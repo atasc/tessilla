@@ -9,6 +9,15 @@
             "options": { "cwd": "${workspaceFolder}" },
             "presentation": { "reveal": "silent", "panel": "shared" },
             "problemMatcher": []
+        },
+        {
+            "label": "Crea il pacchetto .deb",
+            "type": "process",
+            "command": "${workspaceFolder}/gradlew",
+            "args": ["--console=plain", "packageDeb"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "presentation": { "reveal": "always", "panel": "dedicated" },
+            "problemMatcher": []
         }
     ]
 }

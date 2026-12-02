@@ -17,6 +17,14 @@
             // where Java does not read "@" files. Without shortening, the terminal can cut off the command.
             "shortenCommandLine": "jarmanifest",
             "preLaunchTask": "Prepara l'avvio di Tessera"
+        },
+        {
+            // Runs the command in the terminal of VS Code; the debugger included in VS Code starts it.
+            "type": "node-terminal",
+            "name": "Crea il pacchetto .deb",
+            "request": "launch",
+            "command": "./gradlew packageDeb",
+            "cwd": "${workspaceFolder}"
         }
     ]
 }
