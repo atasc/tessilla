@@ -214,10 +214,7 @@ final class HostEditor extends GridPane {
         remove.disableProperty().bind(forwards.getSelectionModel().selectedItemProperty().isNull());
         remove.setOnAction(_ -> forwards.getItems().remove(forwards.getSelectionModel().getSelectedItem()));
         forwardProblem.setId("forward-problem");
-        forwardProblem.getStyleClass().add("form-error");
-        forwardProblem.setWrapText(true);
-        forwardProblem.setMinHeight(USE_PREF_SIZE);
-        forwardProblem.managedProperty().bind(forwardProblem.textProperty().isNotEmpty());
+        Messages.message(forwardProblem, Messages.Kind.ERROR);
         return new VBox(8, forwards, forwardForm, forwardProblem, new HBox(8, add, remove));
     }
 

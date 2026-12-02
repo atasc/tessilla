@@ -101,10 +101,7 @@ public final class SettingsPane extends BorderPane {
         scroll.setFitToWidth(true);
 
         error.setId("settings-error");
-        error.getStyleClass().add("form-error");
-        error.setWrapText(true);
-        error.setMinHeight(USE_PREF_SIZE);
-        error.managedProperty().bind(error.textProperty().isNotEmpty());
+        Messages.message(error, Messages.Kind.ERROR);
         var version = new Label("Tessera " + AppVersion.current());
         version.setId("app-version");
         version.getStyleClass().add("app-version");

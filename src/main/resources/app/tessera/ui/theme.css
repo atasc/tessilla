@@ -21,6 +21,19 @@
     -tessera-error-text: #b4232f;
     -tessera-success-text: #2b7338;
     -tessera-overlay: rgba(60, 70, 85, 0.45);
+
+    -tessera-success-fill: #effbf2;
+    -tessera-success-line: #a7dcb4;
+    -tessera-success-strong: #17692b;
+    -tessera-info-fill: #eef5ff;
+    -tessera-info-line: #a9c8f0;
+    -tessera-info-strong: #1d4f9c;
+    -tessera-warning-fill: #fff8e1;
+    -tessera-warning-line: #ecd27f;
+    -tessera-warning-strong: #8a5a00;
+    -tessera-error-fill: #fdf0f0;
+    -tessera-error-line: #f0b3b8;
+    -tessera-error-strong: #a8202c;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -42,6 +55,19 @@
         -tessera-error-text: #f28c95;
         -tessera-success-text: #7fc98f;
         -tessera-overlay: rgba(14, 17, 22, 0.75);
+
+        -tessera-success-fill: #14281b;
+        -tessera-success-line: #2f6b40;
+        -tessera-success-strong: #8fdca1;
+        -tessera-info-fill: #142238;
+        -tessera-info-line: #315a8f;
+        -tessera-info-strong: #9cc6f7;
+        -tessera-warning-fill: #2a2312;
+        -tessera-warning-line: #7a6222;
+        -tessera-warning-strong: #f2d27a;
+        -tessera-error-fill: #2d1618;
+        -tessera-error-line: #7d3038;
+        -tessera-error-strong: #f5a3aa;
 
         -fx-base: #2c3645;
         -fx-background: #232a35;
@@ -77,4 +103,58 @@
  */
 .context-menu {
     -fx-background: -fx-control-inner-background;
+}
+
+/* Outcome of an action: see Messages. Specific enough to win over the colors of each pane. */
+.label.message {
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-border-width: 1;
+    -fx-padding: 8 12 8 12;
+    -fx-graphic-text-gap: 10;
+    -fx-font-weight: bold;
+}
+
+.label.message.message-success {
+    -fx-background-color: -tessera-success-fill;
+    -fx-border-color: -tessera-success-line;
+    -fx-text-fill: -tessera-success-strong;
+}
+
+.label.message.message-info {
+    -fx-background-color: -tessera-info-fill;
+    -fx-border-color: -tessera-info-line;
+    -fx-text-fill: -tessera-info-strong;
+}
+
+.label.message.message-warning {
+    -fx-background-color: -tessera-warning-fill;
+    -fx-border-color: -tessera-warning-line;
+    -fx-text-fill: -tessera-warning-strong;
+}
+
+.label.message.message-error {
+    -fx-background-color: -tessera-error-fill;
+    -fx-border-color: -tessera-error-line;
+    -fx-text-fill: -tessera-error-strong;
+}
+
+.label.message .ikonli-font-icon.message-icon {
+    -fx-icon-size: 16px;
+}
+
+.label.message.message-success .ikonli-font-icon.message-icon {
+    -fx-icon-color: -tessera-success-strong;
+}
+
+.label.message.message-info .ikonli-font-icon.message-icon {
+    -fx-icon-color: -tessera-info-strong;
+}
+
+.label.message.message-warning .ikonli-font-icon.message-icon {
+    -fx-icon-color: -tessera-warning-strong;
+}
+
+.label.message.message-error .ikonli-font-icon.message-icon {
+    -fx-icon-color: -tessera-error-strong;
 }

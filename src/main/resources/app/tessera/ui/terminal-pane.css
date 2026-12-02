@@ -99,19 +99,6 @@
     -fx-text-fill: -fx-text-background-color;
 }
 
-.files-pane #files-message {
-    -fx-background-color: -tessera-problem, -tessera-surface;
-    -fx-background-insets: 0, 1 1 1 4;
-    -fx-font-weight: bold;
-    -fx-graphic-text-gap: 8;
-    -fx-padding: 8 10 8 14;
-    -fx-text-fill: -tessera-error-text;
-}
-
-.files-pane #files-message .ikonli-font-icon {
-    -fx-icon-color: -tessera-error-text;
-}
-
 .files-pane .table-view {
     -fx-background-color: -tessera-border, -tessera-surface;
     -fx-background-insets: 0, 1;
@@ -219,9 +206,6 @@
     -fx-font-weight: bold;
 }
 
-.files-pane .problem-text {
-    -fx-text-fill: -tessera-error-text;
-}
 
 .files-pane .form {
     -fx-hgap: 8;

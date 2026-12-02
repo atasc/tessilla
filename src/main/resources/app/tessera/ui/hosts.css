@@ -17,11 +17,6 @@
     -fx-font-weight: bold;
 }
 
-.hosts-pane .form-error {
-    -fx-padding: 10 0 0 0;
-    -fx-text-fill: -tessera-error-text;
-}
-
 .hosts-pane .list-view {
     -fx-background-color: -tessera-border, -tessera-header;
     -fx-background-insets: 0, 1;
@@ -134,10 +129,6 @@
 .settings-buttons .app-version {
     -fx-alignment: center;
     -fx-text-fill: -tessera-text-muted;
-}
-
-.hosts-pane #host-notice, .hosts-pane #backup-notice {
-    -fx-text-fill: -tessera-success-text;
 }
 
 .hosts-pane .import-detail {

@@ -57,13 +57,12 @@ public final class BackupPane extends BorderPane implements AutoCloseable {
         this.saveChooser = saveChooser;
         this.openChooser = openChooser;
         error.setId("backup-error");
-        error.getStyleClass().add("form-error");
-        error.managedProperty().bind(error.textProperty().isNotEmpty());
+        Messages.message(error, Messages.Kind.ERROR);
         notice.setId("backup-notice");
-        notice.managedProperty().bind(notice.textProperty().isNotEmpty());
+        Messages.message(notice, Messages.Kind.SUCCESS);
         getStyleClass().add("hosts-pane");
         getStylesheets().add(HostsPane.class.getResource("hosts.css").toExternalForm());
-        setBottom(new VBox(error, notice));
+        setBottom(new VBox(8, error, notice));
         subscription = vault.onChange(() -> Platform.runLater(() -> refreshPage.run()));
         showStart();
     }

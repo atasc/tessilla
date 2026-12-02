@@ -197,12 +197,9 @@ public final class HostsPane extends BorderPane {
                 search, selectAll, list, notice, buttons);
 
         notice.setId("host-notice");
-        notice.managedProperty().bind(notice.textProperty().isNotEmpty());
+        Messages.message(notice, Messages.Kind.SUCCESS);
         error.setId("host-error");
-        error.getStyleClass().add("form-error");
-        error.setWrapText(true);
-        error.setMinHeight(USE_PREF_SIZE);
-        error.managedProperty().bind(error.textProperty().isNotEmpty());
+        Messages.message(error, Messages.Kind.ERROR);
         getStyleClass().add("hosts-pane");
         getStylesheets().add(HostsPane.class.getResource("hosts.css").toExternalForm());
         setBottom(error);

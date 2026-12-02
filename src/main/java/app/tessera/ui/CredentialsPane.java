@@ -74,9 +74,7 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
         listPage = createListPage();
 
         error.setId("credential-error");
-        error.getStyleClass().add("form-error");
-        wrap(error);
-        error.managedProperty().bind(error.textProperty().isNotEmpty());
+        Messages.message(error, Messages.Kind.ERROR);
         getStyleClass().add("hosts-pane");
         getStylesheets().add(HostsPane.class.getResource("hosts.css").toExternalForm());
         setBottom(error);

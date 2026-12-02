@@ -72,9 +72,7 @@ public final class WindowFileDialogs implements FileDialogs {
     @Override
     public Optional<AttributeChange> askAttributes(List<RemoteFile> files) {
         var form = new AttributeForm(files);
-        var problem = new Label();
-        problem.setWrapText(true);
-        problem.setStyle("-fx-text-fill: -tessera-error-text;");
+        var problem = Messages.message(new Label(), Messages.Kind.ERROR);
         var accept = new ButtonType(tr("windowFileDialogs.change"), ButtonBar.ButtonData.OK_DONE);
         var dialog = new Dialog<AttributeChange>();
         dialog.initOwner(owner.get());
@@ -171,9 +169,7 @@ public final class WindowFileDialogs implements FileDialogs {
         var folder = new TextField(last.map(WebSite::folder).orElse("/var/www/html"));
         var address = new TextField(last.map(WebSite::address).orElse("https://"));
         address.setPrefColumnCount(32);
-        var problem = new Label();
-        problem.setWrapText(true);
-        problem.setStyle("-fx-text-fill: -tessera-error-text;");
+        var problem = Messages.message(new Label(), Messages.Kind.ERROR);
         var fields = new GridPane(12, 6);
         fields.addRow(0, new Label(tr("windowFileDialogs.siteFolder")), folder);
         fields.addRow(1, new Label(tr("windowFileDialogs.siteAddress")), address);

@@ -58,10 +58,7 @@ final class FavoritesEditor extends VBox {
         var label = new Label(tr("favoritesEditor.folder"));
         label.setLabelFor(path);
         problem.setId("favorite-problem");
-        problem.setWrapText(true);
-        problem.setMinHeight(USE_PREF_SIZE);
-        problem.setStyle("-fx-text-fill: -tessera-error-text;");
-        problem.managedProperty().bind(problem.textProperty().isNotEmpty());
+        Messages.message(problem, Messages.Kind.ERROR);
         own = new Side("own", start.own());
         getChildren().addAll(label, path);
         if (local) {

@@ -69,8 +69,7 @@ final class ImportPane extends BorderPane {
         this.onCancel = onCancel;
         importer = new HostImporter(store, vault);
         error.setId("import-error");
-        error.getStyleClass().add("form-error");
-        error.managedProperty().bind(error.textProperty().isNotEmpty());
+        Messages.message(error, Messages.Kind.ERROR);
         setBottom(error);
         showSources();
     }
