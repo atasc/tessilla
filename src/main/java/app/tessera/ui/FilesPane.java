@@ -586,6 +586,13 @@ final class FilesPane extends VBox implements AutoCloseable {
             event.consume();
         });
         list.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            // Alt with the arrows already moves among the panes.
+            if (event.getCode() == KeyCode.BACK_SPACE && event.isAltDown() && !event.isControlDown()
+                    && !event.isMetaDown()) {
+                (event.isShiftDown() ? keys.forward() : keys.back()).run();
+                event.consume();
+                return;
+            }
             if (event.isAltDown() || event.isMetaDown()) {
                 return;
             }

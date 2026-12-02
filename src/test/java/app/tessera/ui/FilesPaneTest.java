@@ -921,9 +921,9 @@ class FilesPaneTest {
         });
         await("not opened", () -> button("files-forward").isDisabled());
         assertEquals("/documenti/vecchi", get(() -> files().folder()));
-        press("files-back");
+        run(() -> input.send(table(), altBackSpace(false)));
         awaitNames("documenti", "leggimi");
-        press("files-forward");
+        run(() -> input.send(table(), altBackSpace(true)));
         await("not opened", () -> field("files-path").getText().equals("/documenti/vecchi"));
 
         // The local files have their own history.
@@ -939,9 +939,13 @@ class FilesPaneTest {
         }
         run(() -> input.send(localTable(), sideButton(MouseButton.BACK)));
         await("not back", () -> local.equals(files().local().folder()));
-        press("local-forward");
+        run(() -> input.send(localTable(), altBackSpace(true)));
         await("not forward", () -> local.resolve("album").equals(files().local().folder()));
         assertEquals("/documenti/vecchi", get(() -> field("files-path").getText()));
+    }
+
+    private static KeyEvent altBackSpace(boolean shift) {
+        return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.BACK_SPACE, shift, false, true, false);
     }
 
     private static MouseEvent sideButton(MouseButton button) {
