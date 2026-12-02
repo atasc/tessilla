@@ -325,7 +325,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         local.acceptDrops(DROP_TARGET, event -> event.getGestureSource() == table
                 && event.getDragboard().hasContent(REMOTE_FILES), this::downloadHere);
         installKeys(local.table(), table, new Keys(
-                local.table()::openSelected, local::goUp, local::delete,
+                local.table()::openSelected, local::goUp, local::back, local::forward, local::delete,
                 local::rename, local::refresh, this::uploadSelected, () -> { }, () -> { }, local::makeFolder,
                 local::makeFile));
         sides = new SplitPane();
@@ -551,7 +551,7 @@ final class FilesPane extends VBox implements AutoCloseable {
             menu.show(table, event.getScreenX(), event.getScreenY());
             event.consume();
         });
-        installKeys(table, null, new Keys(table::openSelected, this::goUp,
+        installKeys(table, null, new Keys(table::openSelected, this::goUp, bar::back, bar::forward,
                 this::delete, this::rename, this::refresh, this::downloadHere, this::edit,
                 this::changeAttributes, this::makeFolder, this::makeFile));
         fileActions.installKeys();
@@ -566,7 +566,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     }
 
     /** What the keys do in a list. */
-    private record Keys(Runnable open, Runnable up, Runnable delete, Runnable rename, Runnable refresh,
+    private record Keys(Runnable open, Runnable up, Runnable back, Runnable forward, Runnable delete, Runnable rename, Runnable refresh,
                         Runnable copy, Runnable edit, Runnable attributes, Runnable newFolder,
                         Runnable newFile) {
     }
@@ -574,6 +574,17 @@ final class FilesPane extends VBox implements AutoCloseable {
     /** @param other list that Tab goes to, or null for the local one */
     private void installKeys(FileTable<?> list, FileTable<?> other, Keys keys) {
         // A filter, because otherwise the list would use some of these keys itself.
+        // The side buttons of the mouse, as in the file managers and the browsers.
+        list.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+            switch (event.getButton()) {
+                case BACK -> keys.back().run();
+                case FORWARD -> keys.forward().run();
+                default -> {
+                    return;
+                }
+            }
+            event.consume();
+        });
         list.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.isAltDown() || event.isMetaDown()) {
                 return;

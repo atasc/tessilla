@@ -887,6 +887,69 @@ class FilesPaneTest {
     }
 
     @Test
+    void goesBackAndForwardAmongTheOpenedFolders() throws Exception {
+        openFiles();
+        assertTrue(get(() -> button("files-back").isDisabled()));
+        assertTrue(get(() -> button("files-forward").isDisabled()));
+        select("documenti");
+        key(KeyCode.ENTER);
+        awaitNames("vecchi", "nota.txt");
+        press("files-back");
+        awaitNames("documenti", "leggimi");
+        assertTrue(get(() -> button("files-back").isDisabled()));
+        assertFalse(get(() -> button("files-forward").isDisabled()));
+
+        // The side buttons of the mouse do the same.
+        run(() -> input.send(table(), sideButton(MouseButton.FORWARD)));
+        awaitNames("vecchi", "nota.txt");
+        assertEquals("/documenti", get(() -> field("files-path").getText()));
+        run(() -> input.send(table(), sideButton(MouseButton.BACK)));
+        awaitNames("documenti", "leggimi");
+
+        // A folder that cannot be opened is not remembered.
+        run(() -> {
+            field("files-path").setText("/manca");
+            field("files-path").fireEvent(new javafx.event.ActionEvent());
+        });
+        await("no error", () -> message().startsWith("Non esiste"));
+        assertTrue(get(() -> button("files-back").isDisabled()));
+
+        // Opening another folder forgets the ones ahead.
+        run(() -> {
+            field("files-path").setText("/documenti/vecchi");
+            field("files-path").fireEvent(new javafx.event.ActionEvent());
+        });
+        await("not opened", () -> button("files-forward").isDisabled());
+        assertEquals("/documenti/vecchi", get(() -> files().folder()));
+        press("files-back");
+        awaitNames("documenti", "leggimi");
+        press("files-forward");
+        await("not opened", () -> field("files-path").getText().equals("/documenti/vecchi"));
+
+        // The local files have their own history.
+        Files.createDirectories(local.resolve("album"));
+        press("files-wide");
+        await("no local files", () -> terminal().lookup("#local-table") != null);
+        for (var folder : List.of(local, local.resolve("album"))) {
+            run(() -> {
+                field("local-path").setText(folder.toString());
+                field("local-path").fireEvent(new javafx.event.ActionEvent());
+            });
+            await("not opened", () -> folder.equals(files().local().folder()));
+        }
+        run(() -> input.send(localTable(), sideButton(MouseButton.BACK)));
+        await("not back", () -> local.equals(files().local().folder()));
+        press("local-forward");
+        await("not forward", () -> local.resolve("album").equals(files().local().folder()));
+        assertEquals("/documenti/vecchi", get(() -> field("files-path").getText()));
+    }
+
+    private static MouseEvent sideButton(MouseButton button) {
+        return new MouseEvent(MouseEvent.MOUSE_PRESSED, 3, 3, 3, 3, button, 1,
+                false, false, false, false, false, false, false, false, false, true, null);
+    }
+
+    @Test
     void transfersFilesAndAsksAboutExistingOnes() throws Exception {
         openFiles();
         var tree = Files.createDirectory(local.resolve("sito"));

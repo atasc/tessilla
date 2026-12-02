@@ -177,6 +177,14 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
         return folder;
     }
 
+    void back() {
+        bar.back();
+    }
+
+    void forward() {
+        bar.forward();
+    }
+
     void goUp() {
         if (folder != null && folder.getParent() != null) {
             open(folder.getParent());

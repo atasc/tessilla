@@ -531,6 +531,9 @@ spostamento fra finestre su più schermi.
   alla vista affiancata con i soli file remoti.
   - Si copia con i pulsanti, con `F5` o trascinando. `Tab` cambia lista, `Ctrl+R` aggiorna, `F2`
     rinomina e `Canc` elimina. Un doppio clic su un file non lo copia.
+  - **Indietro** e **Avanti** nella barra delle cartelle, o i tasti laterali del mouse, ripercorrono le
+    cartelle aperte, separatamente per ogni lista. Una cartella che non si apre non entra nella
+    cronologia, che tiene le ultime 100. `Alt+frecce` resta per spostarsi fra i pannelli.
   - Ci sono anche permessi e proprietario. Cliccando sui titoli si cambia l'ordine, con le cartelle
     sempre per prime. Dal pannello locale si può trascinare anche verso altri programmi.
 - **Comando iniziale** (per host): viene scritto in ogni nuovo terminale, anche dopo uno split o una
