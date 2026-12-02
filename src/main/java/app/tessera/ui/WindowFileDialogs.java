@@ -6,6 +6,7 @@ import app.tessera.files.Places.Favorites;
 import app.tessera.files.RemoteFile;
 import app.tessera.files.Transfer.Conflict;
 import app.tessera.files.WebSite;
+import app.tessera.storage.SaveFolder;
 import javafx.event.ActionEvent;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
@@ -39,11 +40,21 @@ public final class WindowFileDialogs implements FileDialogs {
 
     private final Supplier<Stage> owner;
     private final Themes themes;
+    private final SaveFolder saveFolder;
 
-    /** @param owner window in use, which changes when a terminal moves to another one */
+    /** Remembers the folder of the last save only while Tessera runs. */
     public WindowFileDialogs(Supplier<Stage> owner, Themes themes) {
+        this(owner, themes, new SaveFolder(null));
+    }
+
+    /**
+     * @param owner      window in use, which changes when a terminal moves to another one
+     * @param saveFolder where the last file was saved, where the next save dialog opens
+     */
+    public WindowFileDialogs(Supplier<Stage> owner, Themes themes, SaveFolder saveFolder) {
         this.owner = owner;
         this.themes = themes;
+        this.saveFolder = saveFolder;
     }
 
     @Override
@@ -66,7 +77,10 @@ public final class WindowFileDialogs implements FileDialogs {
         var chooser = new FileChooser();
         chooser.setTitle(tr("windowFileDialogs.saveCopy"));
         chooser.setInitialFileName(name);
-        return Optional.ofNullable(chooser.showSaveDialog(owner.get())).map(File::toPath);
+        saveFolder.last().ifPresent(folder -> chooser.setInitialDirectory(folder.toFile()));
+        var chosen = Optional.ofNullable(chooser.showSaveDialog(owner.get())).map(File::toPath);
+        chosen.ifPresent(saveFolder::remember);
+        return chosen;
     }
 
     @Override

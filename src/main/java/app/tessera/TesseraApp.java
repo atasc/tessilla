@@ -21,6 +21,7 @@ import app.tessera.settings.SettingsStore;
 import app.tessera.settings.TerminalColors;
 import app.tessera.ssh.SshEnvironment;
 import app.tessera.storage.DocumentsFolder;
+import app.tessera.storage.SaveFolder;
 import app.tessera.sync.CloudSync;
 import app.tessera.sync.SyncStore;
 import app.tessera.terminal.Appearance;
@@ -126,7 +127,9 @@ public final class TesseraApp extends Application {
     private SettingsPane preferencesPane;
     private ColorsPane colorsPane;
     private final List<MainWindow> mainWindows = new ArrayList<>();
-    private final FileTools fileTools = new FileTools(new WindowFileDialogs(() -> current().stage(), themes),
+    private final SaveFolder saveFolder = new SaveFolder(SaveFolder.defaultFile());
+    private final FileTools fileTools = new FileTools(
+            new WindowFileDialogs(() -> current().stage(), themes, saveFolder),
             new PartialFiles(PartialFiles.defaultFile()), new Places(Places.defaultFile()),
             new Scratch(Scratch.defaultFolder()), LocalPrograms.installed());
     private final Windows windows = new OpenWindows();
@@ -528,12 +531,14 @@ public final class TesseraApp extends Application {
         return Optional.ofNullable(chooser.showOpenDialog(owner)).map(File::toPath);
     }
 
-    private static Optional<Path> chooseBackupTarget(Stage owner, String name) {
+    private Optional<Path> chooseBackupTarget(Stage owner, String name) {
         var chooser = backupChooser(tr("app.exportTitle"));
-        chooser.setInitialDirectory(
-                DocumentsFolder.find(System.getenv(), Path.of(System.getProperty("user.home"))).toFile());
+        chooser.setInitialDirectory(saveFolder.last().orElseGet(
+                () -> DocumentsFolder.find(System.getenv(), Path.of(System.getProperty("user.home")))).toFile());
         chooser.setInitialFileName(name);
-        return Optional.ofNullable(chooser.showSaveDialog(owner)).map(File::toPath);
+        var chosen = Optional.ofNullable(chooser.showSaveDialog(owner)).map(File::toPath);
+        chosen.ifPresent(saveFolder::remember);
+        return chosen;
     }
 
     private static Optional<Path> chooseBackup(Stage owner) {
