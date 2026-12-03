@@ -27,6 +27,11 @@ public final class SettingsTabs extends TabPane {
         setTabClosingPolicy(TabClosingPolicy.UNAVAILABLE);
     }
 
+    /** Adds the page that lets assistants use Tessera. */
+    public void addAssistants(McpPane assistants) {
+        getTabs().add(new Tab(tr("settingsTabs.assistants"), assistants));
+    }
+
     public void showPreferences() {
         getSelectionModel().select(preferencesTab);
     }

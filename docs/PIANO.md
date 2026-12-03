@@ -116,6 +116,7 @@ app.tessera
 ├── files       file locali e remoti, trasferimenti con SFTP e SCP
 ├── backup      esportazione e importazione dei dati di Tessera
 ├── sync        sincronizzazione delle preferenze con WebDAV
+├── mcp         server MCP per Claude e altri assistenti
 ├── importing   lettura di ~/.ssh/config e della configurazione di Tabby
 ├── profile     profili locali e SSH, gruppi, salvataggio
 └── vault       cifratura, blocco e sblocco, segreti
@@ -669,6 +670,33 @@ programma esterno.
 - **Test:** le due lingue devono avere le stesse chiavi e gli stessi valori, ogni testo usato deve esistere e ogni
   testo deve essere usato. Gli altri test controllano i testi italiani, con qualunque lingua del sistema.
 - **Nuova lingua:** un nuovo file, più una voce in `Language` e la scelta del file in `Texts`.
+
+### M11 · Server MCP per Claude
+- **Scopo:** Claude (o un altro client MCP) usa Tessera per aprire connessioni agli host salvati, eseguire
+  comandi, usare shell interattive, leggere, scrivere, modificare e trasferire file.
+- **Dove:** il server gira **dentro Tessera** (`app.tessera.mcp`), non in un processo a parte. Così usa gli
+  stessi host, lo stesso vault e lo stesso `ConnectionPool` dei terminali: una connessione già aperta da un
+  terminale viene riusata senza un nuovo login. `SshSession` (in `ssh`) è una connessione senza terminale.
+- **Trasporto:** "Streamable HTTP" del protocollo MCP, solo con risposte JSON (nessuno stream SSE), su
+  `127.0.0.1` alla porta 47821, percorso `/mcp`. Serve il modulo `jdk.httpserver`, aggiunto ai moduli del
+  pacchetto. Implementato a mano con Jackson: l'SDK Java di MCP usa Jackson 2.
+- **Sicurezza:** spento per default. Ogni richiesta deve avere `Authorization: Bearer <token>`; il token
+  (32 byte casuali) sta in `~/.config/tessera/mcp.json`, leggibile solo dal proprietario, ed è escluso da
+  backup e sincronizzazione. Le richieste con un `Origin` o un `Host` che non è locale vengono rifiutate,
+  perché una pagina web non possa usare il server attraverso il browser. Chiave dell'host, password,
+  password principale e, se attiva, la **conferma di ogni connessione** vengono chieste in una finestra di
+  Tessera (`WindowPrompts`), mai all'assistente.
+- **Strumenti:** `list_hosts`, `connect`, `disconnect`, `run_command` (canale exec, con timeout e output
+  limitato a 256 KiB), `shell_open`/`shell_send`/`shell_read`/`shell_close` (shell con PTY; l'output viene
+  ripulito dalle sequenze del terminale), `list_files`, `file_info`, `read_file` (testo per righe o base64),
+  `write_file` (file temporaneo e poi spostamento, quindi il file appare completo o non appare), `edit_file`
+  (sostituzione esatta con `RemoteText`, che rifiuta il salvataggio se il file è cambiato nel frattempo),
+  `make_folder`, `move_file`, `delete_file`, `upload`, `download` (anche cartelle) e `open_terminal`, che apre
+  un tab visibile all'utente. La connessione `local` è questo computer, per `run_command` e le shell.
+- **Impostazioni:** scheda **Claude** nella finestra delle impostazioni: attivazione, porta, conferma delle
+  connessioni, nuovo token e il comando da copiare per Claude Code.
+- **Test:** `McpHttpServerTest` (token, origine, notifiche) e `TesseraToolsTest`, con un server MINA che
+  esegue i comandi con `/bin/sh` e serve i file con SFTP.
 
 ### Dopo la prima versione
 Secret Service, trascinamento fra finestre, Windows e macOS.

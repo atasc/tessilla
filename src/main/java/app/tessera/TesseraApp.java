@@ -9,12 +9,17 @@ import app.tessera.files.LocalPrograms;
 import app.tessera.files.PartialFiles;
 import app.tessera.files.Places;
 import app.tessera.files.Scratch;
+import app.tessera.mcp.McpService;
+import app.tessera.mcp.McpSettings;
+import app.tessera.mcp.TesseraTools;
 import app.tessera.profile.CollapsedGroups;
 import app.tessera.profile.HostProfile;
 import app.tessera.profile.HostShortcuts;
 import app.tessera.profile.ProfileStore;
 import app.tessera.profile.RouteResolver;
 import app.tessera.profile.SessionCatalog;
+import app.tessera.terminal.TerminalSession;
+import app.tessera.terminal.UserPrompts;
 import app.tessera.settings.Command;
 import app.tessera.settings.Settings;
 import app.tessera.settings.SettingsStore;
@@ -27,6 +32,7 @@ import app.tessera.sync.SyncStore;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
 import app.tessera.ui.AppIcon;
+import app.tessera.ui.AppVersion;
 import app.tessera.ui.BackupPane;
 import app.tessera.ui.CloudPane;
 import app.tessera.ui.ColorsPane;
@@ -34,11 +40,13 @@ import app.tessera.ui.CredentialsPane;
 import app.tessera.ui.EditorsPane;
 import app.tessera.ui.FileTools;
 import app.tessera.ui.HostsPane;
+import app.tessera.ui.McpPane;
 import app.tessera.ui.ProgramLauncher;
 import app.tessera.ui.SettingsPane;
 import app.tessera.ui.SettingsTabs;
 import app.tessera.ui.Themes;
 import app.tessera.ui.WindowFileDialogs;
+import app.tessera.ui.WindowPrompts;
 import app.tessera.ui.Windows;
 import app.tessera.ui.WorkspaceView;
 import app.tessera.vault.AutoLock;
@@ -141,6 +149,9 @@ public final class TesseraApp extends Application {
     private MainWindow lastUsed;
     /** While quitting, closing the windows one by one must not change the saved layout. */
     private boolean quitting;
+    /** Lets assistants like Claude use Tessera. */
+    private final McpService assistants = new McpService(McpSettings.defaultFile(), new AssistantBackend(),
+            AppVersion.current());
 
     @Override
     public void start(Stage stage) {
@@ -157,6 +168,7 @@ public final class TesseraApp extends Application {
         openLayout(stage);
         saveLayout.setOnFinished(_ -> saveLayout());
         mainWindows.forEach(window -> window.workspace().setOnChange(saveLayout::playFromStart));
+        assistants.start();
         LOG.info("Tessera started");
         settingsProblem.ifPresent(problem -> showError(stage, tr("app.settingsUnreadable"),
                 tr("app.settingsUnreadableDetails", problem)));
@@ -224,6 +236,7 @@ public final class TesseraApp extends Application {
         window.vaultChanges().close();
         window.workspace().close();
         if (last) {
+            assistants.close();
             layout.close();
             cloudSync.close();
             vault.lock();
@@ -383,10 +396,12 @@ public final class TesseraApp extends Application {
                 name -> chooseBackupTarget(window, name), () -> chooseBackup(window));
         var cloud = new CloudPane(cloudSync, vault, () -> showCredentials(owner),
                 (question, action) -> confirm(window, question, action));
+        var assistantsPane = new McpPane(assistants, (question, action) -> confirm(window, question, action));
         preferencesPane = preferences;
         colorsPane = colors;
         editorsPane = editors;
         settingsTabs = new SettingsTabs(preferences, colors, editors, credentials, backup, cloud);
+        settingsTabs.addAssistants(assistantsPane);
         window.initOwner(owner);
         window.setTitle(tr("app.settingsTitle"));
         window.setScene(themes.install(new Scene(settingsTabs, 620, 660)));
@@ -394,6 +409,7 @@ public final class TesseraApp extends Application {
             credentials.close();
             backup.close();
             cloud.close();
+            assistantsPane.close();
             settingsWindow = null;
             settingsTabs = null;
             preferencesPane = null;
@@ -450,6 +466,37 @@ public final class TesseraApp extends Application {
             if (hostsPane != null) {
                 hostsPane.reload();
             }
+        }
+    }
+
+    /** What assistants use: the same hosts, vault and connections as the terminals. */
+    private final class AssistantBackend implements TesseraTools.Backend {
+
+        private final UserPrompts prompts = new WindowPrompts(
+                () -> current() == null ? null : current().stage(), themes::install, tr("mcp.promptPrefix"));
+
+        @Override
+        public SessionCatalog sessions() {
+            return sessions;
+        }
+
+        @Override
+        public UserPrompts prompts() {
+            return prompts;
+        }
+
+        @Override
+        public boolean confirmConnections() {
+            return assistants.settings().confirmConnections();
+        }
+
+        @Override
+        public void openTab(TerminalSession.Factory factory) {
+            Platform.runLater(() -> {
+                var target = current().workspace();
+                windows.show(target);
+                target.openTab(factory);
+            });
         }
     }
 
