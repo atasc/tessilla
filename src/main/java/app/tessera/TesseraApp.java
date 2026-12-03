@@ -497,7 +497,6 @@ public final class TesseraApp extends Application {
         return key.equals(ClaudeCode.KEY) ? claude.factory() : sessions.restore(key);
     }
 
-    /** Opens Claude in a new tab. Without the server it cannot use the hosts, so it offers to start it. */
     /**
      * Shows the conversation with Claude beside the tabs of a window, or moves the keyboard to it.
      * When the keyboard is already there, hides it: the conversation goes on, and comes back.
@@ -516,7 +515,8 @@ public final class TesseraApp extends Application {
         if (pane == null) {
             offerServer(stage);
             pane = new ClaudePane(claude::chat, chatHistory, workspace::focusedTitle,
-                    () -> workspace.openTab(claude.factory()), () -> workspace.setSidePanel(null));
+                    () -> workspace.openTab(claude.factory()), () -> workspace.openTab(claude.signIn()),
+                    () -> workspace.setSidePanel(null));
             claudePanes.put(workspace, pane);
         }
         workspace.setSidePanel(pane);

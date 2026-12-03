@@ -81,6 +81,22 @@ class ClaudeChatTest {
     }
 
     @Test
+    void reportsThatNobodySignedIn() {
+        // What Claude Code 2.1 writes when it has no credentials, or they expired.
+        var message = McpProtocol.JSON.readTree("""
+                {"type":"assistant","error":"authentication_failed","is_api_error_message":true,"parent_tool_use_id":null,
+                 "message":{"model":"<synthetic>","content":[{"type":"text","text":"Not logged in · Please run /login"}]}}
+                """);
+        var events = ClaudeChat.parse(message);
+        assertEquals(List.of(new ClaudeChat.Failed("authentication_failed", "Not logged in · Please run /login")), events);
+        assertTrue(((ClaudeChat.Failed) events.getFirst()).needsSignIn());
+        var other = McpProtocol.JSON.readTree("""
+                {"type":"assistant","error":"rate_limit","message":{"content":[{"type":"text","text":"Limite raggiunto"}]}}
+                """);
+        assertEquals(List.of(new ClaudeChat.Failed("rate_limit", "Limite raggiunto")), ClaudeChat.parse(other));
+    }
+
+    @Test
     void namesTheToolsForPeople() {
         assertEquals("tessera · run_command", ClaudeChat.toolLabel("mcp__tessera__run_command"));
         assertEquals("Bash", ClaudeChat.toolLabel("Bash"));

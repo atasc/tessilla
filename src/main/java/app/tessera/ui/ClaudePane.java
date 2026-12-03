@@ -66,6 +66,9 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     private final StringBuilder written = new StringBuilder();
     private boolean busy;
     private final ChatHistory history;
+    private final Runnable signIn;
+    /** The error that Claude reported in this turn, already shown, or null. */
+    private String failure;
     /** The sent messages while the user goes through them, or null. */
     private List<String> browsed;
     private int browsedIndex;
@@ -77,11 +80,14 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
      * @param history   the messages sent before, also from other windows
      * @param activeTab the title of the terminal the user is looking at, if any
      * @param openInTab opens Claude Code in a terminal instead
+     * @param signIn    opens a terminal where the user signs in to Claude
      */
     public ClaudePane(Function<Consumer<Event>, ClaudeChat> chats, ChatHistory history,
-                      Supplier<Optional<String>> activeTab, Runnable openInTab, Runnable onClose) {
+                      Supplier<Optional<String>> activeTab, Runnable openInTab, Runnable signIn,
+                      Runnable onClose) {
         this.chat = chats.apply(event -> Platform.runLater(() -> handle(event)));
         this.history = history;
+        this.signIn = signIn;
         this.activeTab = activeTab;
         setId("claude-pane");
         getStyleClass().add("claude-pane");
@@ -338,10 +344,21 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
                 endWriting();
                 messages.getChildren().add(new PermissionCard(permission));
             }
+            case ClaudeChat.Failed failed -> {
+                endWriting();
+                failure = failed.text();
+                if (failed.needsSignIn()) {
+                    signInCard(failed.text());
+                } else {
+                    error(failed.text());
+                }
+            }
             case ClaudeChat.TurnEnded ended -> {
                 endWriting();
                 setBusy(false);
-                if (ended.failed()) {
+                var shown = failure;
+                failure = null;
+                if (ended.failed() && !ended.text().equals(shown)) {
                     if ("error_during_execution".equals(ended.text())) {
                         messages.getChildren().add(wrapped(tr("claudePane.stopped"), "claude-note"));
                     } else {
@@ -372,6 +389,21 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     private void error(String text) {
         messages.getChildren().remove(welcome);
         messages.getChildren().add(wrapped(text, "claude-error"));
+    }
+
+    /** Claude Code cannot answer until the user signs in, in a terminal, with a browser. */
+    private void signInCard(String text) {
+        messages.getChildren().remove(welcome);
+        var button = new Button(tr("claudePane.signIn"));
+        button.setId("claude-sign-in");
+        button.getStyleClass().add("default-action");
+        button.setOnAction(_ -> signIn.run());
+        var buttons = new HBox(button);
+        buttons.setAlignment(Pos.CENTER_RIGHT);
+        var card = new VBox(8, wrapped(text, "claude-error-title"), wrapped(tr("claudePane.signInHelp"), "claude-error-help"),
+                buttons);
+        card.getStyleClass().add("claude-error-card");
+        messages.getChildren().add(card);
     }
 
     private void setBusy(boolean value) {
