@@ -10,7 +10,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * Stands in for Claude Code in tests: it talks its JSON, one message per line. To a message it
  * answers that it wants to run a command, asks for permission, and says what the user decided.
- * "esci" makes it end with an error.
+ * "esci" makes it end with an error, and "accedi" answers that nobody signed in.
  */
 public final class FakeClaude {
 
@@ -21,6 +21,10 @@ public final class FakeClaude {
                 *'"content":"esci"'*)
                   echo "qualcosa non va" >&2
                   exit 3
+                  ;;
+                *'"content":"accedi"'*)
+                  printf '%s\\n' '{"type":"assistant","error":"authentication_failed","is_api_error_message":true,"session_id":"s-1","message":{"content":[{"type":"text","text":"Not logged in · Please run /login"}]}}'
+                  printf '%s\\n' '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login","session_id":"s-1"}'
                   ;;
                 *'"type":"user"'*)
                   printf '%s\\n' '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Controllo "}}}'

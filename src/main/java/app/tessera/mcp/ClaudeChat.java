@@ -60,6 +60,18 @@ public final class ClaudeChat implements AutoCloseable {
         }
     }
 
+    /**
+     * Claude could not answer, for example because it cannot reach its service or nobody signed in.
+     * The turn ends after it, with the same text.
+     */
+    public record Failed(String kind, String text) implements Event {
+
+        /** Whether signing in again would help. */
+        public boolean needsSignIn() {
+            return kind.equals("authentication_failed");
+        }
+    }
+
     /** Claude is done with the message: it waits for the next one. */
     public record TurnEnded(boolean failed, String text) implements Event {
     }
@@ -176,6 +188,7 @@ public final class ClaudeChat implements AutoCloseable {
     }
 
     private void read(Process started, StringBuilder errors) {
+        boolean signedOut = false;
         try (var reader = new BufferedReader(new InputStreamReader(started.getInputStream(), UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
@@ -190,7 +203,19 @@ public final class ClaudeChat implements AutoCloseable {
                     continue;
                 }
                 remember(message);
-                parse(message).forEach(listener);
+                for (var event : parse(message)) {
+                    signedOut |= event instanceof Failed failed && failed.needsSignIn();
+                    if (event instanceof TurnEnded && signedOut) {
+                        // It read the credentials when it started: after signing in, start it again.
+                        signedOut = false;
+                        synchronized (this) {
+                            if (process == started) {
+                                stop();
+                            }
+                        }
+                    }
+                    listener.accept(event);
+                }
             }
         } catch (IOException e) {
             LOG.debug("Could not read from Claude", e);
@@ -244,6 +269,11 @@ public final class ClaudeChat implements AutoCloseable {
                 }
             }
             case "assistant" -> {
+                var error = message.path("error").asString("");
+                if (!error.isEmpty() || message.path("is_api_error_message").asBoolean(false)) {
+                    events.add(new Failed(error, text(message.path("message").path("content"))));
+                    return events;
+                }
                 for (var block : message.path("message").path("content")) {
                     switch (block.path("type").asString("")) {
                         case "text" -> events.add(new Text(block.path("text").asString("")));

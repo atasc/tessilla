@@ -67,6 +67,7 @@ class ClaudePaneTest {
     private ClaudePane pane;
     private Stage stage;
     private boolean closed;
+    private int signIns;
 
     @BeforeAll
     static void startToolkit() throws Exception {
@@ -78,7 +79,8 @@ class ClaudePaneTest {
         var fake = new FakeClaude(directory);
         Fx.call(() -> {
             pane = new ClaudePane(listener -> new ClaudeChat(fake.launcher(), listener), history,
-                    () -> Optional.of("andreat@dev-5"), () -> { }, () -> closed = true);
+                    () -> Optional.of("andreat@dev-5"), () -> { }, () -> signIns++,
+                    () -> closed = true);
             stage = new Stage();
             stage.setScene(themes.install(new Scene(pane, 460, 760)));
             stage.show();
@@ -173,6 +175,40 @@ class ClaudePaneTest {
             return null;
         });
         assertTrue(closed);
+    }
+
+    @Test
+    void offersToSignInWhenClaudeCannot() throws Exception {
+        var fake = new FakeClaude(directory);
+        var starts = fake.starts;
+        Fx.call(() -> {
+            pane.close();
+            pane = new ClaudePane(listener -> new ClaudeChat(fake.launcher(), listener), history,
+                    Optional::empty, () -> { }, () -> signIns++, () -> closed = true);
+            stage.getScene().setRoot(pane);
+            ((TextArea) pane.lookup("#claude-input")).setText("accedi");
+            ((Button) pane.lookup("#claude-send")).fire();
+            return null;
+        });
+        assertTrue(Fx.waitUntil(() -> pane.lookup("#claude-sign-in") != null, 10_000));
+        assertTrue(Fx.waitUntil(() -> !quietly(() -> pane.lookup("#claude-stop").getParent().isVisible()), 5_000));
+        var text = texts();
+        assertEquals(text.indexOf("Not logged in"), text.lastIndexOf("Not logged in"), text);
+        Fx.save(Fx.snapshot(pane), "claude-pane-sign-in");
+        Fx.call(() -> {
+            ((Button) pane.lookup("#claude-sign-in")).fire();
+            return null;
+        });
+        assertEquals(1, signIns);
+
+        // After signing in, the next message starts Claude again, in the same conversation.
+        Fx.call(() -> {
+            ((TextArea) pane.lookup("#claude-input")).setText("ancora");
+            ((Button) pane.lookup("#claude-send")).fire();
+            return null;
+        });
+        assertTrue(Fx.waitUntil(() -> pane.lookup("#claude-allow") != null, 10_000));
+        assertEquals(List.of(List.of(), List.of("--resume", "s-1")), starts);
     }
 
     private static <T> T quietly(java.util.concurrent.Callable<T> action) {
