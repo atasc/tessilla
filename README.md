@@ -22,6 +22,13 @@ Tessera può fare da server [MCP](https://modelcontextprotocol.io): Claude apre 
 salvati, esegue comandi, usa shell interattive e legge, modifica e trasferisce file, con le credenziali
 del vault. Chiavi degli host, password e conferme vengono chieste in Tessera.
 
+Il modo più semplice è chattare con Claude dentro Tessera: il pulsante **✦** accanto alle schede (o
+`Ctrl+Shift+B`) apre Claude Code in una nuova scheda, già collegato a Tessera. Se il server è spento,
+Tessera propone di attivarlo. Serve Claude Code installato e con l'accesso fatto
+(`curl -fsSL https://claude.ai/install.sh | bash`, poi `claude` una volta in un terminale).
+
+Per usare Tessera da un Claude Code aperto altrove:
+
 1. In Tessera apri **Impostazioni → Claude**, attiva il server e salva.
 2. Premi **Copia il comando** ed eseguilo nel terminale. Il comando ha questa forma:
 

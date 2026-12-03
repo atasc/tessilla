@@ -9,6 +9,7 @@ import app.tessera.files.LocalPrograms;
 import app.tessera.files.PartialFiles;
 import app.tessera.files.Places;
 import app.tessera.files.Scratch;
+import app.tessera.mcp.ClaudeCode;
 import app.tessera.mcp.McpActivity;
 import app.tessera.mcp.McpService;
 import app.tessera.mcp.McpSettings;
@@ -155,6 +156,8 @@ public final class TesseraApp extends Application {
     private final McpService assistants = new McpService(McpSettings.defaultFile(),
             new McpActivity(McpActivity.defaultFile()), new AssistantBackend(),
             AppVersion.current());
+    /** Claude Code in a terminal, with the tools of Tessera. */
+    private final ClaudeCode claude = ClaudeCode.ofUser(assistants::running);
 
     @Override
     public void start(Stage stage) {
@@ -187,6 +190,7 @@ public final class TesseraApp extends Application {
         workspace.setWindows(windows);
         workspace.addCommand(Command.HOSTS, this::showHosts);
         var lock = workspace.addCommand(Command.LOCK_VAULT, vault::lock);
+        workspace.addIconCommand(Command.CLAUDE, "✦", () -> openClaude(current()));
         workspace.addIconCommand(Command.SETTINGS, "⋮", () -> showPreferences(current().stage()));
         workspace.addShortcut(Command.CREDENTIALS, () -> showCredentials(current().stage()));
         workspace.addShortcut(Command.NEW_WINDOW, () -> windows.open().newTab());
@@ -478,6 +482,27 @@ public final class TesseraApp extends Application {
 
     private ActivityWindow activityWindow;
 
+    private TerminalSession.Factory restore(String key) {
+        return key.equals(ClaudeCode.KEY) ? claude.factory() : sessions.restore(key);
+    }
+
+    /** Opens Claude in a new tab. Without the server it cannot use the hosts, so it offers to start it. */
+    private void openClaude(MainWindow window) {
+        var current = assistants.settings();
+        if (!current.enabled() && confirm(window.stage(), tr("claudeCode.enableServer"), tr("claudeCode.enable"))) {
+            try {
+                assistants.apply(new McpSettings(true, current.port(), current.confirmConnections(),
+                        current.token()));
+            } catch (IOException e) {
+                LOG.warn("Could not save the settings of the MCP server", e);
+            }
+            if (!assistants.problem().isEmpty()) {
+                showError(window.stage(), tr("claudeCode.serverProblem"), assistants.problem());
+            }
+        }
+        window.workspace().openTab(claude.factory());
+    }
+
     private ActivityWindow activityWindow() {
         if (activityWindow == null) {
             activityWindow = new ActivityWindow(assistants.activity(), themes::install);
@@ -526,7 +551,7 @@ public final class TesseraApp extends Application {
             }
             var workspace = openWindow(stage).workspace();
             try {
-                workspace.restore(window, sessions::restore);
+                workspace.restore(window, this::restore);
             } catch (IllegalArgumentException e) {
                 LOG.warn("A saved window is not valid: {}", e.getMessage());
                 workspace.newTab();
