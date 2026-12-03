@@ -1,0 +1,57 @@
+package app.tessera.ui;
+
+import javafx.scene.control.TextArea;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+
+class MarkdownViewTest {
+
+    @Test
+    void showsTheMarkdownOfClaude() {
+        var nodes = MarkdownView.render("""
+                # Titolo
+                Una riga
+                che continua, con **grassetto**, `codice` e *corsivo*.
+
+                - primo
+                  - dentro
+                3. terzo
+
+                ```sh
+                df -h
+                du -sh /opt
+                ```
+                | A | Bi |
+                |---|----|
+                | x | yy |
+                > citazione
+                """);
+        assertEquals(List.of("md-heading", "md-paragraph", "md-item", "md-item", "md-item", "code", "code", "md-quote"),
+                nodes.stream().map(node -> node instanceof TextArea ? "code" : node.getStyleClass().getFirst()).toList());
+        var paragraph = (TextFlow) nodes.get(1);
+        assertEquals("Una riga che continua, con grassetto, codice e corsivo.", text(paragraph));
+        assertEquals(List.of("md-text", "md-bold", "md-text", "md-code", "md-text", "md-italic", "md-text"),
+                paragraph.getChildren().stream().map(node -> node.getStyleClass().getFirst()).toList());
+        assertEquals("•  dentro", text((TextFlow) nodes.get(3)));
+        assertEquals("3.  terzo", text((TextFlow) nodes.get(4)));
+        assertEquals("df -h\ndu -sh /opt", assertInstanceOf(TextArea.class, nodes.get(5)).getText());
+        assertEquals("A  Bi\n─────\nx  yy", ((TextArea) nodes.get(6)).getText());
+    }
+
+    @Test
+    void showsAnUnfinishedCodeBlock() {
+        var nodes = MarkdownView.render("Prima\n```\nls");
+        assertEquals("ls", ((TextArea) nodes.get(1)).getText());
+    }
+
+    private static String text(TextFlow flow) {
+        return flow.getChildren().stream().map(node -> ((Text) node).getText()).collect(Collectors.joining());
+    }
+}

@@ -701,13 +701,25 @@ programma esterno.
   `~/.local/state/tessera/mcp-activity.log` (permessi 600, ruotato a 5 MiB in `.1`), una riga all'inizio e
   una alla fine di ogni chiamata. Il contenuto dei file (`content`, `old_text`, `new_text`, `stdin`) è
   sostituito dalla sua lunghezza.
-- **Claude in Tessera:** il comando **Chatta con Claude** (pulsante ✦, `Ctrl+Shift+B`) apre in una scheda
-  locale il vero Claude Code (`ClaudeCode`), cercato nel `PATH` e nelle cartelle dei suoi installer. Gli
-  passa `--mcp-config` con un file privato (`~/.local/state/tessera/claude-mcp.json`), perché il token non
-  compaia fra gli argomenti visibili con `ps`, e `--append-system-prompt`, che gli dice di usare gli
-  strumenti di Tessera invece di `ssh`. Se il server è spento, Tessera propone di attivarlo. La scheda
-  torna dopo un riavvio (chiave `claude`). Un pannello di chat disegnato da Tessera è un passo successivo.
-- **Test:** `McpHttpServerTest` (token, origine, notifiche), `McpActivityTest`, `ClaudeCodeTest`, `ActivityWindowTest` e
+- **Claude in Tessera:** il comando **Chatta con Claude** (pulsante ✦, `Ctrl+Shift+B`) apre un pannello
+  (`ClaudePane`) a destra delle schede di quella finestra (`WorkspaceView.setSidePanel`); lo stesso
+  comando ci porta la tastiera o, se è già lì, lo nasconde senza perdere la conversazione. Il pannello
+  guida il vero Claude Code (`ClaudeChat`) senza terminale, come fa l'Agent SDK: `-p` con
+  `--input-format`/`--output-format stream-json`, `--include-partial-messages` per il testo mentre arriva
+  e `--permission-prompt-tool stdio`, per cui Claude chiede il permesso con una `control_request`
+  `can_use_tool` e il pannello risponde con **Consenti**, **Consenti sempre** (i `permission_suggestions`
+  diventano `updatedPermissions`) o **Rifiuta**. **Interrompi** manda la richiesta `interrupt`. Le risposte
+  sono in Markdown (`MarkdownView`: titoli, elenchi, tabelle, codice selezionabile); gli strumenti usati
+  sono righe che si aprono per vedere il risultato; i messaggi degli agenti avviati da Claude non vengono
+  mostrati. Se Claude si ferma, il messaggio successivo lo riavvia con `--resume` nella stessa
+  conversazione. Il messaggio può dire quale scheda l'utente sta guardando. `ClaudeCode` cerca il programma
+  nel `PATH` e nelle cartelle dei suoi installer e gli passa `--mcp-config` con un file privato
+  (`~/.local/state/tessera/claude-mcp.json`), perché il token non compaia fra gli argomenti visibili con
+  `ps`, e `--append-system-prompt`, che gli dice di usare gli strumenti di Tessera invece di `ssh`. Dal
+  pannello si apre anche Claude Code in una scheda locale, che torna dopo un riavvio (chiave `claude`).
+  Se il server è spento, Tessera propone di attivarlo.
+- **Test:** `McpHttpServerTest` (token, origine, notifiche), `McpActivityTest`, `ClaudeCodeTest`, `ClaudeChatTest` e `ClaudePaneTest` (con un finto `claude` in
+  `sh`), `MarkdownViewTest`, `ActivityWindowTest` e
   `TesseraToolsTest`, con un server MINA che esegue i comandi con `/bin/sh` e serve i file con SFTP.
 
 ### Dopo la prima versione

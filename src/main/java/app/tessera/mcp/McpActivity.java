@@ -92,7 +92,7 @@ public final class McpActivity {
     }
 
     /** The arguments on one line, without the contents of files. */
-    static String describe(JsonNode arguments) {
+    public static String describe(JsonNode arguments) {
         if (!(arguments instanceof ObjectNode object)) {
             return "";
         }
@@ -119,7 +119,7 @@ public final class McpActivity {
     }
 
     /** Line breaks would split the lines of the file, and are not shown in a table. */
-    static String oneLine(String text) {
+    public static String oneLine(String text) {
         return text.strip().replace("\r\n", "\n").replace("\n", " ⏎ ").replace("\r", " ").replace("\t", " ");
     }
 

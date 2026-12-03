@@ -20,6 +20,7 @@ import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
@@ -81,6 +82,11 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     /** Whether the current click closed a menu, so nothing else may receive any part of it. */
     private boolean closingMenu;
     private boolean rendering;
+    /** Holds the tabs and the side panel, while there is one. */
+    private final SplitPane split = new SplitPane();
+    private Node side;
+    /** How much of the width the side panel takes, kept while it is hidden. */
+    private double sideShare;
 
     /**
      * @param confirmation asks the user a question and returns whether to go on
@@ -105,6 +111,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         drag = new DragGesture(area, tabBar, new DragHost());
 
         getStyleClass().add("workspace");
+        split.getStyleClass().add("workspace-split");
         getStylesheets().add(WorkspaceView.class.getResource("workspace.css").toExternalForm());
         setTop(tabBar);
         setCenter(area);
@@ -317,6 +324,39 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         frames.values().forEach(frame -> frame.terminal().close());
     }
 
+    /** Shows a panel at the right of the tabs, like the conversation with Claude, or none with null. */
+    public void setSidePanel(Node panel) {
+        if (panel == side) {
+            return;
+        }
+        if (side != null && split.getDividers().size() == 1) {
+            sideShare = 1 - split.getDividerPositions()[0];
+        }
+        side = panel;
+        setCenter(null);
+        split.getItems().clear();
+        if (panel == null) {
+            setCenter(area);
+            return;
+        }
+        split.getItems().setAll(area, panel);
+        SplitPane.setResizableWithParent(panel, false);
+        setCenter(split);
+        double width = getWidth();
+        double share = sideShare > 0 ? sideShare
+                : width > 0 ? Math.min(0.5, panel.prefWidth(-1) / width) : 0.35;
+        split.setDividerPositions(1 - share);
+    }
+
+    public Optional<Node> sidePanel() {
+        return Optional.ofNullable(side);
+    }
+
+    /** The title of the terminal the user is looking at. */
+    public Optional<String> focusedTitle() {
+        return shownTab().map(workspace::tab).map(tab -> frames.get(tab.focused())).map(PaneFrame::title);
+    }
+
     PaneFrame frame(PaneId pane) {
         return frames.get(pane);
     }
@@ -360,7 +400,8 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
             frames.forEach((pane, frame) ->
                     frame.setActive(shown.map(tab -> tab.focused().equals(pane)).orElse(false)));
             updateTabs();
-            if (previewed == null && !tabBar.isEditing()) {
+            // Typing in the side panel goes on, whatever the terminals do.
+            if (previewed == null && !tabBar.isEditing() && (side == null || !Focus.isInside(side))) {
                 shown.map(tab -> frames.get(tab.focused()).terminal())
                         .filter(terminal -> !Focus.isInside(terminal))
                         .ifPresent(TerminalPane::requestFocus);
