@@ -98,10 +98,13 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
             public void replace(Favorites before, Favorites after) throws IOException {
                 tools.places().replaceLocal(before.own(), after.own());
             }
-        }, dialogs, true, () -> folder == null ? "" : folder.toString(), chosen -> open(Path.of(chosen)),
+        }, dialogs, true, () -> folder == null ? "" : folder.toString(), chosen -> navigate(Path.of(chosen)),
                 () -> FilesPane.type(path), onMessage);
-        bar = new FolderBar("local", favorites, chosen -> open(Path.of(chosen)), this::goUp,
-                () -> open(home()), this::refresh);
+        bar = new FolderBar("local", favorites, chosen -> navigate(Path.of(chosen)), this::goUp,
+                () -> navigate(home()), () -> {
+                    onMessage.accept("");
+                    refresh();
+                });
         var upload = Icons.button(FontAwesomeSolid.UPLOAD, "local-upload", tr("localFilesPane.upload"), onUpload);
         upload.disableProperty().bind(table.selectedCount().isEqualTo(0).or(remoteReady.not()));
         var rename = Icons.button(FontAwesomeSolid.I_CURSOR, "local-rename", tr("localFilesPane.renameButton"),
@@ -187,7 +190,7 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
 
     void goUp() {
         if (folder != null && folder.getParent() != null) {
-            open(folder.getParent());
+            navigate(folder.getParent());
         }
     }
 
@@ -199,7 +202,7 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
 
     void activate(LocalFile file) {
         if (file.folder()) {
-            open(file.path());
+            navigate(file.path());
         }
     }
 
@@ -264,10 +267,16 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
         try {
             var typed = Path.of(text.equals("~") || text.startsWith("~/")
                     ? System.getProperty("user.home") + text.substring(1) : text);
-            open(folder == null ? typed : folder.resolve(typed));
+            navigate(folder == null ? typed : folder.resolve(typed));
         } catch (InvalidPathException _) {
             onMessage.accept(tr("localFilesPane.badPath"));
         }
+    }
+
+    /** Opens a folder that the user chose: the problem shown before was about something else. */
+    private void navigate(Path target) {
+        onMessage.accept("");
+        open(target);
     }
 
     private void open(Path target) {
