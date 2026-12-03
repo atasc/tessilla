@@ -4,7 +4,13 @@ import app.tessera.mcp.ClaudeChat;
 import app.tessera.mcp.FakeClaude;
 import app.tessera.settings.Theme;
 import app.tessera.testing.Fx;
+import javafx.event.Event;
 import javafx.scene.Node;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -115,6 +121,42 @@ class ClaudePaneTest {
         Fx.save(Fx.snapshot(pane), "claude-pane-answer");
         assertTrue(texts().contains("Spazio su dev-5"));
         assertFalse(texts().contains("## "));
+        assertFalse(texts().contains("`"), "Code inside bold text");
+
+        // Drags from the start of the title to the middle of the paragraph, and copies.
+        var answer = (MarkdownView) Fx.call(() -> pane.lookupAll(".claude-answer").stream()
+                .reduce((first, second) -> second).orElseThrow());
+        Fx.call(() -> {
+            var title = answer.getChildren().get(0).localToScene(answer.getChildren().get(0).getLayoutBounds());
+            var paragraph = answer.getChildren().get(1).localToScene(answer.getChildren().get(1).getLayoutBounds());
+            mouse(answer, MouseEvent.MOUSE_PRESSED, title.getMinX() + 1, title.getCenterY());
+            mouse(answer, MouseEvent.MOUSE_DRAGGED, paragraph.getMinX() + 60, paragraph.getMinY() + 4);
+            mouse(answer, MouseEvent.MOUSE_RELEASED, paragraph.getMinX() + 60, paragraph.getMinY() + 4);
+            return null;
+        });
+        var selected = Fx.call(answer::selectedText);
+        assertTrue(selected.startsWith("Spazio su dev-5\nIl disco"), selected);
+        Fx.save(Fx.snapshot(pane), "claude-pane-selection");
+        Fx.call(() -> {
+            Event.fireEvent(answer, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.C, false, true, false, false));
+            return Clipboard.getSystemClipboard().getString();
+        });
+        assertEquals(selected, Fx.call(() -> Clipboard.getSystemClipboard().getString()));
+        Fx.call(() -> {
+            answer.selectAll();
+            return null;
+        });
+        var all = Fx.call(answer::selectedText);
+        assertTrue(all.contains("/opt/chromium") && all.endsWith("du -sh /opt/* | sort -h"), all);
+        assertTrue(all.contains("Elimina i vecchi installer"), all);
+
+        // The user's own messages can be selected too.
+        var mine = (MarkdownView) Fx.call(() -> pane.lookup(".claude-user"));
+        Fx.call(() -> {
+            mine.selectAll();
+            return null;
+        });
+        assertEquals("quanto spazio c'è?", Fx.call(mine::selectedText));
 
         for (var theme : new Theme[]{Theme.DARK}) {
             Fx.call(() -> {
@@ -136,6 +178,11 @@ class ClaudePaneTest {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static void mouse(Node target, javafx.event.EventType<MouseEvent> type, double sceneX, double sceneY) {
+        Event.fireEvent(target, new MouseEvent(type, sceneX, sceneY, sceneX, sceneY, MouseButton.PRIMARY, 1,
+                false, false, false, false, true, false, false, false, false, false, null));
     }
 
     private Node lookup(String id) throws Exception {

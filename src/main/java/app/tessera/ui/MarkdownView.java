@@ -1,21 +1,44 @@
 package app.tessera.ui;
 
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.TextArea;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.Path;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Shows the Markdown that Claude writes: paragraphs, headings, lists, quotes, code and tables, with
- * bold, italics and inline code. Code can be selected and copied; tables keep their columns with a
- * fixed-width font. Anything else is shown as it is.
+ * bold, italics and inline code. Tables keep their columns with a fixed-width font; anything else is
+ * shown as it is. Text can be selected with the mouse, also across paragraphs, and copied with the
+ * usual shortcut; code blocks have their own selection.
  */
 final class MarkdownView extends VBox {
+
+    /** A place in the text: a block, and a character in it. */
+    private record Place(int block, int index) implements Comparable<Place> {
+
+        @Override
+        public int compareTo(Place other) {
+            return block != other.block ? Integer.compare(block, other.block) : Integer.compare(index, other.index);
+        }
+    }
 
     private static final Pattern FENCE = Pattern.compile("^\\s*(```|~~~)");
     private static final Pattern HEADING = Pattern.compile("^(#{1,6})\\s+(.*)$");
@@ -23,11 +46,66 @@ final class MarkdownView extends VBox {
     private static final Pattern NUMBERED = Pattern.compile("^(\\s*)(\\d+[.)])\\s+(.*)$");
     private static final Pattern INLINE = Pattern.compile("`([^`]+)`|\\*\\*(.+?)\\*\\*|__(.+?)__|\\*([^*\\s][^*]*)\\*");
     private static final int MAX_CODE_ROWS = 24;
+    private static final KeyCombination COPY = new KeyCodeCombination(KeyCode.C, KeyCombination.SHORTCUT_DOWN);
+    private static final KeyCombination COPY_INSERT = new KeyCodeCombination(KeyCode.INSERT, KeyCombination.SHORTCUT_DOWN);
+    private static final KeyCombination SELECT_ALL = new KeyCodeCombination(KeyCode.A, KeyCombination.SHORTCUT_DOWN);
 
     private String source = "";
+    /** Paragraphs and code blocks, in order. */
+    private final List<Node> blocks = new ArrayList<>();
+    private final Map<TextFlow, Path> highlights = new HashMap<>();
+    private Place anchor;
+    private Place caret;
 
     MarkdownView() {
         getStyleClass().add("markdown");
+        addEventHandler(MouseEvent.MOUSE_PRESSED, event -> {
+            if (event.getButton() != MouseButton.PRIMARY || insideCode(event)) {
+                return;
+            }
+            requestFocus();
+            var place = placeAt(event.getSceneX(), event.getSceneY());
+            if (event.getClickCount() == 2 && place != null) {
+                selectWord(place);
+            } else if (event.getClickCount() >= 3 && place != null) {
+                select(new Place(place.block(), 0), new Place(place.block(), length(place.block())));
+            } else if (event.isShiftDown() && anchor != null && place != null) {
+                select(anchor, place);
+            } else {
+                select(place, place);
+            }
+        });
+        addEventHandler(MouseEvent.MOUSE_DRAGGED, event -> {
+            if (event.getButton() == MouseButton.PRIMARY && anchor != null && !insideCode(event)) {
+                var place = placeAt(event.getSceneX(), event.getSceneY());
+                if (place != null) {
+                    select(anchor, place);
+                }
+            }
+        });
+        addEventHandler(KeyEvent.KEY_PRESSED, event -> {
+            if (COPY.match(event) || COPY_INSERT.match(event)) {
+                copy();
+                event.consume();
+            } else if (SELECT_ALL.match(event)) {
+                selectAll();
+                event.consume();
+            }
+        });
+    }
+
+    /** A message of the user: lines as they are, without Markdown. */
+    static MarkdownView plain(String text) {
+        var view = new MarkdownView();
+        view.source = text;
+        var nodes = new ArrayList<Node>();
+        for (var line : text.replace("\r\n", "\n").split("\n", -1)) {
+            var flow = new TextFlow(styled(line, "md-text"));
+            flow.getStyleClass().add("md-paragraph");
+            nodes.add(flow);
+        }
+        view.show(nodes);
+        return view;
     }
 
     MarkdownView(String text) {
@@ -41,7 +119,156 @@ final class MarkdownView extends VBox {
 
     void setText(String text) {
         source = text;
-        getChildren().setAll(render(text));
+        show(render(text));
+    }
+
+    private void show(List<Node> nodes) {
+        getChildren().setAll(nodes);
+        blocks.clear();
+        highlights.clear();
+        anchor = null;
+        caret = null;
+        for (var node : nodes) {
+            blocks.add(node);
+            if (node instanceof TextFlow flow) {
+                // Behind the text, and outside its layout.
+                var path = new Path();
+                path.setManaged(false);
+                path.getStyleClass().add("md-selection");
+                flow.getChildren().addFirst(path);
+                flow.setCursor(Cursor.TEXT);
+                highlights.put(flow, path);
+            }
+        }
+    }
+
+    /** The selected text, or an empty string. */
+    String selectedText() {
+        if (anchor == null || anchor.equals(caret)) {
+            return "";
+        }
+        var start = min(anchor, caret);
+        var end = max(anchor, caret);
+        var text = new StringBuilder();
+        for (int block = start.block(); block <= end.block(); block++) {
+            var whole = textOf(blocks.get(block));
+            int from = block == start.block() ? start.index() : 0;
+            int to = block == end.block() ? end.index() : whole.length();
+            if (block > start.block()) {
+                text.append('\n');
+            }
+            text.append(whole, Math.min(from, whole.length()), Math.min(to, whole.length()));
+        }
+        return text.toString();
+    }
+
+    void clearSelection() {
+        if (anchor != null) {
+            select(null, null);
+        }
+    }
+
+    void selectAll() {
+        if (!blocks.isEmpty()) {
+            select(new Place(0, 0), new Place(blocks.size() - 1, length(blocks.size() - 1)));
+        }
+    }
+
+    private void copy() {
+        var text = selectedText();
+        if (!text.isEmpty()) {
+            var content = new ClipboardContent();
+            content.putString(text);
+            Clipboard.getSystemClipboard().setContent(content);
+        }
+    }
+
+    private void select(Place from, Place to) {
+        anchor = from;
+        caret = to;
+        var start = from == null ? null : min(from, to);
+        var end = from == null ? null : max(from, to);
+        for (int block = 0; block < blocks.size(); block++) {
+            if (!(blocks.get(block) instanceof TextFlow flow)) {
+                continue;
+            }
+            var path = highlights.get(flow);
+            if (start == null || block < start.block() || block > end.block() || start.equals(end)) {
+                path.getElements().clear();
+                continue;
+            }
+            int first = block == start.block() ? start.index() : 0;
+            int last = block == end.block() ? end.index() : length(block);
+            path.getElements().setAll(flow.getRangeShape(first, last, true));
+        }
+    }
+
+    private void selectWord(Place place) {
+        var text = textOf(blocks.get(place.block()));
+        int start = Math.min(place.index(), text.length());
+        int end = start;
+        while (start > 0 && Character.isLetterOrDigit(text.charAt(start - 1))) {
+            start--;
+        }
+        while (end < text.length() && Character.isLetterOrDigit(text.charAt(end))) {
+            end++;
+        }
+        select(new Place(place.block(), start), new Place(place.block(), end));
+    }
+
+    /** The place under a point; above or below the text, its start or its end. */
+    private Place placeAt(double sceneX, double sceneY) {
+        if (blocks.isEmpty()) {
+            return null;
+        }
+        for (int block = 0; block < blocks.size(); block++) {
+            var node = blocks.get(block);
+            var bounds = node.localToScene(node.getLayoutBounds());
+            if (sceneY < bounds.getMinY()) {
+                // Between two blocks, or above the first one.
+                return new Place(block, 0);
+            }
+            if (sceneY <= bounds.getMaxY()) {
+                if (node instanceof TextFlow flow) {
+                    var local = flow.sceneToLocal(sceneX, sceneY);
+                    return new Place(block, Math.min(flow.getHitInfo(local).getInsertionIndex(), length(block)));
+                }
+                return new Place(block, sceneY < bounds.getCenterY() ? 0 : length(block));
+            }
+        }
+        return new Place(blocks.size() - 1, length(blocks.size() - 1));
+    }
+
+    private int length(int block) {
+        return textOf(blocks.get(block)).length();
+    }
+
+    /** The characters of a block, as the text flow counts them. */
+    private static String textOf(Node block) {
+        return switch (block) {
+            case TextFlow flow -> flow.getChildren().stream().filter(Text.class::isInstance)
+                    .map(node -> ((Text) node).getText()).collect(Collectors.joining());
+            case TextArea area -> area.getText();
+            default -> "";
+        };
+    }
+
+    private boolean insideCode(MouseEvent event) {
+        for (var node = event.getPickResult().getIntersectedNode(); node != null && node != this;
+             node = node.getParent()) {
+            if (node instanceof TextArea) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Place min(Place a, Place b) {
+        return a.compareTo(b) <= 0 ? a : b;
+    }
+
+    private static Place max(Place a, Place b) {
+        return a.compareTo(b) <= 0 ? b : a;
     }
 
     static List<Node> render(String text) {
@@ -116,30 +343,40 @@ final class MarkdownView extends VBox {
     private static TextFlow flow(String text, String style) {
         var flow = new TextFlow();
         flow.getStyleClass().add(style);
+        inline(text, flow.getChildren(), null);
+        return flow;
+    }
+
+    /** @param bold whether the text is inside bold text, which can hold code and italics */
+    private static void inline(String text, List<Node> nodes, String bold) {
         var matcher = INLINE.matcher(text);
         int last = 0;
         while (matcher.find()) {
             if (matcher.start() > last) {
-                flow.getChildren().add(styled(text.substring(last, matcher.start()), "md-text"));
+                nodes.add(styled(text.substring(last, matcher.start()), bold == null ? "md-text" : bold));
             }
             if (matcher.group(1) != null) {
-                flow.getChildren().add(styled(matcher.group(1), "md-code"));
+                nodes.add(styled(matcher.group(1), "md-code", bold));
             } else if (matcher.group(2) != null || matcher.group(3) != null) {
-                flow.getChildren().add(styled(matcher.group(2) != null ? matcher.group(2) : matcher.group(3), "md-bold"));
+                inline(matcher.group(2) != null ? matcher.group(2) : matcher.group(3), nodes, "md-bold");
             } else {
-                flow.getChildren().add(styled(matcher.group(4), "md-italic"));
+                nodes.add(styled(matcher.group(4), "md-italic", bold));
             }
             last = matcher.end();
         }
         if (last < text.length()) {
-            flow.getChildren().add(styled(text.substring(last), "md-text"));
+            nodes.add(styled(text.substring(last), bold == null ? "md-text" : bold));
         }
-        return flow;
     }
 
-    private static Text styled(String text, String style) {
+    private static Text styled(String text, String style, String... more) {
         var node = new Text(text);
         node.getStyleClass().add(style);
+        for (var extra : more) {
+            if (extra != null) {
+                node.getStyleClass().add(extra);
+            }
+        }
         return node;
     }
 
