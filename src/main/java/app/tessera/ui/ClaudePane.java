@@ -416,7 +416,15 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
 
     private void error(String text) {
         messages.getChildren().remove(welcome);
-        messages.getChildren().add(wrapped(text, "claude-error"));
+        messages.getChildren().add(selectable(text, "claude-error"));
+    }
+
+    /** Text that the user can select and copy, for example a command to run. */
+    private static MarkdownView selectable(String text, String style) {
+        var view = MarkdownView.plain(text);
+        view.getStyleClass().add(style);
+        copyable(view, () -> selectedOr(view));
+        return view;
     }
 
     /** Claude Code cannot answer until the user signs in, in a terminal, with a browser. */
@@ -428,7 +436,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
         button.setOnAction(_ -> signIn.run());
         var buttons = new HBox(button);
         buttons.setAlignment(Pos.CENTER_RIGHT);
-        var card = new VBox(8, wrapped(text, "claude-error-title"), wrapped(tr("claudePane.signInHelp"), "claude-error-help"),
+        var card = new VBox(8, selectable(text, "claude-error-title"), wrapped(tr("claudePane.signInHelp"), "claude-error-help"),
                 buttons);
         card.getStyleClass().add("claude-error-card");
         messages.getChildren().add(card);
