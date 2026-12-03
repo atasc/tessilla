@@ -198,6 +198,19 @@
     -fx-text-fill: -tessera-text;
 }
 
+.claude-signed-in {
+    -fx-background-color: -tessera-success-fill;
+    -fx-border-color: -tessera-success-line;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 10;
+}
+
+.claude-signed-in-title {
+    -fx-font-weight: bold;
+    -fx-text-fill: -tessera-success-text;
+}
+
 .claude-input-area {
     -fx-padding: 8 10 10 10;
     -fx-background-color: -tessera-header;

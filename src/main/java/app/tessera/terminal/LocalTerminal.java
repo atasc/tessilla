@@ -56,6 +56,11 @@ public final class LocalTerminal implements TerminalSession {
         return new LocalTerminal(process);
     }
 
+    /** Completes with the exit code when the command ends. */
+    public java.util.concurrent.CompletableFuture<Integer> ended() {
+        return process.onExit().thenApply(Process::exitValue);
+    }
+
     /** Process ID of the command attached to this terminal. */
     public long pid() {
         return process.pid();

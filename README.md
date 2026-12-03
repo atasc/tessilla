@@ -31,7 +31,8 @@ invia di nuovo** nel menu di un tuo messaggio. Può sapere quale scheda stai gua
 con il terminale apre Claude Code in una scheda, con tutte le sue funzioni. Se il server è spento,
 Tessera propone di attivarlo. Serve Claude Code installato (`curl -fsSL https://claude.ai/install.sh |
 bash`); se non hai ancora fatto l'accesso, o è scaduto, il pannello lo dice e **Accedi a Claude** apre
-una scheda con `claude auth login`.
+una scheda con `claude auth login`: confermato l'accesso nel browser, la scheda si chiude e il messaggio
+riparte da solo.
 
 Per usare Tessera da un Claude Code aperto altrove:
 
