@@ -498,14 +498,24 @@ tasks.register('packageExe', Exec) {
     def destination = layout.buildDirectory.dir('distributions').get().asFile
     def installer = new File(destination, "Tessera-${packageVersion}.exe")
     doFirst {
-        // jpackage makes the installer with WiX 3 (candle and light) or a later one (wix).
-        def path = (System.getenv('PATH') ?: '').split(File.pathSeparator)
-        def wix = ['wix.exe', 'candle.exe'].any { name -> path.any { new File(it, name).isFile() } }
-        if (!wix) {
+        // jpackage makes the installer with WiX 3 (candle and light) or a later one (wix), found in the path.
+        // A terminal opened before WiX was installed has the old path, so the usual folders are searched too.
+        def path = System.getenv('PATH') ?: ''
+        def env = { String name -> System.getenv(name) ?: '' }
+        def usual = [env('WIX') + '\\bin', env('USERPROFILE') + '\\.dotnet\\tools'] +
+            [env('LOCALAPPDATA') + '\\Programs', env('ProgramFiles(x86)'), env('ProgramFiles')].collectMany { parent ->
+                (new File(parent).listFiles({ it.directory && it.name.startsWith('WiX') } as FileFilter) ?: [])
+                    .collectMany { [it.path, it.path + '\\bin'] }
+            }
+        def folder = (path.split(File.pathSeparator).toList() + usual).find { candidate ->
+            candidate && ['wix.exe', 'candle.exe'].any { new File(candidate, it).isFile() }
+        }
+        if (folder == null) {
             throw new GradleException('The installer needs WiX: install it with "dotnet tool install --global wix", ' +
                 'then "wix extension add --global WixToolset.UI.wixext WixToolset.Util.wixext", ' +
                 'or build only the app with packageWindowsApp')
         }
+        environment('PATH', folder + File.pathSeparator + path)
         installer.delete()
         destination.mkdirs()
     }
