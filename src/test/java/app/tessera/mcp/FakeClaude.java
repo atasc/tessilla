@@ -17,14 +17,16 @@ public final class FakeClaude {
     private static final String SCRIPT = """
             printf '%s\\n' '{"type":"system","subtype":"init","model":"claude-test","session_id":"s-1"}'
             while IFS= read -r line; do
+              # Signed in once it is started again.
+              if [ "$1" != "--resume" ] && printf '%s' "$line" | grep -q '"content":"accedi"'; then
+                printf '%s\\n' '{"type":"assistant","error":"authentication_failed","is_api_error_message":true,"session_id":"s-1","message":{"content":[{"type":"text","text":"Not logged in · Please run /login"}]}}'
+                printf '%s\\n' '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login","session_id":"s-1"}'
+                continue
+              fi
               case "$line" in
                 *'"content":"esci"'*)
                   echo "qualcosa non va" >&2
                   exit 3
-                  ;;
-                *'"content":"accedi"'*)
-                  printf '%s\\n' '{"type":"assistant","error":"authentication_failed","is_api_error_message":true,"session_id":"s-1","message":{"content":[{"type":"text","text":"Not logged in · Please run /login"}]}}'
-                  printf '%s\\n' '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login","session_id":"s-1"}'
                   ;;
                 *'"type":"user"'*)
                   printf '%s\\n' '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Controllo "}}}'

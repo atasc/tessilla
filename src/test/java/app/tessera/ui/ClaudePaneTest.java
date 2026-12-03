@@ -59,6 +59,8 @@ class ClaudePaneTest {
             ```
             """;
 
+    private static final String DEV_6 = "7f0dd164-f417-4060-b085-13e3db268c27";
+
     @TempDir
     Path directory;
 
@@ -80,7 +82,7 @@ class ClaudePaneTest {
         Fx.call(() -> {
             pane = new ClaudePane(listener -> new ClaudeChat(fake.launcher(), listener), history,
                     () -> Optional.of("andreat@dev-5"), () -> { }, () -> signIns++,
-                    () -> closed = true);
+                    id -> id.equals(DEV_6) ? Optional.of("dev-6") : Optional.empty(), () -> closed = true);
             stage = new Stage();
             stage.setScene(themes.install(new Scene(pane, 460, 760)));
             stage.show();
@@ -184,7 +186,8 @@ class ClaudePaneTest {
         Fx.call(() -> {
             pane.close();
             pane = new ClaudePane(listener -> new ClaudeChat(fake.launcher(), listener), history,
-                    Optional::empty, () -> { }, () -> signIns++, () -> closed = true);
+                    Optional::empty, () -> { }, () -> signIns++, _ -> Optional.empty(),
+                    () -> closed = true);
             stage.getScene().setRoot(pane);
             ((TextArea) pane.lookup("#claude-input")).setText("accedi");
             ((Button) pane.lookup("#claude-send")).fire();
@@ -201,14 +204,38 @@ class ClaudePaneTest {
         });
         assertEquals(1, signIns);
 
-        // After signing in, the next message starts Claude again, in the same conversation.
+        // Once signed in, the message goes again by itself, to Claude started again in the same conversation.
         Fx.call(() -> {
-            ((TextArea) pane.lookup("#claude-input")).setText("ancora");
-            ((Button) pane.lookup("#claude-send")).fire();
+            pane.signedIn();
             return null;
         });
-        assertTrue(Fx.waitUntil(() -> pane.lookup("#claude-allow") != null, 10_000));
+        assertTrue(texts().contains("Accesso fatto"), texts());
+        assertTrue(Fx.waitUntil(() -> pane.lookup("#claude-allow") != null, 10_000), texts());
+        assertTrue(lookup("#claude-sign-in") == null);
         assertEquals(List.of(List.of(), List.of("--resume", "s-1")), starts);
+        Fx.save(Fx.snapshot(pane), "claude-pane-signed-in");
+    }
+
+    @Test
+    void explainsTheToolsOfTesseraWithTheNamesOfTheHosts() throws Exception {
+        var nodes = tools.jackson.databind.node.JsonNodeFactory.instance;
+        Fx.call(() -> {
+            pane.handle(new ClaudeChat.Permission("r1", "mcp__tessera__list_hosts", nodes.objectNode(), "", null));
+            return null;
+        });
+        assertTrue(texts().contains("Legge l'elenco degli host salvati"), texts());
+        // Without arguments, there is no empty box.
+        assertEquals(0, Fx.call(() -> pane.lookupAll(".claude-permission-detail").size()));
+        Fx.call(() -> {
+            var input = nodes.objectNode().put("host", DEV_6);
+            pane.handle(new ClaudeChat.ToolUse("t2", "mcp__tessera__connect", input));
+            pane.handle(new ClaudeChat.Permission("r2", "mcp__tessera__connect", input, "", null));
+            return null;
+        });
+        var text = texts();
+        assertTrue(text.contains("host: dev-6") && text.contains("host=dev-6"), text);
+        assertFalse(text.contains(DEV_6), text);
+        Fx.save(Fx.snapshot(pane), "claude-pane-tessera-tools");
     }
 
     private static <T> T quietly(java.util.concurrent.Callable<T> action) {
