@@ -540,6 +540,12 @@ spostamento fra finestre su più schermi.
     sempre per prime. Dal pannello locale si può trascinare anche verso altri programmi.
 - **Comando iniziale** (per host): viene scritto in ogni nuovo terminale, anche dopo uno split o una
   riconnessione. È separato dalla shell per i file, perché non tutti i comandi avviano una shell.
+- **Password per sudo** (per host, attiva di default): come in Tabby, quando l'ultima riga del terminale
+  è la richiesta di `sudo` per l'utente dell'accesso, o quella di `sudo-rs`, compare un suggerimento e
+  **Invio** scrive la password salvata. Qualsiasi altro tasto, o nuovo output su un'altra riga, toglie il
+  suggerimento. Funziona solo con una credenziale con password. Se sudo chiede di nuovo subito dopo, la
+  password è sbagliata e quel terminale non la propone più. Se l'opzione è attiva, non viene scritta nel
+  file degli host, così le versioni precedenti continuano a leggerlo.
 - **SCP:** il protocollo si sceglie per ogni host. **Shell per i file** indica il comando che avvia la
   shell, per esempio `sudo su -`.
   - Comandi e trasferimenti (`scp -f` e `scp -t`) usano **la stessa shell**, quindi lo stesso utente. Il

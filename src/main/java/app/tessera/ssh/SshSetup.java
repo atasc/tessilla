@@ -2,16 +2,28 @@ package app.tessera.ssh;
 
 import app.tessera.files.FileAccess;
 import app.tessera.files.FileNames;
+import app.tessera.terminal.SudoPassword;
+
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * What a terminal needs. Only the connection decides whether it can be shared.
  *
  * @param startCommand command typed in each new terminal, or an empty string
+ * @param sudoPassword password that the terminals offer to type when sudo asks for it
  */
-public record SshSetup(ConnectionSpec connection, FileAccess files, String startCommand) {
+public record SshSetup(ConnectionSpec connection, FileAccess files, String startCommand,
+                       Optional<SudoPassword> sudoPassword) {
 
     public SshSetup {
         startCommand = FileAccess.oneLine(startCommand);
+        Objects.requireNonNull(sudoPassword);
+    }
+
+    /** Terminals that do not offer a password to sudo. */
+    public SshSetup(ConnectionSpec connection, FileAccess files, String startCommand) {
+        this(connection, files, startCommand, Optional.empty());
     }
 
     /** Identifies the server and the user that the files belong to, without secrets. */

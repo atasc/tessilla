@@ -23,7 +23,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-/** An SSH server on the loopback interface, with a tiny shell that reports its size. */
+/**
+ * An SSH server on the loopback interface, with a tiny shell that reports its size and repeats each line.
+ * The line {@code sudo} asks for a password as sudo does, and shows the answer.
+ */
 public final class TestServer implements AutoCloseable {
 
     public final List<String> passwords = new CopyOnWriteArrayList<>();
@@ -92,6 +95,7 @@ public final class TestServer implements AutoCloseable {
         private OutputStream output;
         private ExitCallback exit;
         private Thread thread;
+        private volatile String user;
 
         @Override
         public void setInputStream(InputStream in) {
@@ -114,6 +118,7 @@ public final class TestServer implements AutoCloseable {
 
         @Override
         public void start(ChannelSession channel, Environment environment) {
+            user = environment.getEnv().get(Environment.ENV_USER);
             report(environment);
             environment.addSignalListener((_, _) -> report(environment), Signal.WINCH);
             thread = Thread.ofVirtual().start(this);
@@ -138,9 +143,22 @@ public final class TestServer implements AutoCloseable {
         public void run() {
             try {
                 var line = new StringBuilder();
+                boolean sudo = false;
                 for (int next = input.read(); next >= 0; next = input.read()) {
-                    if (next != '\r') {
+                    if (next != '\r' && (!sudo || next != '\n')) {
                         line.append((char) next);
+                        continue;
+                    }
+                    if (sudo) {
+                        print("\r\nsudo:" + line + "\r\n");
+                        sudo = false;
+                        line.setLength(0);
+                        continue;
+                    }
+                    if (line.toString().equals("sudo")) {
+                        print("[sudo] password for " + user + ": ");
+                        sudo = true;
+                        line.setLength(0);
                         continue;
                     }
                     if (line.toString().startsWith("exit ")) {

@@ -18,6 +18,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -59,6 +60,7 @@ final class HostEditor extends GridPane {
     private final TextField keyFile = new TextField();
     private final ComboBox<HostProfile> jump = new ComboBox<>();
     private final CheckBox reuse = new CheckBox(tr("hostEditor.reuse"));
+    private final CheckBox sudoPassword = new CheckBox(tr("hostEditor.sudoPassword"));
     private final TextField startCommand = new TextField();
     private final ComboBox<Protocol> protocol = new ComboBox<>();
     private final TextField fileShell = new TextField();
@@ -128,6 +130,8 @@ final class HostEditor extends GridPane {
         auth.setValue(AuthMethod.AUTO);
         jump.setValue(null);
         reuse.setSelected(true);
+        sudoPassword.setSelected(true);
+        sudoPassword.setTooltip(new Tooltip(tr("hostEditor.sudoPasswordHelp")));
         if (existing != null) {
             name.setText(existing.name());
             group.getEditor().setText(existing.group());
@@ -137,6 +141,7 @@ final class HostEditor extends GridPane {
             auth.setValue(existing.auth());
             keyFile.setText(existing.keyFile());
             reuse.setSelected(existing.reuse());
+            sudoPassword.setSelected(existing.offersSudoPassword());
             startCommand.setText(existing.startCommand());
             protocol.setValue(existing.files().protocol());
             fileShell.setText(existing.files().shell());
@@ -154,6 +159,7 @@ final class HostEditor extends GridPane {
         addRow(tr("hostEditor.key"), key);
         addRow(tr("hostEditor.jump"), jump);
         addRow("", reuse);
+        addRow("", sudoPassword);
         addRow(tr("hostEditor.startCommand"), startCommand);
         addRow(tr("hostEditor.protocol"), protocol);
         addRow(tr("hostEditor.fileShell"), fileShell);
@@ -169,6 +175,7 @@ final class HostEditor extends GridPane {
         user.setId("host-user");
         keyFile.setId("host-key");
         reuse.setId("host-reuse");
+        sudoPassword.setId("host-sudo-password");
         jump.setId("host-jump");
         auth.setId("host-auth");
     }
@@ -186,7 +193,7 @@ final class HostEditor extends GridPane {
                 user.getText(), auth.getValue(), keyFile.getText(), selectedJump == null ? null : selectedJump.id(),
                 selectedCredential(), List.copyOf(forwards.getItems()), reuse.isSelected(),
                 new FileAccess(protocol.getValue(), fileShell.getText()), startCommand.getText(),
-                colors.chosen());
+                colors.chosen(), sudoPassword.isSelected());
     }
 
     /** The part of the form that chooses the colors, which is not shown with the other fields. */

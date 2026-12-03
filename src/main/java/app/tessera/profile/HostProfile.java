@@ -33,11 +33,24 @@ import static app.tessera.i18n.Texts.tr;
  * @param colors     color scheme of its terminals in both themes, or null for the one in the settings.
  *                   It is a whole copy. When it is null it is not saved, so that older versions, which
  *                   do not know it, can still read the hosts
+ * @param sudoPassword whether its terminals offer to type the saved password when sudo asks for it; see
+ *                     {@link #offersSudoPassword()}. Only {@code false} is kept: the default is null, which
+ *                     is not saved, for the same reason as {@code colors}
  */
 public record HostProfile(UUID id, String name, String group, String host, int port, String user,
                           AuthMethod auth, String keyFile, UUID jump, UUID credential,
                           List<PortForward> forwards, Boolean reuse, FileAccess files, String startCommand,
-                          @JsonInclude(JsonInclude.Include.NON_NULL) TerminalColors colors) {
+                          @JsonInclude(JsonInclude.Include.NON_NULL) TerminalColors colors,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Boolean sudoPassword) {
+
+    /** A host that offers its saved password to sudo. */
+    public HostProfile(UUID id, String name, String group, String host, int port, String user,
+                       AuthMethod auth, String keyFile, UUID jump, UUID credential,
+                       List<PortForward> forwards, Boolean reuse, FileAccess files, String startCommand,
+                       TerminalColors colors) {
+        this(id, name, group, host, port, user, auth, keyFile, jump, credential, forwards, reuse, files,
+                startCommand, colors, null);
+    }
 
     /** A host without forwarded ports, whose terminals share their connection. */
     public HostProfile(UUID id, String name, String group, String host, int port, String user,
@@ -67,6 +80,7 @@ public record HostProfile(UUID id, String name, String group, String host, int p
         reuse = reuse == null || reuse;
         files = files == null ? FileAccess.SFTP : files;
         startCommand = FileAccess.oneLine(startCommand);
+        sudoPassword = Boolean.FALSE.equals(sudoPassword) ? Boolean.FALSE : null;
         if (new HashSet<>(forwards).size() < forwards.size()) {
             throw new IllegalArgumentException(tr("hostProfile.repeatedPort"));
         }
@@ -87,7 +101,12 @@ public record HostProfile(UUID id, String name, String group, String host, int p
     /** A different host with the same settings. */
     HostProfile copy(String newName) {
         return new HostProfile(UUID.randomUUID(), newName, group, host, port, user, auth, keyFile, jump,
-                credential, forwards, reuse, files, startCommand, colors);
+                credential, forwards, reuse, files, startCommand, colors, sudoPassword);
+    }
+
+    /** Whether its terminals offer to type the saved password when sudo asks for it. On by default. */
+    public boolean offersSudoPassword() {
+        return sudoPassword == null;
     }
 
     /** The address, with the user when it does not depend on the vault. */
