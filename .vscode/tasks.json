@@ -21,6 +21,15 @@
             "options": { "cwd": "${workspaceFolder}" },
             "presentation": { "reveal": "always", "panel": "dedicated" },
             "problemMatcher": []
+        },
+        {
+            "label": "Crea l'installer .exe",
+            "type": "process",
+            "command": "${workspaceFolder}\\gradlew.bat",
+            "args": ["--console=plain", "packageExe"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "presentation": { "reveal": "always", "panel": "dedicated" },
+            "problemMatcher": []
         }
     ]
 }
