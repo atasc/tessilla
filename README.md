@@ -16,6 +16,31 @@ principale che non si può recuperare. Preferenze, host e vault si possono espor
 importare su un altro computer. Scorciatoie e prossime tappe sono nel
 [piano di sviluppo](docs/PIANO.md).
 
+## Claude e altri assistenti (MCP)
+
+Tessera può fare da server [MCP](https://modelcontextprotocol.io): Claude apre connessioni agli host
+salvati, esegue comandi, usa shell interattive e legge, modifica e trasferisce file, con le credenziali
+del vault. Chiavi degli host, password e conferme vengono chieste in Tessera.
+
+1. In Tessera apri **Impostazioni → Claude**, attiva il server e salva.
+2. Premi **Copia il comando** ed eseguilo nel terminale. Il comando ha questa forma:
+
+   ```bash
+   claude mcp add --transport http --scope user tessera http://127.0.0.1:47821/mcp --header "Authorization: Bearer <token>"
+   ```
+
+3. In Claude Code, `/mcp` mostra gli strumenti di Tessera. Tessera deve essere aperto.
+
+Per vedere cosa fa Claude mentre lo fa, premi **Mostra attività** nella stessa scheda: ogni strumento
+usato compare con argomenti, durata ed esito, insieme ai client collegati e alle richieste rifiutate.
+L'attività viene scritta anche in `~/.local/state/tessera/mcp-activity.log`, leggibile solo da te e
+seguibile con `tail -f`. Il contenuto dei file scritti o modificati non viene registrato, solo la lunghezza.
+
+Per i client che supportano solo `stdio`, come Claude Desktop, si può usare un ponte come
+`npx mcp-remote http://127.0.0.1:47821/mcp --header "Authorization: Bearer <token>"`. Il token dà accesso a
+tutti gli host: tienilo segreto, e generane uno nuovo dalla stessa scheda se serve. Dettagli in M11 nel
+[piano](docs/PIANO.md).
+
 ## Requisiti
 
 - Linux x86_64

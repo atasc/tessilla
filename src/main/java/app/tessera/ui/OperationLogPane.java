@@ -54,11 +54,15 @@ final class OperationLogPane extends VBox {
     private long shown = -1;
 
     OperationLogPane(OperationLog log, Runnable onClose) {
+        this(log, tr("operationLogPane.title"), onClose);
+    }
+
+    OperationLogPane(OperationLog log, String titleText, Runnable onClose) {
         super(6);
         this.log = log;
         onlyProblems.setId("log-problems");
         onlyProblems.setOnAction(_ -> show());
-        var title = new Label(tr("operationLogPane.title"));
+        var title = new Label(titleText);
         title.getStyleClass().add("side-title");
         var spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);

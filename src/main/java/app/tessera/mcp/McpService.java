@@ -1,0 +1,110 @@
+package app.tessera.mcp;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Optional;
+
+import static app.tessera.i18n.Texts.tr;
+
+/** Starts and stops the server for assistants, as its settings say. Used on the JavaFX thread. */
+public final class McpService implements AutoCloseable {
+
+    private static final Logger LOG = LoggerFactory.getLogger(McpService.class);
+
+    private final Path file;
+    private final TesseraTools.Backend backend;
+    private final String version;
+    private final McpActivity activity;
+    private volatile McpSettings settings;
+    private McpHttpServer server;
+    private TesseraTools tools;
+    private String problem = "";
+    private Runnable onChange = () -> { };
+
+    /** @param activity where what assistants do is recorded; it is kept when the server restarts */
+    public McpService(Path file, McpActivity activity, TesseraTools.Backend backend, String version) {
+        this.file = file;
+        this.activity = activity;
+        this.backend = backend;
+        this.version = version;
+    }
+
+    public McpActivity activity() {
+        return activity;
+    }
+
+    /** Reads the settings, and starts the server if it is enabled. */
+    public void start() {
+        try {
+            settings = McpSettings.load(file);
+        } catch (IOException e) {
+            LOG.warn("Could not read the settings of the MCP server", e);
+            settings = McpSettings.defaults();
+            problem = e.getMessage();
+            return;
+        }
+        restart();
+    }
+
+    public McpSettings settings() {
+        return settings == null ? McpSettings.defaults() : settings;
+    }
+
+    /** Saves new settings and applies them at once. */
+    public void apply(McpSettings changed) throws IOException {
+        changed.save(file);
+        settings = changed;
+        restart();
+    }
+
+    /** The address of the running server. */
+    public Optional<String> url() {
+        return server == null ? Optional.empty() : Optional.of(server.url());
+    }
+
+    /** Why the server is not running although it is enabled, or an empty string. */
+    public String problem() {
+        return problem;
+    }
+
+    public void setOnChange(Runnable action) {
+        onChange = action;
+    }
+
+    private void restart() {
+        stop();
+        problem = "";
+        if (settings.enabled()) {
+            tools = new TesseraTools(backend);
+            try {
+                server = McpHttpServer.start(settings.port(), settings.token(),
+                        new McpProtocol(tools.tools(), version, TesseraTools.instructions(), activity));
+            } catch (IOException | RuntimeException e) {
+                LOG.warn("Could not start the MCP server", e);
+                problem = tr("mcp.notStarted", settings.port(), e.getMessage());
+                tools.close();
+                tools = null;
+            }
+        }
+        onChange.run();
+    }
+
+    private void stop() {
+        if (server != null) {
+            server.close();
+            server = null;
+        }
+        if (tools != null) {
+            tools.close();
+            tools = null;
+        }
+    }
+
+    @Override
+    public void close() {
+        stop();
+    }
+}

@@ -104,13 +104,28 @@ public final class SessionCatalog {
 
     /** Reads the host again for each connection, so that its changes are used at once. */
     private TerminalSession.Factory saved(UUID id, String title) {
-        return SshTerminal.configured(prompts -> {
-            var current = hosts.load();
-            var profile = find(current, id).orElseThrow(() -> new SshFailure(tr("sessionCatalog.notSaved")));
-            var jump = profile.jump() == null ? Optional.<HostProfile>empty() : find(current, profile.jump());
-            return new SshSetup(new ConnectionSpec(routes.resolve(profile, jump, prompts), profile.forwards(),
-                    profile.reuse()), profile.files(), profile.startCommand());
-        }, environment, title, SAVED + id);
+        return SshTerminal.configured(prompts -> setup(id, prompts), environment, title, SAVED + id);
+    }
+
+    /**
+     * Describes the connection to a saved host, with its credentials. It may ask for the master
+     * password, so call it on a background thread.
+     */
+    public SshSetup setup(UUID id, UserPrompts prompts) throws IOException {
+        var current = hosts.load();
+        var profile = find(current, id).orElseThrow(() -> new SshFailure(tr("sessionCatalog.notSaved")));
+        var jump = profile.jump() == null ? Optional.<HostProfile>empty() : find(current, profile.jump());
+        return new SshSetup(new ConnectionSpec(routes.resolve(profile, jump, prompts), profile.forwards(),
+                profile.reuse()), profile.files(), profile.startCommand());
+    }
+
+    /** The saved hosts. */
+    public List<HostProfile> hosts() throws IOException {
+        return hosts.load();
+    }
+
+    public SshEnvironment environment() {
+        return environment;
     }
 
     private String nameOf(UUID id) {
