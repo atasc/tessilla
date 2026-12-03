@@ -194,6 +194,16 @@
     -fx-text-fill: -tessera-error-strong;
 }
 
+/* Errors are selectable text, drawn as shapes rather than labels. */
+.claude-error .md-text {
+    -fx-fill: -tessera-error-strong;
+}
+
+.claude-error-title .md-text {
+    -fx-font-weight: bold;
+    -fx-fill: -tessera-error-strong;
+}
+
 .claude-error-help {
     -fx-text-fill: -tessera-text;
 }
