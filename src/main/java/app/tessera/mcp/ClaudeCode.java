@@ -29,11 +29,15 @@ public final class ClaudeCode {
     /** The key of these sessions, to open them again after a restart. */
     public static final String KEY = "claude";
 
-    private static final String PROGRAM = "claude";
+    private static final boolean WINDOWS = System.getProperty("os.name", "").startsWith("Windows");
+
+    /** On Windows the installer writes claude.exe, and npm a claude.cmd that starts Node. */
+    private static final List<String> PROGRAMS = WINDOWS ? List.of("claude.exe", "claude.cmd") : List.of("claude");
 
     /** Where the installers of Claude Code put it, for when Tessera is not started from a shell. */
-    private static final List<String> USUAL_PLACES = List.of(".local/bin", ".claude/local", ".npm-global/bin",
-            ".volta/bin", ".bun/bin");
+    private static final List<String> USUAL_PLACES = WINDOWS
+            ? List.of(".local/bin", ".claude/local", "AppData/Roaming/npm", ".volta/bin", ".bun/bin")
+            : List.of(".local/bin", ".claude/local", ".npm-global/bin", ".volta/bin", ".bun/bin");
 
     static final String CONTEXT = "You are running inside Tessera, an SSH client. To work on remote hosts, "
             + "use the tools of the tessera MCP server (list_hosts, connect, run_command, read_file, edit_file, "
@@ -79,9 +83,14 @@ public final class ClaudeCode {
             }
         }
         USUAL_PLACES.forEach(place -> folders.add(home.resolve(place)));
-        return folders.stream().map(folder -> folder.resolve(PROGRAM))
+        return folders.stream().flatMap(folder -> PROGRAMS.stream().map(folder::resolve))
                 .filter(file -> Files.isRegularFile(file) && Files.isExecutable(file))
                 .findFirst();
+    }
+
+    /** Says how to install Claude Code on this system. */
+    private static IOException notInstalled() {
+        return new IOException(tr(WINDOWS ? "claudeCode.notInstalledWindows" : "claudeCode.notInstalled"));
     }
 
     /**
@@ -117,7 +126,7 @@ public final class ClaudeCode {
     /** A conversation for the panel, in the home folder, like the terminals. */
     public ClaudeChat chat(Consumer<ClaudeChat.Event> listener) {
         return new ClaudeChat(resume -> {
-            var claude = program.get().orElseThrow(() -> new IOException(tr("claudeCode.notInstalled")));
+            var claude = program.get().orElseThrow(ClaudeCode::notInstalled);
             var command = command(claude, server.get(), true);
             command.addAll(CHAT_OPTIONS);
             command.addAll(resume);
@@ -144,7 +153,7 @@ public final class ClaudeCode {
         return new TerminalSession.Factory() {
             @Override
             public TerminalSession open(int columns, int rows, UserPrompts prompts) throws Exception {
-                var claude = program.get().orElseThrow(() -> new IOException(tr("claudeCode.notInstalled")));
+                var claude = program.get().orElseThrow(ClaudeCode::notInstalled);
                 var terminal = LocalTerminal.open(List.of(claude.toString(), "auth", "login"), columns, rows);
                 terminal.ended().thenAccept(code -> {
                     if (code == 0) {
@@ -166,7 +175,7 @@ public final class ClaudeCode {
         return new TerminalSession.Factory() {
             @Override
             public TerminalSession open(int columns, int rows, UserPrompts prompts) throws Exception {
-                var claude = program.get().orElseThrow(() -> new IOException(tr("claudeCode.notInstalled")));
+                var claude = program.get().orElseThrow(ClaudeCode::notInstalled);
                 return LocalTerminal.open(command(claude, server.get()), columns, rows);
             }
 
