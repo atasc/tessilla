@@ -63,6 +63,9 @@ public final class WindowPrompts implements UserPrompts {
         window.setTitle(title(prompt));
         var scene = new Scene(form);
         style.accept(scene);
+        // A scroll pane asks its content for the height of one line of text: the wrapped text needs more.
+        form.applyCss();
+        form.setPrefHeight(form.heightFor(WIDTH));
         window.setScene(scene);
         window.sizeToScene();
         AppIcon.apply(window);

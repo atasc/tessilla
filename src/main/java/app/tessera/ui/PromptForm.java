@@ -29,6 +29,7 @@ final class PromptForm extends StackPane {
     private final List<TextField> fields = new ArrayList<>();
     private final Button accept;
     private final Button refuse = new Button(tr("common.cancel"));
+    private final VBox card;
 
     PromptForm(Prompt prompt, CompletableFuture<Optional<List<String>>> result) {
         this.result = result;
@@ -38,7 +39,7 @@ final class PromptForm extends StackPane {
         accept.setMinWidth(USE_PREF_SIZE);
         refuse.setMinWidth(USE_PREF_SIZE);
 
-        var card = new VBox(label(prompt.title(), "prompt-title"));
+        card = new VBox(label(prompt.title(), "prompt-title"));
         if (!prompt.message().isBlank()) {
             card.getChildren().add(label(prompt.message(), "prompt-message"));
         }
@@ -78,6 +79,13 @@ final class PromptForm extends StackPane {
                 result.complete(Optional.empty());
             }
         });
+    }
+
+    /** The height that shows the whole question when the form is this wide, without scrolling. */
+    double heightFor(double width) {
+        var insets = getInsets();
+        double cardWidth = Math.min(card.getMaxWidth(), width - insets.getLeft() - insets.getRight());
+        return Math.ceil(card.prefHeight(cardWidth) + insets.getTop() + insets.getBottom());
     }
 
     /** Focuses the first field. A confirmation starts on the button that refuses, the safe choice. */
