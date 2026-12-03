@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static app.tessera.i18n.Texts.tr;
@@ -90,6 +91,23 @@ public final class ClaudeCode {
             command.addAll(List.of("--mcp-config", configFile.toString(), "--append-system-prompt", CONTEXT));
         }
         return command;
+    }
+
+    /** Without a terminal: messages, tools and permissions go through JSON, one per line. */
+    static final List<String> CHAT_OPTIONS = List.of("-p", "--input-format", "stream-json", "--output-format",
+            "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio",
+            // Its questions need the interface of the terminal.
+            "--disallowedTools", "AskUserQuestion");
+
+    /** A conversation for the panel, in the home folder, like the terminals. */
+    public ClaudeChat chat(Consumer<ClaudeChat.Event> listener) {
+        return new ClaudeChat(resume -> {
+            var claude = program.get().orElseThrow(() -> new IOException(tr("claudeCode.notInstalled")));
+            var command = command(claude, server.get());
+            command.addAll(CHAT_OPTIONS);
+            command.addAll(resume);
+            return new ProcessBuilder(command).directory(new File(System.getProperty("user.home"))).start();
+        }, listener);
     }
 
     private void writeConfig(Server running) throws IOException {

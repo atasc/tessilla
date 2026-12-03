@@ -101,3 +101,16 @@
     -fx-border-color: -tessera-accent;
     -fx-border-width: 2;
 }
+
+/* The tabs and the side panel. */
+.workspace-split {
+    -fx-padding: 0;
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-box-border: transparent;
+}
+
+.workspace-split > .split-pane-divider {
+    -fx-padding: 0 2 0 2;
+    -fx-background-color: -tessera-header;
+}
