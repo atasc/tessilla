@@ -46,6 +46,14 @@ class MarkdownViewTest {
     }
 
     @Test
+    void showsCodeInsideBoldText() {
+        var flow = (TextFlow) MarkdownView.render("1. **`/root/software`, ~2G**: vecchi").getFirst();
+        assertEquals("1.  /root/software, ~2G: vecchi", text(flow));
+        assertEquals(List.of(List.of("md-mark"), List.of("md-code", "md-bold"), List.of("md-bold"), List.of("md-text")),
+                flow.getChildren().stream().map(node -> List.copyOf(node.getStyleClass())).toList());
+    }
+
+    @Test
     void showsAnUnfinishedCodeBlock() {
         var nodes = MarkdownView.render("Prima\n```\nls");
         assertEquals("ls", ((TextArea) nodes.get(1)).getText());
