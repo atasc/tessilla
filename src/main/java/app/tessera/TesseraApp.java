@@ -9,6 +9,7 @@ import app.tessera.files.LocalPrograms;
 import app.tessera.files.PartialFiles;
 import app.tessera.files.Places;
 import app.tessera.files.Scratch;
+import app.tessera.mcp.ChatHistory;
 import app.tessera.mcp.ClaudeCode;
 import app.tessera.mcp.McpActivity;
 import app.tessera.mcp.McpService;
@@ -158,6 +159,8 @@ public final class TesseraApp extends Application {
     private final McpService assistants = new McpService(McpSettings.defaultFile(),
             new McpActivity(McpActivity.defaultFile()), new AssistantBackend(),
             AppVersion.current());
+    /** What the user sent to Claude, in any window. */
+    private final ChatHistory chatHistory = new ChatHistory(ChatHistory.defaultFile());
     /** The conversations with Claude, one for each window that opened one. */
     private final Map<WorkspaceView, ClaudePane> claudePanes = new HashMap<>();
     /** Claude Code in a terminal, with the tools of Tessera. */
@@ -512,7 +515,7 @@ public final class TesseraApp extends Application {
         }
         if (pane == null) {
             offerServer(stage);
-            pane = new ClaudePane(claude::chat, workspace::focusedTitle,
+            pane = new ClaudePane(claude::chat, chatHistory, workspace::focusedTitle,
                     () -> workspace.openTab(claude.factory()), () -> workspace.setSidePanel(null));
             claudePanes.put(workspace, pane);
         }

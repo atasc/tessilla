@@ -25,7 +25,9 @@ del vault. Chiavi degli host, password e conferme vengono chieste in Tessera.
 Il modo più semplice è chattare con Claude dentro Tessera: il pulsante **✦** accanto alle schede (o
 `Ctrl+Shift+B`) apre un pannello di chat a destra dei terminali, già collegato a Tessera. Claude mostra
 gli strumenti che usa e chiede nel pannello prima di eseguire comandi, con **Consenti**, **Consenti
-sempre** o **Rifiuta**; **Interrompi** lo ferma. Può sapere quale scheda stai guardando, e il pulsante
+sempre** o **Rifiuta**; **Interrompi** lo ferma. Con **↑** e **↓** nel campo di testo ritrovi i messaggi
+già inviati, anche dopo un riavvio, per mandarli di nuovo con qualche modifica; lo stesso fa **Modifica e
+invia di nuovo** nel menu di un tuo messaggio. Può sapere quale scheda stai guardando, e il pulsante
 con il terminale apre Claude Code in una scheda, con tutte le sue funzioni. Se il server è spento,
 Tessera propone di attivarlo. Serve Claude Code installato e con l'accesso fatto
 (`curl -fsSL https://claude.ai/install.sh | bash`, poi `claude` una volta in un terminale).

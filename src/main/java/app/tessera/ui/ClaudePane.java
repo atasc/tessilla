@@ -1,5 +1,6 @@
 package app.tessera.ui;
 
+import app.tessera.mcp.ChatHistory;
 import app.tessera.mcp.ClaudeChat;
 import app.tessera.mcp.ClaudeChat.Decision;
 import app.tessera.mcp.ClaudeChat.Event;
@@ -32,6 +33,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -63,15 +65,23 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     private Label writing;
     private final StringBuilder written = new StringBuilder();
     private boolean busy;
+    private final ChatHistory history;
+    /** The sent messages while the user goes through them, or null. */
+    private List<String> browsed;
+    private int browsedIndex;
+    /** What the user was writing before going through the sent messages. */
+    private String draft = "";
 
     /**
      * @param chats     starts a conversation that reports to the given listener
+     * @param history   the messages sent before, also from other windows
      * @param activeTab the title of the terminal the user is looking at, if any
      * @param openInTab opens Claude Code in a terminal instead
      */
-    public ClaudePane(Function<Consumer<Event>, ClaudeChat> chats, Supplier<Optional<String>> activeTab,
-                      Runnable openInTab, Runnable onClose) {
+    public ClaudePane(Function<Consumer<Event>, ClaudeChat> chats, ChatHistory history,
+                      Supplier<Optional<String>> activeTab, Runnable openInTab, Runnable onClose) {
         this.chat = chats.apply(event -> Platform.runLater(() -> handle(event)));
+        this.history = history;
         this.activeTab = activeTab;
         setId("claude-pane");
         getStyleClass().add("claude-pane");
@@ -129,9 +139,17 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
         input.setWrapText(true);
         input.setPrefRowCount(3);
         input.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            boolean plain = !event.isShiftDown() && !event.isShortcutDown() && !event.isAltDown();
             if (event.getCode() == KeyCode.ENTER && !event.isShiftDown()) {
                 event.consume();
                 send();
+            } else if (event.getCode() == KeyCode.UP && plain && onFirstLine() && older()) {
+                event.consume();
+            } else if (event.getCode() == KeyCode.DOWN && plain && onLastLine() && newer()) {
+                event.consume();
+            } else if (event.getCode() == KeyCode.ESCAPE && browsed != null) {
+                event.consume();
+                stopBrowsing(draft);
             }
         });
         input.focusedProperty().subscribe(focused -> {
@@ -172,11 +190,71 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
         tab.ifPresent(title -> context.setText(tr("claudePane.context", title)));
     }
 
+    private boolean onFirstLine() {
+        return input.getText().lastIndexOf('\n', input.getCaretPosition() - 1) < 0;
+    }
+
+    private boolean onLastLine() {
+        return input.getText().indexOf('\n', input.getCaretPosition()) < 0;
+    }
+
+    /** Shows the message sent before the one shown, if there is one. */
+    private boolean older() {
+        if (browsed == null) {
+            var entries = history.entries();
+            if (entries.isEmpty()) {
+                return false;
+            }
+            browsed = entries;
+            browsedIndex = entries.size();
+            draft = input.getText();
+        }
+        if (browsedIndex == 0) {
+            return true;
+        }
+        browsedIndex--;
+        show(browsed.get(browsedIndex));
+        return true;
+    }
+
+    /** Shows the message sent after the one shown, or what the user was writing. */
+    private boolean newer() {
+        if (browsed == null) {
+            return false;
+        }
+        browsedIndex++;
+        if (browsedIndex >= browsed.size()) {
+            stopBrowsing(draft);
+        } else {
+            show(browsed.get(browsedIndex));
+        }
+        return true;
+    }
+
+    private void stopBrowsing(String text) {
+        browsed = null;
+        show(text);
+    }
+
+    private void show(String text) {
+        input.setText(text);
+        input.positionCaret(text.length());
+    }
+
+    /** Puts a sent message back in the input, to send it again with changes. */
+    private void edit(String text) {
+        browsed = null;
+        show(text);
+        input.requestFocus();
+    }
+
     private void send() {
         var text = input.getText().strip();
         if (text.isEmpty()) {
             return;
         }
+        browsed = null;
+        history.add(text);
         updateContext();
         var tab = context.isVisible() && context.isSelected() ? activeTab.get() : Optional.<String>empty();
         var message = tab.map(title -> "[Tessera: the terminal tab the user is looking at is \"" + title + "\".]\n\n"
@@ -185,7 +263,9 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
         var bubble = MarkdownView.plain(text);
         bubble.getStyleClass().add("claude-user");
         bubble.setMaxWidth(360);
-        copyable(bubble, () -> selectedOr(bubble));
+        var again = new MenuItem(tr("claudePane.edit"));
+        again.setOnAction(_ -> edit(text));
+        copyable(bubble, () -> selectedOr(bubble), again);
         var row = new HBox(bubble);
         row.setAlignment(Pos.CENTER_RIGHT);
         messages.getChildren().add(row);
@@ -323,7 +403,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
         return selected.isEmpty() ? view.text() : selected;
     }
 
-    private static void copyable(Node node, Supplier<String> text) {
+    private static void copyable(Node node, Supplier<String> text, MenuItem... more) {
         var copy = new MenuItem(tr("claudePane.copy"));
         copy.setOnAction(_ -> {
             var content = new ClipboardContent();
@@ -331,6 +411,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
             Clipboard.getSystemClipboard().setContent(content);
         });
         var menu = new ContextMenu(copy);
+        menu.getItems().addAll(more);
         node.setOnContextMenuRequested(event -> menu.show(node, event.getScreenX(), event.getScreenY()));
     }
 
