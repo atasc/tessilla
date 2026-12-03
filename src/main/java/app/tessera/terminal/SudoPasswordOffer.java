@@ -22,8 +22,13 @@ public final class SudoPasswordOffer {
     /** A longer line is not a prompt, and is not kept. */
     static final int MAX_LINE_BYTES = 4096;
     private static final String MARKER = "[sudo";
-    /** Color, cursor and other control sequences, which do not appear on the screen as text. */
-    private static final Pattern CONTROLS = Pattern.compile("\u001b\\[[0-?]*[ -/]*[@-~]|\u001b[ -/]*[0-~]|[\u0000-\u001f]");
+    /**
+     * Control sequences, which do not appear on the screen as text: strings such as titles, or the OSC 3008
+     * markers that systemd adds before each command, then colors and cursor moves, then single characters.
+     */
+    private static final Pattern CONTROLS = Pattern.compile(
+            "\u001b[\\]PX^_][^\u0007\u001b]*(?:\u0007|\u001b\\\\)?"
+                    + "|\u001b\\[[0-?]*[ -/]*[@-~]|\u001b[ -/]*[0-~]|[\u0000-\u001f]");
     /**
      * The prompt of sudo in every language, such as {@code [sudo] password for anna:}, and the one of
      * sudo-rs, {@code [sudo: authenticate] Password:}, which does not name the user.
