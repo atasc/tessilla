@@ -712,13 +712,16 @@ programma esterno.
   sono in Markdown (`MarkdownView`: titoli, elenchi, tabelle, codice selezionabile); gli strumenti usati
   sono righe che si aprono per vedere il risultato; i messaggi degli agenti avviati da Claude non vengono
   mostrati. Se Claude si ferma, il messaggio successivo lo riavvia con `--resume` nella stessa
-  conversazione. Il messaggio può dire quale scheda l'utente sta guardando. `ClaudeCode` cerca il programma
+  conversazione. Il messaggio può dire quale scheda l'utente sta guardando. I messaggi inviati (`ChatHistory`,
+  `~/.local/state/tessera/claude-history.json`, permessi 600, gli ultimi 200, comuni a tutte le finestre)
+  tornano con ↑ e ↓ quando il cursore è sulla prima o sull'ultima riga, come in una shell; Esc riporta
+  il testo che si stava scrivendo. `ClaudeCode` cerca il programma
   nel `PATH` e nelle cartelle dei suoi installer e gli passa `--mcp-config` con un file privato
   (`~/.local/state/tessera/claude-mcp.json`), perché il token non compaia fra gli argomenti visibili con
   `ps`, e `--append-system-prompt`, che gli dice di usare gli strumenti di Tessera invece di `ssh`. Dal
   pannello si apre anche Claude Code in una scheda locale, che torna dopo un riavvio (chiave `claude`).
   Se il server è spento, Tessera propone di attivarlo.
-- **Test:** `McpHttpServerTest` (token, origine, notifiche), `McpActivityTest`, `ClaudeCodeTest`, `ClaudeChatTest` e `ClaudePaneTest` (con un finto `claude` in
+- **Test:** `McpHttpServerTest` (token, origine, notifiche), `McpActivityTest`, `ClaudeCodeTest`, `ClaudeChatTest`, `ChatHistoryTest` e `ClaudePaneTest` (con un finto `claude` in
   `sh`), `MarkdownViewTest`, `ActivityWindowTest` e
   `TesseraToolsTest`, con un server MINA che esegue i comandi con `/bin/sh` e serve i file con SFTP.
 

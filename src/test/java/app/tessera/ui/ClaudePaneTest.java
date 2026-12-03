@@ -1,5 +1,6 @@
 package app.tessera.ui;
 
+import app.tessera.mcp.ChatHistory;
 import app.tessera.mcp.ClaudeChat;
 import app.tessera.mcp.FakeClaude;
 import app.tessera.settings.Theme;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -61,6 +63,7 @@ class ClaudePaneTest {
     Path directory;
 
     private final Themes themes = new Themes();
+    private final ChatHistory history = new ChatHistory(null);
     private ClaudePane pane;
     private Stage stage;
     private boolean closed;
@@ -74,7 +77,7 @@ class ClaudePaneTest {
     void open() throws Exception {
         var fake = new FakeClaude(directory);
         Fx.call(() -> {
-            pane = new ClaudePane(listener -> new ClaudeChat(fake.launcher(), listener),
+            pane = new ClaudePane(listener -> new ClaudeChat(fake.launcher(), listener), history,
                     () -> Optional.of("andreat@dev-5"), () -> { }, () -> closed = true);
             stage = new Stage();
             stage.setScene(themes.install(new Scene(pane, 460, 760)));
@@ -178,6 +181,48 @@ class ClaudePaneTest {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    @Test
+    void bringsBackTheSentMessages() throws Exception {
+        history.add("vecchio, da un'altra finestra");
+        var input = (TextArea) lookup("#claude-input");
+        for (var text : new String[]{"uno", "due\nseconda riga"}) {
+            Fx.call(() -> {
+                input.setText(text);
+                ((Button) pane.lookup("#claude-send")).fire();
+                return null;
+            });
+        }
+        assertEquals(List.of("vecchio, da un'altra finestra", "uno", "due\nseconda riga"), history.entries());
+        Fx.call(() -> {
+            input.setText("bozza");
+            input.positionCaret(5);
+            return null;
+        });
+        assertEquals("due\nseconda riga", key(input, KeyCode.UP));
+        // On the last line of a message the arrow moves the caret, as in any text.
+        assertEquals("due\nseconda riga", key(input, KeyCode.UP));
+        Fx.call(() -> {
+            input.positionCaret(0);
+            return null;
+        });
+        assertEquals("uno", key(input, KeyCode.UP));
+        assertEquals("vecchio, da un'altra finestra", key(input, KeyCode.UP));
+        assertEquals("vecchio, da un'altra finestra", key(input, KeyCode.UP));
+        assertEquals("uno", key(input, KeyCode.DOWN));
+        assertEquals("due\nseconda riga", key(input, KeyCode.DOWN));
+        assertEquals("bozza", key(input, KeyCode.DOWN));
+        assertEquals("due\nseconda riga", key(input, KeyCode.UP));
+        assertEquals("bozza", key(input, KeyCode.ESCAPE));
+    }
+
+    /** Presses a key in the input, and gives its text after. */
+    private static String key(TextArea input, KeyCode code) throws Exception {
+        return Fx.call(() -> {
+            Event.fireEvent(input, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
+            return input.getText();
+        });
     }
 
     private static void mouse(Node target, javafx.event.EventType<MouseEvent> type, double sceneX, double sceneY) {
