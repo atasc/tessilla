@@ -405,3 +405,118 @@ tasks.register('packageMac', Exec) {
         '--dest', destination.path,
     ])
 }
+
+// --- Windows ---
+
+def windowsIcon = layout.buildDirectory.file('package/windows/tessera.ico')
+
+/** Joins PNG images in one Windows icon, which since Vista can hold them as they are. */
+abstract class MakeIcon extends DefaultTask {
+
+    @InputFiles
+    @PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract ConfigurableFileCollection getImages()
+
+    @OutputFile
+    abstract RegularFileProperty getOutput()
+
+    @TaskAction
+    void make() {
+        // The width is in the header of each PNG, big-endian, after the signature and the chunk header.
+        def images = images.files.collect { it.bytes }
+            .collect { [width: java.nio.ByteBuffer.wrap(it, 16, 4).getInt(), data: it] }
+            .sort { it.width }
+        if (images.any { it.width > 256 }) {
+            throw new GradleException('A Windows icon holds images of at most 256 pixels')
+        }
+        def header = 6 + 16 * images.size()
+        def buffer = java.nio.ByteBuffer.allocate(header + images.sum { it.data.length } as int)
+            .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        buffer.putShort(0 as short).putShort(1 as short).putShort(images.size() as short)
+        def offset = header
+        images.each { image ->
+            // 0 stands for 256 pixels.
+            def side = (image.width == 256 ? 0 : image.width) as byte
+            buffer.put(side).put(side).put(0 as byte).put(0 as byte)
+            buffer.putShort(1 as short).putShort(32 as short)
+            buffer.putInt(image.data.length).putInt(offset)
+            offset += image.data.length
+        }
+        images.each { buffer.put(it.data) }
+        output.get().asFile.bytes = buffer.array()
+    }
+}
+
+def makeWindowsIcon = tasks.register('makeWindowsIcon', MakeIcon) {
+    description = 'Builds the icon of the Windows app.'
+    images.from([16, 24, 32, 48, 64, 128, 256].collect { "src/main/resources/app/tessera/icons/tessera-${it}.png" })
+    output = windowsIcon
+}
+
+/** Options of jpackage shared by the Windows app and its installer. */
+def windowsOptions = { String type ->
+    def jdk = providers.gradleProperty('runtimeJdk')
+        .orElse(javaToolchains.launcherFor(java.toolchain).map { it.metadata.installationPath.asFile.path }).get()
+    [
+        "$jdk/bin/jpackage", '--type', type, '--name', 'Tessera', '--app-version', packageVersion,
+        '--description', 'Gestore di terminali locali e SSH', '--vendor', 'Tessera',
+        '--copyright', 'Copyright 2026 Andrea Tasca',
+        '--icon', windowsIcon.get().asFile.path,
+        '--input', packageInput.get().asFile.path,
+        '--main-jar', tasks.named('jar').flatMap { it.archiveFileName }.get(),
+        '--main-class', 'app.tessera.TesseraApp',
+        '--add-modules', providers.gradleProperty('runtimeModules').get(),
+        '--jlink-options', '--strip-native-commands --strip-debug --no-man-pages --no-header-files',
+        '--java-options', '-Xmx' + providers.gradleProperty('maxHeap').get(),
+        '--java-options', '--enable-preview',
+        '--java-options', '--module-path=$APPDIR/javafx',
+        '--java-options', '--add-modules=javafx.controls',
+        '--java-options', '--enable-native-access=ALL-UNNAMED,javafx.graphics',
+    ]
+}
+
+tasks.register('packageWindowsApp', Exec) {
+    group = 'distribution'
+    description = 'Builds the Tessera folder with Tessera.exe, which runs without installing. Use -PruntimeJdk=C:\\path to choose the JDK 27 to bundle.'
+    onlyIf('Windows only') { org.gradle.internal.os.OperatingSystem.current().windows }
+    dependsOn(preparePackage, makeWindowsIcon)
+    def destination = layout.buildDirectory.dir('distributions').get().asFile
+    def app = new File(destination, 'Tessera')
+    // jpackage refuses to overwrite an existing app.
+    doFirst {
+        app.deleteDir()
+        destination.mkdirs()
+    }
+    commandLine(windowsOptions('app-image') + ['--dest', destination.path])
+}
+
+tasks.register('packageExe', Exec) {
+    group = 'distribution'
+    description = 'Builds the Windows installer, which needs WiX. Use -PruntimeJdk=C:\\path to choose the JDK 27 to bundle.'
+    onlyIf('Windows only') { org.gradle.internal.os.OperatingSystem.current().windows }
+    dependsOn(preparePackage, makeWindowsIcon)
+    def destination = layout.buildDirectory.dir('distributions').get().asFile
+    def installer = new File(destination, "Tessera-${packageVersion}.exe")
+    doFirst {
+        // jpackage makes the installer with WiX 3 (candle and light) or a later one (wix).
+        def path = (System.getenv('PATH') ?: '').split(File.pathSeparator)
+        def wix = ['wix.exe', 'candle.exe'].any { name -> path.any { new File(it, name).isFile() } }
+        if (!wix) {
+            throw new GradleException('The installer needs WiX: install it with "dotnet tool install --global wix", ' +
+                'then "wix extension add --global WixToolset.UI.wixext WixToolset.Util.wixext", ' +
+                'or build only the app with packageWindowsApp')
+        }
+        installer.delete()
+        destination.mkdirs()
+    }
+    commandLine(windowsOptions('exe') + [
+        '--license-file', file('LICENSE').path,
+        '--about-url', 'https://github.com/atasc/tessera',
+        // Installs for the user alone, without asking for an administrator, and lets them choose the folder.
+        '--win-per-user-install', '--win-dir-chooser',
+        '--win-menu', '--win-menu-group', 'Tessera', '--win-shortcut', '--win-shortcut-prompt',
+        // The same for every version, so that a new one replaces the one installed.
+        '--win-upgrade-uuid', '76962b03-6602-43b3-8e55-31203d6289da',
+        '--dest', destination.path,
+    ])
+}
