@@ -19,7 +19,8 @@ public final class McpService implements AutoCloseable {
     private final String version;
     private final McpActivity activity;
     private volatile McpSettings settings;
-    private McpHttpServer server;
+    /** Read by other threads, for {@link #running()}. */
+    private volatile McpHttpServer server;
     private TesseraTools tools;
     private String problem = "";
     private Runnable onChange = () -> { };
@@ -63,6 +64,12 @@ public final class McpService implements AutoCloseable {
     /** The address of the running server. */
     public Optional<String> url() {
         return server == null ? Optional.empty() : Optional.of(server.url());
+    }
+
+    /** Where clients reach the server, while it runs. Can be called on any thread. */
+    public Optional<ClaudeCode.Server> running() {
+        var current = server;
+        return current == null ? Optional.empty() : Optional.of(new ClaudeCode.Server(current.url(), settings.token()));
     }
 
     /** Why the server is not running although it is enabled, or an empty string. */
