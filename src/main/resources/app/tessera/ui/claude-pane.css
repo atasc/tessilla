@@ -52,11 +52,21 @@
 }
 
 .claude-user {
-    -fx-background-color: -tessera-selection;
+    -fx-background-color: -tessera-raised;
+    -fx-border-color: -tessera-border;
+    -fx-border-radius: 10;
     -fx-background-radius: 10;
     -fx-padding: 8 12 8 12;
-    -fx-text-fill: -tessera-text-strong;
-    -fx-max-width: 360;
+    -fx-spacing: 0;
+}
+
+.claude-user .md-text {
+    -fx-fill: -tessera-text-strong;
+}
+
+.markdown .md-selection {
+    -fx-fill: -tessera-selection;
+    -fx-stroke: transparent;
 }
 
 .claude-writing,

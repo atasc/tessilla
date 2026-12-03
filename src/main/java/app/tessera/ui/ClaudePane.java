@@ -18,6 +18,8 @@ import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -88,6 +90,14 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
         header.getStyleClass().add("claude-header");
 
         messages.getStyleClass().add("claude-messages");
+        // One selection at a time, in the message where the user clicks.
+        messages.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+            if (event.getButton() == MouseButton.PRIMARY) {
+                messages.lookupAll(".markdown").stream()
+                        .filter(view -> !isInside(event.getPickResult().getIntersectedNode(), view))
+                        .forEach(view -> ((MarkdownView) view).clearSelection());
+            }
+        });
         messages.setFillWidth(true);
         welcome = wrapped(tr("claudePane.welcome"), "claude-welcome");
         messages.getChildren().add(welcome);
@@ -172,8 +182,10 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
         var message = tab.map(title -> "[Tessera: the terminal tab the user is looking at is \"" + title + "\".]\n\n"
                 + text).orElse(text);
         messages.getChildren().remove(welcome);
-        var bubble = wrapped(text, "claude-user");
-        copyable(bubble, () -> text);
+        var bubble = MarkdownView.plain(text);
+        bubble.getStyleClass().add("claude-user");
+        bubble.setMaxWidth(360);
+        copyable(bubble, () -> selectedOr(bubble));
         var row = new HBox(bubble);
         row.setAlignment(Pos.CENTER_RIGHT);
         messages.getChildren().add(row);
@@ -221,7 +233,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
             case ClaudeChat.Text text -> {
                 var view = new MarkdownView(text.text());
                 view.getStyleClass().add("claude-answer");
-                copyable(view, view::text);
+                copyable(view, () -> selectedOr(view));
                 if (writing != null) {
                     messages.getChildren().set(messages.getChildren().indexOf(writing), view);
                 } else {
@@ -296,6 +308,21 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
         return label;
     }
 
+    private static boolean isInside(Node node, Node ancestor) {
+        for (var current = node; current != null; current = current.getParent()) {
+            if (current == ancestor) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The selected text, or the whole message. */
+    private static String selectedOr(MarkdownView view) {
+        var selected = view.selectedText();
+        return selected.isEmpty() ? view.text() : selected;
+    }
+
     private static void copyable(Node node, Supplier<String> text) {
         var copy = new MenuItem(tr("claudePane.copy"));
         copy.setOnAction(_ -> {
@@ -323,6 +350,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
             getStyleClass().add("claude-tool");
             var label = new Label(name);
             label.getStyleClass().add("claude-tool-name");
+            label.setMinWidth(USE_PREF_SIZE);
             var detail = new Label(summary);
             detail.getStyleClass().add("claude-tool-detail");
             detail.setMinWidth(0);
@@ -332,6 +360,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
             toggle.getStyleClass().add("claude-tool-toggle");
             toggle.setDisable(true);
             toggle.setOnAction(_ -> show(!output.isVisible()));
+            state.setMinWidth(USE_PREF_SIZE);
             var line = new HBox(6, toggle, state, label, detail);
             line.setAlignment(Pos.CENTER_LEFT);
             output.setEditable(false);
