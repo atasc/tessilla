@@ -33,6 +33,17 @@
     -fx-padding: 12;
 }
 
+.prompt-form.prompt-window {
+    -fx-background-color: -tessera-raised;
+    -fx-padding: 0;
+}
+
+.prompt-window .prompt-card {
+    -fx-border-color: transparent;
+    -fx-background-radius: 0;
+    -fx-padding: 20;
+}
+
 .prompt-form > .scroll-pane,
 .prompt-form > .scroll-pane > .viewport {
     -fx-background-color: transparent;
