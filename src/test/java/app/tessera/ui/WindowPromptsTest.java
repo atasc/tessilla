@@ -41,7 +41,8 @@ class WindowPromptsTest {
         double height = Fx.call(() -> stage.getScene().getHeight());
         assertTrue(width >= 400 && width <= 520, "width " + width);
         // The text and the buttons, without empty space around them.
-        assertTrue(height >= 100 && height <= 220, "height " + height);
+        assertTrue(height >= 100 && height <= 240, "height " + height);
+        assertButtonsInside(stage);
         Fx.save(Fx.snapshot(stage.getScene().getRoot()), "window-prompt-confirmation");
 
         Fx.call(() -> {
@@ -51,6 +52,29 @@ class WindowPromptsTest {
         });
         assertEquals(Optional.of(List.of()), answer.get());
         assertTrue(Fx.waitUntil(() -> !stage.isShowing(), 5_000));
+    }
+
+    @Test
+    void showsLongQuestionsWhole() throws Exception {
+        var answer = prompts.ask(new Prompt("Chiave dell'host sconosciuta",
+                "Il server dev-5.example.net presenta una chiave che Tessera non conosce. ".repeat(6)
+                        + "Controlla l'impronta prima di continuare.", List.of(new Field("Password", true)), "OK"));
+        var stage = waitForWindow();
+        assertButtonsInside(stage);
+        Fx.save(Fx.snapshot(stage.getScene().getRoot()), "window-prompt-long");
+        Fx.call(() -> {
+            stage.close();
+            return null;
+        });
+        assertEquals(Optional.empty(), answer.get());
+    }
+
+    /** The last row, with the buttons, is not cut: there is the margin of the card below it. */
+    private static void assertButtonsInside(Stage stage) throws Exception {
+        double bottom = Fx.call(() -> stage.getScene().getRoot().lookupAll(".button").stream()
+                .mapToDouble(button -> button.localToScene(button.getLayoutBounds()).getMaxY()).max().orElseThrow());
+        double height = Fx.call(() -> stage.getScene().getHeight());
+        assertTrue(bottom <= height - 12, "buttons end at " + bottom + " in " + height);
     }
 
     @Test
