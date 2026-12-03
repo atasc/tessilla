@@ -120,6 +120,22 @@ public final class ClaudeCode {
         PrivateFile.replace(configFile, McpProtocol.JSON.writeValueAsBytes(root));
     }
 
+    /** Signs in to Claude in a terminal: the program shows a link, and waits for the browser. */
+    public TerminalSession.Factory signIn() {
+        return new TerminalSession.Factory() {
+            @Override
+            public TerminalSession open(int columns, int rows, UserPrompts prompts) throws Exception {
+                var claude = program.get().orElseThrow(() -> new IOException(tr("claudeCode.notInstalled")));
+                return LocalTerminal.open(List.of(claude.toString(), "auth", "login"), columns, rows);
+            }
+
+            @Override
+            public String title() {
+                return tr("claudeCode.signInTitle");
+            }
+        };
+    }
+
     /** Opens Claude in a terminal. */
     public TerminalSession.Factory factory() {
         return new TerminalSession.Factory() {
