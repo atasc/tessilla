@@ -32,6 +32,7 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.DataFormat;
 import javafx.scene.input.DragEvent;
@@ -129,6 +130,11 @@ final class FilesPane extends VBox implements AutoCloseable {
     private final Label editStatus = Messages.message(new Label(), Messages.Kind.INFO);
     /** The transfers, and the uploads that are still being checked. */
     private final VBox rows = new VBox();
+    /** Whether a change of folder in one list is repeated in the other one. */
+    private final ToggleButton syncBrowse = new ToggleButton();
+    /** The folders that correspond while browsing is synchronized: a move from one is repeated from the other. */
+    private Path syncedLocal;
+    private String syncedRemote;
 
     private ContextMenu menu;
     /** Null until it is needed. */
@@ -237,6 +243,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         var sync = Icons.button(FontAwesomeSolid.EXCHANGE_ALT, "files-sync", tr("filesPane.sync"), this::showSync);
         sync.disableProperty().bind(remoteReady.not());
         showWhen(sync, wide);
+        createSyncBrowse();
         // With the local files, there is no need to choose them in another window.
         showWhen(copy, wide);
         List.of(download, upload, uploadFolder).forEach(button -> showWhen(button, wide.not()));
@@ -252,7 +259,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         Stream.of(copy, here, download,
                 Icons.button(FontAwesomeSolid.FOLDER_PLUS, "files-new-folder", tr("filesPane.newFolderButton"),
                         this::makeFolder),
-                newFile, upload, uploadFolder, sync, layout,
+                newFile, upload, uploadFolder, sync, syncBrowse, layout,
                 Icons.button(FontAwesomeSolid.HISTORY, "files-log", tr("filesPane.log"),
                         () -> showLog(!logPane.isVisible())))
                 .map(IconSlot::new).forEach(actions.getChildren()::add);
@@ -318,6 +325,8 @@ final class FilesPane extends VBox implements AutoCloseable {
                 body.getChildren().add(sides);
             }
         } else {
+            // The local list is not visible: it must not change by itself.
+            syncBrowse.setSelected(false);
             boolean listsShown = body.getChildren().remove(sides);
             sides.getItems().clear();
             if (listsShown) {
@@ -355,6 +364,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     private void createLocal() {
         local = new LocalFilesPane(startFolder(), tools, log, this::uploadSelected, this::showProblem);
         local.remoteReadyProperty().bind(remoteReady);
+        local.setOnOpened(this::followLocal);
         local.acceptDrops(DROP_TARGET, event -> event.getGestureSource() == table
                 && event.getDragboard().hasContent(REMOTE_FILES), this::downloadHere);
         installKeys(local.table(), table, new Keys(
@@ -495,6 +505,11 @@ final class FilesPane extends VBox implements AutoCloseable {
 
     /** @param toReveal name of a file to select, even if the filter would hide it, or an empty string */
     private void open(String target, String toReveal) {
+        open(target, toReveal, false);
+    }
+
+    /** @param mirrored whether the local list asked for it, to follow its change */
+    private void open(String target, String toReveal, boolean mirrored) {
         int number = ++lastListing;
         placeholder.setText(tr("filesPane.loading"));
         request(remote -> {
@@ -507,7 +522,8 @@ final class FilesPane extends VBox implements AutoCloseable {
             if (number != lastListing) {
                 return;
             }
-            if (!listing.folder().equals(folder)) {
+            boolean changed = !listing.folder().equals(folder);
+            if (changed) {
                 filter.clear();
             }
             folder = listing.folder();
@@ -520,14 +536,97 @@ final class FilesPane extends VBox implements AutoCloseable {
             }
             showFiles();
             table.reveal(toReveal);
+            if (mirrored) {
+                // A link may lead somewhere else: what counts is the folder that is open.
+                syncedRemote = syncBrowse.isSelected() ? folder : null;
+            } else if (changed) {
+                followRemote();
+            }
         }, problem -> {
             if (number == lastListing) {
                 // Stay in the current folder.
                 path.setText(folder);
                 placeholder.setText("");
-                message.setText(problem);
+                if (mirrored) {
+                    stopSyncBrowse(problem);
+                } else {
+                    message.setText(problem);
+                }
             }
         });
+    }
+
+    // --- Synchronized browsing ---
+
+    private void createSyncBrowse() {
+        syncBrowse.setGraphic(Icons.icon(FontAwesomeSolid.LINK));
+        syncBrowse.setId("files-sync-browse");
+        syncBrowse.setAccessibleText(tr("filesPane.syncBrowse"));
+        syncBrowse.setMinWidth(ToggleButton.USE_PREF_SIZE);
+        syncBrowse.getStyleClass().add("icon-button");
+        syncBrowse.disableProperty().bind(remoteReady.not());
+        showWhen(syncBrowse, wide);
+        syncBrowse.selectedProperty().subscribe(selected -> {
+            if (!selected) {
+                syncedLocal = null;
+                syncedRemote = null;
+            } else if (local == null || local.folder() == null || folder.isEmpty()) {
+                syncBrowse.setSelected(false);
+            } else {
+                syncedLocal = local.folder();
+                syncedRemote = folder;
+                message.setText("");
+            }
+        });
+    }
+
+    /** Whether a change of folder in one list is repeated in the other one. */
+    boolean isSyncBrowsing() {
+        return syncBrowse.isSelected();
+    }
+
+    void setSyncBrowsing(boolean on) {
+        syncBrowse.setSelected(on);
+    }
+
+    /** The user opened another remote folder: the local list makes the same move. */
+    private void followRemote() {
+        if (!syncBrowse.isSelected() || folder.equals(syncedRemote)) {
+            return;
+        }
+        var target = SyncedBrowsing.apply(syncedLocal, SyncedBrowsing.between(syncedRemote, folder));
+        syncedRemote = folder;
+        if (target.isEmpty()) {
+            stopSyncBrowse(tr("filesPane.syncBrowseNoMatch"));
+            return;
+        }
+        syncedLocal = target.get();
+        local.openMirrored(target.get(), opened -> {
+            if (syncBrowse.isSelected()) {
+                syncedLocal = opened;
+            }
+        }, this::stopSyncBrowse);
+    }
+
+    /** The user opened another local folder: the remote list makes the same move. */
+    private void followLocal(Path opened) {
+        if (!syncBrowse.isSelected() || opened.equals(syncedLocal)) {
+            return;
+        }
+        var target = SyncedBrowsing.between(syncedLocal, opened)
+                .flatMap(move -> SyncedBrowsing.apply(syncedRemote, move));
+        syncedLocal = opened;
+        if (target.isEmpty()) {
+            stopSyncBrowse(tr("filesPane.syncBrowseNoMatch"));
+            return;
+        }
+        syncedRemote = target.get();
+        open(target.get(), "", true);
+    }
+
+    private void stopSyncBrowse(String problem) {
+        syncBrowse.setSelected(false);
+        message.setText(tr("filesPane.syncBrowseStopped", problem));
     }
 
     private void refresh() {

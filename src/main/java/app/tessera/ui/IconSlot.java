@@ -1,6 +1,6 @@
 package app.tessera.ui;
 
-import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.StackPane;
 
@@ -11,7 +11,7 @@ import javafx.scene.layout.StackPane;
  */
 final class IconSlot extends StackPane {
 
-    IconSlot(Button button) {
+    IconSlot(ButtonBase button) {
         super(button);
         var tooltip = new Tooltip();
         tooltip.textProperty().bind(button.accessibleTextProperty());
