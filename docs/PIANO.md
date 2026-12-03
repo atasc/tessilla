@@ -538,6 +538,11 @@ spostamento fra finestre su più schermi.
     per spostarsi fra i pannelli.
   - Ci sono anche permessi e proprietario. Cliccando sui titoli si cambia l'ordine, con le cartelle
     sempre per prime. Dal pannello locale si può trascinare anche verso altri programmi.
+  - **Navigazione sincronizzata** (pulsante con la catena, solo con i due pannelli), come in WinSCP:
+    cambiando cartella in una lista, l'altra fa lo stesso spostamento relativo (entrare in sottocartelle,
+    salire, passare a una cartella vicina). Se l'altra lista non può seguire, per esempio perché la
+    cartella non esiste, la navigazione sincronizzata si disattiva e un messaggio spiega perché. Si
+    disattiva anche tornando al terminale, perché la lista locale non sarebbe visibile.
 - **Comando iniziale** (per host): viene scritto in ogni nuovo terminale, anche dopo uno split o una
   riconnessione. È separato dalla shell per i file, perché non tutti i comandi avviano una shell.
 - **Password per sudo** (per host, attiva di default): come in Tabby, quando l'ultima riga del terminale

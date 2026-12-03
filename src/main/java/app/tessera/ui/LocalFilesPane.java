@@ -67,6 +67,8 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
 
     /** Null until the first folder is open. */
     private Path folder;
+    /** Told when another folder is open, except by {@link #openMirrored}. */
+    private Consumer<Path> onOpened = _ -> { };
     private int lastListing;
     private boolean closed;
 
@@ -283,8 +285,27 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
         open(target, "");
     }
 
+    /** Tells which folder is open, each time another one is. */
+    void setOnOpened(Consumer<Path> listener) {
+        onOpened = listener;
+    }
+
+    /**
+     * Opens a folder to follow the other list. A problem is not shown: it goes to {@code onProblem}.
+     *
+     * @param onOpened receives the folder that is open
+     */
+    void openMirrored(Path target, Consumer<Path> onOpened, Consumer<String> onProblem) {
+        open(target, "", onOpened, onProblem);
+    }
+
     /** @param toReveal name of a file to select, or an empty string */
     private void open(Path target, String toReveal) {
+        open(target, toReveal, null, null);
+    }
+
+    /** @param mirrored receives the folder if the other list asked for it, or null */
+    private void open(Path target, String toReveal, Consumer<Path> mirrored, Consumer<String> onProblem) {
         int number = ++lastListing;
         placeholder.setText(tr("localFilesPane.loading"));
         request(() -> {
@@ -294,12 +315,18 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
             });
         }, listing -> {
             if (number == lastListing) {
+                boolean changed = !listing.folder().equals(folder);
                 folder = listing.folder();
                 path.setText(folder.toString());
                 bar.show(folder.toString());
                 placeholder.setText(tr("localFilesPane.empty"));
                 table.show(listing.files(), folder.getParent() != null);
                 table.reveal(toReveal);
+                if (mirrored != null) {
+                    mirrored.accept(folder);
+                } else if (changed) {
+                    onOpened.accept(folder);
+                }
             }
         }, problem -> {
             if (number == lastListing) {
@@ -308,6 +335,10 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
                 if (folder == null && !target.equals(home())) {
                     // The folder used last time may have been deleted.
                     open(home());
+                    return;
+                }
+                if (onProblem != null) {
+                    onProblem.accept(problem);
                     return;
                 }
                 onMessage.accept(problem);

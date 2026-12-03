@@ -625,7 +625,7 @@ class FilesPaneTest {
         press("files-wide");
         await("no local files", () -> terminal().lookup("#local-table") != null);
         var both = List.of("files-copy", "files-here", "files-new-folder", "files-new-file", "files-sync",
-                "files-wide", "files-log", "local-upload", "local-new-folder", "local-new-file",
+                "files-sync-browse", "files-wide", "files-log", "local-upload", "local-new-folder", "local-new-file",
                 "local-rename", "local-delete");
         for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
             run(() -> {
@@ -657,7 +657,7 @@ class FilesPaneTest {
     }
 
     private void assertIcon(String id) {
-        var button = button(id);
+        var button = (javafx.scene.control.ButtonBase) terminal().lookup("#" + id);
         assertTrue(button.isVisible() && button.getParent().isVisible() && button.getParent().isManaged(), id);
         assertEquals("", button.getText(), id);
         assertTrue(button.getGraphic() != null, id);
@@ -954,6 +954,59 @@ class FilesPaneTest {
         run(() -> input.send(localTable(), altBackSpace(true)));
         await("not forward", () -> local.resolve("album").equals(files().local().folder()));
         assertEquals("/documenti/vecchi", get(() -> field("files-path").getText()));
+    }
+
+    @Test
+    void synchronizedBrowsingRepeatsEachMoveInTheOtherList() throws Exception {
+        Files.createDirectories(local.resolve("documenti/vecchi"));
+        openFiles();
+        // Seen when the list comes back to this folder.
+        Files.createDirectories(remote.resolve("solo-server"));
+        press("files-wide");
+        await("no local files", () -> terminal().lookup("#local-table") != null);
+        openLocal(local);
+        var toggle = (javafx.scene.control.ToggleButton) terminal().lookup("#files-sync-browse");
+        assertEquals("Navigazione sincronizzata: cambiando cartella in una lista, l'altra fa lo stesso spostamento",
+                get(toggle::getAccessibleText));
+        run(toggle::fire);
+        assertTrue(get(() -> files().isSyncBrowsing()));
+
+        // Into a folder of the server, then of the computer, then up two levels from the server.
+        select("documenti");
+        key(KeyCode.ENTER);
+        awaitNames("vecchi", "nota.txt");
+        await("the local list did not follow", () -> local.resolve("documenti").equals(files().local().folder()));
+        openLocal(local.resolve("documenti/vecchi"));
+        await("the server did not follow", () -> "/documenti/vecchi".equals(files().folder()));
+        run(() -> {
+            field("files-path").setText("/");
+            field("files-path").fireEvent(new javafx.event.ActionEvent());
+        });
+        await("the local list did not go up", () -> local.equals(files().local().folder()));
+        assertEquals("", get(this::message));
+
+        // A folder that the other list does not have stops it.
+        select("solo-server");
+        key(KeyCode.ENTER);
+        await("still synchronized", () -> !files().isSyncBrowsing());
+        assertTrue(get(this::message).startsWith("Navigazione sincronizzata disattivata: "), get(this::message));
+        assertEquals(local, get(() -> files().local().folder()));
+        openLocal(local.resolve("documenti"));
+        assertEquals("/solo-server", get(() -> files().folder()));
+
+        // The local list is not visible with the terminal, so it must not move by itself.
+        run(toggle::fire);
+        assertTrue(get(() -> files().isSyncBrowsing()));
+        press("files-wide");
+        assertFalse(get(() -> files().isSyncBrowsing()));
+    }
+
+    private void openLocal(Path folder) throws Exception {
+        run(() -> {
+            field("local-path").setText(folder.toString());
+            field("local-path").fireEvent(new javafx.event.ActionEvent());
+        });
+        await("not opened", () -> folder.equals(files().local().folder()));
     }
 
     private static KeyEvent altBackSpace(boolean shift) {
