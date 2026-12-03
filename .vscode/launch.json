@@ -25,6 +25,14 @@
             "request": "launch",
             "command": "./gradlew packageDeb",
             "cwd": "${workspaceFolder}"
+        },
+        {
+            // Needs WiX on the path: VS Code must be started after it was added.
+            "type": "node-terminal",
+            "name": "Crea l'installer .exe",
+            "request": "launch",
+            "command": ".\\gradlew.bat packageExe",
+            "cwd": "${workspaceFolder}"
         }
     ]
 }
