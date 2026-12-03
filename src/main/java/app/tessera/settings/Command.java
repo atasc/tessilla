@@ -33,6 +33,7 @@ public enum Command {
     HOSTS("command.hosts", "Ctrl+Shift+H"),
     CREDENTIALS("command.credentials", "Ctrl+Shift+K"),
     LOCK_VAULT("command.lockVault", "Ctrl+Shift+L"),
+    CLAUDE("command.claude", "Ctrl+Shift+B"),
     SETTINGS("command.settings", "Ctrl+Shift+P"),
     QUIT("command.quit", "Ctrl+Shift+Q");
 

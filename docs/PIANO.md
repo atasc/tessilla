@@ -701,7 +701,13 @@ programma esterno.
   `~/.local/state/tessera/mcp-activity.log` (permessi 600, ruotato a 5 MiB in `.1`), una riga all'inizio e
   una alla fine di ogni chiamata. Il contenuto dei file (`content`, `old_text`, `new_text`, `stdin`) è
   sostituito dalla sua lunghezza.
-- **Test:** `McpHttpServerTest` (token, origine, notifiche), `McpActivityTest`, `ActivityWindowTest` e
+- **Claude in Tessera:** il comando **Chatta con Claude** (pulsante ✦, `Ctrl+Shift+B`) apre in una scheda
+  locale il vero Claude Code (`ClaudeCode`), cercato nel `PATH` e nelle cartelle dei suoi installer. Gli
+  passa `--mcp-config` con un file privato (`~/.local/state/tessera/claude-mcp.json`), perché il token non
+  compaia fra gli argomenti visibili con `ps`, e `--append-system-prompt`, che gli dice di usare gli
+  strumenti di Tessera invece di `ssh`. Se il server è spento, Tessera propone di attivarlo. La scheda
+  torna dopo un riavvio (chiave `claude`). Un pannello di chat disegnato da Tessera è un passo successivo.
+- **Test:** `McpHttpServerTest` (token, origine, notifiche), `McpActivityTest`, `ClaudeCodeTest`, `ActivityWindowTest` e
   `TesseraToolsTest`, con un server MINA che esegue i comandi con `/bin/sh` e serve i file con SFTP.
 
 ### Dopo la prima versione
