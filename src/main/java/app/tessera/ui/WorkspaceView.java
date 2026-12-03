@@ -259,9 +259,18 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     }
 
     /** Opens a session of the given kind in a new tab. */
-    public void openTab(TerminalSession.Factory factory) {
+    public TabId openTab(TerminalSession.Factory factory) {
         var pane = createPane(factory);
-        apply(workspace.addTab(new TabId(++lastId), pane));
+        var tab = new TabId(++lastId);
+        apply(workspace.addTab(tab, pane));
+        return tab;
+    }
+
+    /** Closes a tab if it is still open, without asking. */
+    public void dropTab(TabId tab) {
+        if (workspace.tabs().stream().anyMatch(state -> state.id().equals(tab))) {
+            apply(workspace.closeTab(tab));
+        }
     }
 
     /** Opens a tab for each session. All of them start at once; the first one is shown. */

@@ -57,6 +57,7 @@ import app.tessera.ui.WorkspaceView;
 import app.tessera.vault.AutoLock;
 import app.tessera.vault.Vault;
 import app.tessera.workspace.LayoutStore;
+import app.tessera.workspace.TabId;
 import app.tessera.workspace.SavedWorkspace;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
@@ -86,6 +87,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -515,12 +518,35 @@ public final class TesseraApp extends Application {
         if (pane == null) {
             offerServer(stage);
             pane = new ClaudePane(claude::chat, chatHistory, workspace::focusedTitle,
-                    () -> workspace.openTab(claude.factory()), () -> workspace.openTab(claude.signIn()),
-                    () -> workspace.setSidePanel(null));
+                    () -> workspace.openTab(claude.factory()), () -> signIn(workspace),
+                    this::hostName, () -> workspace.setSidePanel(null));
             claudePanes.put(workspace, pane);
         }
         workspace.setSidePanel(pane);
         pane.focusInput();
+    }
+
+    /** The name of the saved host with this id, which is what Claude passes to the tools. */
+    private Optional<String> hostName(String id) {
+        try {
+            var wanted = UUID.fromString(id);
+            return sessions.hosts().stream().filter(host -> host.id().equals(wanted))
+                    .map(HostProfile::name).findFirst();
+        } catch (IllegalArgumentException | IOException _) {
+            return Optional.empty();
+        }
+    }
+
+    /** Signs in to Claude in a tab, which closes when it worked: the panel goes on by itself. */
+    private void signIn(WorkspaceView workspace) {
+        var tab = new AtomicReference<TabId>();
+        tab.set(workspace.openTab(claude.signIn(() -> Platform.runLater(() -> {
+            workspace.dropTab(tab.get());
+            var pane = claudePanes.get(workspace);
+            if (pane != null) {
+                pane.signedIn();
+            }
+        }))));
     }
 
     /** Without the server Claude cannot use the hosts, so this offers to start it. */

@@ -34,20 +34,34 @@ public final class McpHttpServer implements AutoCloseable {
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final McpProtocol protocol;
     private final byte[] expected;
+    private final byte[] expectedFromPanel;
 
-    private McpHttpServer(HttpServer server, McpProtocol protocol, String token) {
+    /** Bound while a request of the panel of Tessera is handled: the panel asked the user already. */
+    private static final ScopedValue<Boolean> FROM_PANEL = ScopedValue.newInstance();
+
+    private McpHttpServer(HttpServer server, McpProtocol protocol, String token, String panelToken) {
         this.server = server;
         this.protocol = protocol;
         this.expected = ("Bearer " + token).getBytes(UTF_8);
+        this.expectedFromPanel = ("Bearer " + panelToken).getBytes(UTF_8);
     }
 
     /** @param port 0 to choose a free one */
     public static McpHttpServer start(int port, String token, McpProtocol protocol) throws IOException {
-        if (token.length() < 16) {
+        return start(port, token, McpSettings.newToken(), protocol);
+    }
+
+    /**
+     * @param port       0 to choose a free one
+     * @param panelToken what the panel of Tessera sends instead of the token
+     */
+    public static McpHttpServer start(int port, String token, String panelToken, McpProtocol protocol)
+            throws IOException {
+        if (token.length() < 16 || panelToken.length() < 16) {
             throw new IllegalArgumentException("The token is too short");
         }
         var http = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
-        var server = new McpHttpServer(http, protocol, token);
+        var server = new McpHttpServer(http, protocol, token, panelToken);
         http.createContext(PATH, server::serve);
         http.setExecutor(server.executor);
         http.start();
@@ -71,14 +85,19 @@ public final class McpHttpServer implements AutoCloseable {
                 return;
             }
             var given = exchange.getRequestHeaders().getFirst("Authorization");
-            if (given == null || !MessageDigest.isEqual(given.getBytes(UTF_8), expected)) {
+            var bytes = given == null ? new byte[0] : given.getBytes(UTF_8);
+            boolean fromPanel = MessageDigest.isEqual(bytes, expectedFromPanel);
+            if (!fromPanel && !MessageDigest.isEqual(bytes, expected)) {
                 refused(exchange, 401);
                 exchange.getResponseHeaders().add("WWW-Authenticate", "Bearer");
                 send(exchange, 401, "Unauthorized");
                 return;
             }
             switch (exchange.getRequestMethod()) {
-                case "POST" -> post(exchange);
+                case "POST" -> ScopedValue.where(FROM_PANEL, fromPanel).call(() -> {
+                    post(exchange);
+                    return null;
+                });
                 // There is no stream of messages from the server, and nothing to end.
                 case "GET", "DELETE" -> {
                     exchange.getResponseHeaders().add("Allow", "POST");
@@ -89,6 +108,11 @@ public final class McpHttpServer implements AutoCloseable {
         } catch (IOException | RuntimeException e) {
             LOG.debug("MCP request failed", e);
         }
+    }
+
+    /** Whether the request being handled comes from the panel of Tessera, which asked the user already. */
+    public static boolean fromPanel() {
+        return FROM_PANEL.orElse(false);
     }
 
     private void post(HttpExchange exchange) throws IOException {

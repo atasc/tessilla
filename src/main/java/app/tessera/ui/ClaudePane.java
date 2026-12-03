@@ -30,6 +30,7 @@ import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -67,6 +68,11 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     private boolean busy;
     private final ChatHistory history;
     private final Runnable signIn;
+    private final Function<String, Optional<String>> hostNames;
+    /** The last message sent to Claude, as Claude received it. */
+    private String sent;
+    /** The card that asks to sign in, while Claude waits for it, or null. */
+    private VBox signInCard;
     /** The error that Claude reported in this turn, already shown, or null. */
     private String failure;
     /** The sent messages while the user goes through them, or null. */
@@ -81,10 +87,12 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
      * @param activeTab the title of the terminal the user is looking at, if any
      * @param openInTab opens Claude Code in a terminal instead
      * @param signIn    opens a terminal where the user signs in to Claude
+     * @param hostNames the name of the saved host with an id, which Claude uses and the user does not know
      */
     public ClaudePane(Function<Consumer<Event>, ClaudeChat> chats, ChatHistory history,
                       Supplier<Optional<String>> activeTab, Runnable openInTab, Runnable signIn,
-                      Runnable onClose) {
+                      Function<String, Optional<String>> hostNames, Runnable onClose) {
+        this.hostNames = hostNames;
         this.chat = chats.apply(event -> Platform.runLater(() -> handle(event)));
         this.history = history;
         this.signIn = signIn;
@@ -277,6 +285,13 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
         messages.getChildren().add(row);
         input.clear();
         endWriting();
+        deliver(message);
+        scroll.setVvalue(1);
+    }
+
+    private void deliver(String message) {
+        sent = message;
+        signInCard = null;
         try {
             chat.send(message);
             setBusy(true);
@@ -284,7 +299,19 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
             LOG.warn("Could not start Claude", e);
             error(e.getMessage());
         }
-        scroll.setVvalue(1);
+    }
+
+    /** The user signed in, in a terminal: sends again the message that Claude could not answer. */
+    public void signedIn() {
+        if (signInCard == null) {
+            return;
+        }
+        var card = signInCard;
+        card.getStyleClass().setAll("claude-signed-in");
+        card.getChildren().setAll(wrapped(tr("claudePane.signedIn"), "claude-signed-in-title"));
+        if (sent != null && !busy) {
+            deliver(sent);
+        }
     }
 
     private void interrupt() {
@@ -330,7 +357,8 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
             }
             case ClaudeChat.ToolUse use -> {
                 endWriting();
-                var row = new ToolRow(ClaudeChat.toolLabel(use.name()), ClaudeChat.toolSummary(use.name(), use.input()));
+                var row = new ToolRow(ClaudeChat.toolLabel(use.name()),
+                        ClaudeChat.toolSummary(use.name(), readable(use.input())));
                 tools.put(use.id(), row);
                 messages.getChildren().add(row);
             }
@@ -404,6 +432,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
                 buttons);
         card.getStyleClass().add("claude-error-card");
         messages.getChildren().add(card);
+        signInCard = card;
     }
 
     private void setBusy(boolean value) {
@@ -512,17 +541,22 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
             var question = wrapped(tr("claudePane.permission", ClaudeChat.toolLabel(permission.tool())),
                     "claude-permission-title");
             getChildren().add(question);
-            if (!permission.description().isBlank()) {
-                getChildren().add(wrapped(permission.description(), "claude-permission-description"));
+            var description = permission.description().isBlank() ? explain(permission.tool()) : permission.description();
+            if (!description.isBlank()) {
+                getChildren().add(wrapped(description, "claude-permission-description"));
             }
-            var detail = new TextArea(permission.tool().equals("Bash")
+            var text = permission.tool().equals("Bash")
                     ? permission.input().path("command").asString("")
-                    : pretty(permission.input()));
-            detail.setEditable(false);
-            detail.setWrapText(true);
-            detail.setPrefRowCount(Math.min(6, Math.max(1, (int) detail.getText().lines().count())));
-            detail.getStyleClass().add("claude-permission-detail");
-            getChildren().add(detail);
+                    : pretty(readable(permission.input()));
+            // A tool without arguments needs no box: an empty one only puzzles.
+            if (!text.isBlank()) {
+                var detail = new TextArea(text);
+                detail.setEditable(false);
+                detail.setWrapText(true);
+                detail.setPrefRowCount(Math.min(6, Math.max(1, (int) text.lines().count())));
+                detail.getStyleClass().add("claude-permission-detail");
+                getChildren().add(detail);
+            }
 
             var buttons = new HBox(8);
             buttons.setAlignment(Pos.CENTER_RIGHT);
@@ -559,6 +593,49 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     }
 
     /** The arguments of a tool, one per line. */
+    /** The tools of Tessera, for people: Claude Code describes only its own. */
+    private static final Map<String, String> TESSERA_TOOLS = Map.ofEntries(
+            Map.entry("list_hosts", "claudePane.toolListHosts"),
+            Map.entry("connect", "claudePane.toolConnect"),
+            Map.entry("disconnect", "claudePane.toolDisconnect"),
+            Map.entry("run_command", "claudePane.toolRunCommand"),
+            Map.entry("shell_open", "claudePane.toolShellOpen"),
+            Map.entry("shell_send", "claudePane.toolShellSend"),
+            Map.entry("shell_read", "claudePane.toolShellRead"),
+            Map.entry("shell_close", "claudePane.toolShellClose"),
+            Map.entry("list_files", "claudePane.toolListFiles"),
+            Map.entry("file_info", "claudePane.toolFileInfo"),
+            Map.entry("read_file", "claudePane.toolReadFile"),
+            Map.entry("write_file", "claudePane.toolWriteFile"),
+            Map.entry("edit_file", "claudePane.toolEditFile"),
+            Map.entry("make_folder", "claudePane.toolMakeFolder"),
+            Map.entry("move_file", "claudePane.toolMoveFile"),
+            Map.entry("delete_file", "claudePane.toolDeleteFile"),
+            Map.entry("upload", "claudePane.toolUpload"),
+            Map.entry("download", "claudePane.toolDownload"),
+            Map.entry("open_terminal", "claudePane.toolOpenTerminal"));
+
+    /** What a tool of Tessera does, or an empty string for other tools. */
+    static String explain(String tool) {
+        var parts = tool.split("__", 3);
+        var key = parts.length == 3 && parts[1].equals("tessera") ? TESSERA_TOOLS.get(parts[2]) : null;
+        return key == null ? "" : tr(key);
+    }
+
+    /** The arguments of a tool, with the names of the saved hosts in place of their ids. */
+    private JsonNode readable(JsonNode input) {
+        if (input == null || !input.isObject() || !input.path("host").isString()) {
+            return input;
+        }
+        var name = hostNames.apply(input.path("host").asString());
+        if (name.isEmpty()) {
+            return input;
+        }
+        var copy = ((ObjectNode) input).deepCopy();
+        copy.put("host", name.get());
+        return copy;
+    }
+
     static String pretty(JsonNode input) {
         if (input == null || input.isMissingNode() || input.isEmpty()) {
             return "";

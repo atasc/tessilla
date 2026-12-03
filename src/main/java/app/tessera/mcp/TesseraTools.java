@@ -317,7 +317,8 @@ public final class TesseraTools implements AutoCloseable {
             case Address(var host) -> host.label();
         };
         var prompts = backend.prompts();
-        if (backend.confirmConnections()) {
+        // The panel of Tessera asked already, in the conversation.
+        if (backend.confirmConnections() && !McpHttpServer.fromPanel()) {
             askPermission(prompts, tr("mcp.connectTitle"), tr("mcp.connectMessage", label), tr("mcp.allow"));
         }
         SshSetup setup = switch (target) {

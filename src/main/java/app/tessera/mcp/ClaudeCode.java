@@ -40,8 +40,13 @@ public final class ClaudeCode {
             + "upload, download...) rather than running ssh or scp yourself: they use the hosts, keys and "
             + "passwords saved in Tessera, and Tessera asks the user when needed.";
 
-    /** Where Tessera's server is, while it runs. */
-    public record Server(String url, String token) {
+    /**
+     * Where Tessera's server is, while it runs.
+     *
+     * @param panelToken for the panel only, which asks the user before each tool: with it, Tessera
+     *                   does not ask again before connecting
+     */
+    public record Server(String url, String token, String panelToken) {
     }
 
     private final Path configFile;
@@ -84,13 +89,23 @@ public final class ClaudeCode {
      * because the arguments of a program can be seen by every user of the computer.
      */
     List<String> command(Path claude, Optional<Server> running) throws IOException {
+        return command(claude, running, false);
+    }
+
+    List<String> command(Path claude, Optional<Server> running, boolean panel) throws IOException {
         var command = new ArrayList<String>();
         command.add(claude.toString());
         if (running.isPresent()) {
-            writeConfig(running.get());
-            command.addAll(List.of("--mcp-config", configFile.toString(), "--append-system-prompt", CONTEXT));
+            var file = panel ? panelConfigFile() : configFile;
+            writeConfig(file, running.get().url(), panel ? running.get().panelToken() : running.get().token());
+            command.addAll(List.of("--mcp-config", file.toString(), "--append-system-prompt", CONTEXT));
         }
         return command;
+    }
+
+    /** Beside the file of the terminals, which may be open at the same time. */
+    Path panelConfigFile() {
+        return configFile.resolveSibling("claude-panel-mcp.json");
     }
 
     /** Without a terminal: messages, tools and permissions go through JSON, one per line. */
@@ -103,30 +118,40 @@ public final class ClaudeCode {
     public ClaudeChat chat(Consumer<ClaudeChat.Event> listener) {
         return new ClaudeChat(resume -> {
             var claude = program.get().orElseThrow(() -> new IOException(tr("claudeCode.notInstalled")));
-            var command = command(claude, server.get());
+            var command = command(claude, server.get(), true);
             command.addAll(CHAT_OPTIONS);
             command.addAll(resume);
             return new ProcessBuilder(command).directory(new File(System.getProperty("user.home"))).start();
         }, listener);
     }
 
-    private void writeConfig(Server running) throws IOException {
+    private static void writeConfig(Path file, String url, String token) throws IOException {
         var nodes = JsonNodeFactory.instance;
         var root = nodes.objectNode();
         var tessera = root.putObject("mcpServers").putObject("tessera");
         tessera.put("type", "http");
-        tessera.put("url", running.url());
-        tessera.putObject("headers").put("Authorization", "Bearer " + running.token());
-        PrivateFile.replace(configFile, McpProtocol.JSON.writeValueAsBytes(root));
+        tessera.put("url", url);
+        tessera.putObject("headers").put("Authorization", "Bearer " + token);
+        PrivateFile.replace(file, McpProtocol.JSON.writeValueAsBytes(root));
     }
 
-    /** Signs in to Claude in a terminal: the program shows a link, and waits for the browser. */
-    public TerminalSession.Factory signIn() {
+    /**
+     * Signs in to Claude in a terminal: the program shows a link, and waits for the browser.
+     *
+     * @param signedIn runs, on a background thread, when the sign-in succeeded
+     */
+    public TerminalSession.Factory signIn(Runnable signedIn) {
         return new TerminalSession.Factory() {
             @Override
             public TerminalSession open(int columns, int rows, UserPrompts prompts) throws Exception {
                 var claude = program.get().orElseThrow(() -> new IOException(tr("claudeCode.notInstalled")));
-                return LocalTerminal.open(List.of(claude.toString(), "auth", "login"), columns, rows);
+                var terminal = LocalTerminal.open(List.of(claude.toString(), "auth", "login"), columns, rows);
+                terminal.ended().thenAccept(code -> {
+                    if (code == 0) {
+                        signedIn.run();
+                    }
+                });
+                return terminal;
             }
 
             @Override

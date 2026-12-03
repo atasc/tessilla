@@ -19,6 +19,8 @@ public final class McpService implements AutoCloseable {
     private final String version;
     private final McpActivity activity;
     private volatile McpSettings settings;
+    /** Only for the panel of Tessera, so it changes at each start and is never saved. */
+    private final String panelToken = McpSettings.newToken();
     /** Read by other threads, for {@link #running()}. */
     private volatile McpHttpServer server;
     private TesseraTools tools;
@@ -69,7 +71,7 @@ public final class McpService implements AutoCloseable {
     /** Where clients reach the server, while it runs. Can be called on any thread. */
     public Optional<ClaudeCode.Server> running() {
         var current = server;
-        return current == null ? Optional.empty() : Optional.of(new ClaudeCode.Server(current.url(), settings.token()));
+        return current == null ? Optional.empty() : Optional.of(new ClaudeCode.Server(current.url(), settings.token(), panelToken));
     }
 
     /** Why the server is not running although it is enabled, or an empty string. */
@@ -87,7 +89,7 @@ public final class McpService implements AutoCloseable {
         if (settings.enabled()) {
             tools = new TesseraTools(backend);
             try {
-                server = McpHttpServer.start(settings.port(), settings.token(),
+                server = McpHttpServer.start(settings.port(), settings.token(), panelToken,
                         new McpProtocol(tools.tools(), version, TesseraTools.instructions(), activity));
             } catch (IOException | RuntimeException e) {
                 LOG.warn("Could not start the MCP server", e);
