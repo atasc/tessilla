@@ -12,12 +12,14 @@ import java.net.http.HttpResponse;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Timeout(30)
 class McpHttpServerTest {
 
     private static final String TOKEN = McpSettings.newToken();
+    private static final String PANEL_TOKEN = McpSettings.newToken();
     private static final String PING = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}";
 
     private final McpActivity activity = new McpActivity(null);
@@ -28,7 +30,9 @@ class McpHttpServerTest {
     void start() throws Exception {
         var echo = Tool.named("echo", "Repeats").text("text", "What to repeat", true)
                 .reading(arguments -> arguments.text("text"));
-        server = McpHttpServer.start(0, TOKEN, new McpProtocol(List.of(echo), "1.0", "Test", activity));
+        var asker = Tool.named("asker", "Says who asks").reading(_ -> McpHttpServer.fromPanel() ? "pannello" : "altro");
+        server = McpHttpServer.start(0, TOKEN, PANEL_TOKEN,
+                new McpProtocol(List.of(echo, asker), "1.0", "Test", activity));
     }
 
     @AfterEach
@@ -51,6 +55,15 @@ class McpHttpServerTest {
         assertEquals(3, refused.size());
         assertEquals("Richiesta rifiutata", refused.getFirst().action());
         assertEquals("token mancante o sbagliato", refused.getFirst().detail());
+    }
+
+    @Test
+    void knowsWhenThePanelAsks() throws Exception {
+        var call = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"asker\",\"arguments\":{}}}";
+        assertTrue(post(call, "Bearer " + PANEL_TOKEN, null).body().contains("pannello"));
+        assertTrue(post(call, "Bearer " + TOKEN, null).body().contains("altro"));
+        assertEquals(401, post(call, "Bearer " + PANEL_TOKEN + "x", null).statusCode());
+        assertFalse(McpHttpServer.fromPanel());
     }
 
     @Test

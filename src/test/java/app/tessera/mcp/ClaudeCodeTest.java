@@ -22,7 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ClaudeCodeTest {
 
     private static final String TOKEN = McpSettings.newToken();
-    private static final ClaudeCode.Server SERVER = new ClaudeCode.Server("http://127.0.0.1:47821/mcp", TOKEN);
+    private static final ClaudeCode.Server SERVER = new ClaudeCode.Server("http://127.0.0.1:47821/mcp", TOKEN,
+            "token-del-pannello-1234567890");
 
     @TempDir
     Path directory;
@@ -59,6 +60,15 @@ class ClaudeCodeTest {
         assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(config)));
 
         assertEquals(List.of("/usr/bin/claude"), claude.command(Path.of("/usr/bin/claude"), Optional.empty()));
+
+        // The panel has a token of its own, in a file of its own, so a tab open at the same time keeps its.
+        var panel = claude.command(Path.of("/usr/bin/claude"), Optional.of(SERVER), true);
+        assertEquals(claude.panelConfigFile().toString(), panel.get(2));
+        var panelWritten = McpProtocol.JSON.readTree(Files.readString(claude.panelConfigFile()));
+        assertEquals("Bearer " + SERVER.panelToken(),
+                panelWritten.path("mcpServers").path("tessera").path("headers").path("Authorization").asString());
+        assertEquals("Bearer " + TOKEN, McpProtocol.JSON.readTree(Files.readString(config))
+                .path("mcpServers").path("tessera").path("headers").path("Authorization").asString());
     }
 
     @Test
