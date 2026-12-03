@@ -18,6 +18,8 @@ import java.util.function.Supplier;
  */
 public final class WindowPrompts implements UserPrompts {
 
+    private static final double WIDTH = 480;
+
     private final Supplier<Window> owner;
     private final Consumer<Scene> style;
     private final String titlePrefix;
@@ -39,21 +41,30 @@ public final class WindowPrompts implements UserPrompts {
         return result;
     }
 
+    /** Says who is asking, unless the title already does. */
+    String title(Prompt prompt) {
+        return prompt.title().contains(titlePrefix) ? prompt.title() : titlePrefix + " — " + prompt.title();
+    }
+
     private void show(Prompt prompt, CompletableFuture<Optional<List<String>>> result) {
         if (result.isDone()) {
             return;
         }
         var form = new PromptForm(prompt, result);
+        // The form is made to cover a terminal: here it is the whole window, without the dimmed background.
+        form.getStyleClass().add("prompt-window");
+        form.setPrefWidth(WIDTH);
         form.getStylesheets().add(TerminalPane.class.getResource("terminal-pane.css").toExternalForm());
         var window = new Stage();
         var parent = owner.get();
         if (parent != null) {
             window.initOwner(parent);
         }
-        window.setTitle(titlePrefix + " — " + prompt.title());
-        var scene = new Scene(form, 520, 360);
+        window.setTitle(title(prompt));
+        var scene = new Scene(form);
         style.accept(scene);
         window.setScene(scene);
+        window.sizeToScene();
         AppIcon.apply(window);
         // Closing the window refuses, like the button.
         window.setOnHidden(_ -> result.complete(Optional.empty()));
