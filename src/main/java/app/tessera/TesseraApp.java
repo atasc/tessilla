@@ -43,6 +43,7 @@ import app.tessera.ui.EditorsPane;
 import app.tessera.ui.FileTools;
 import app.tessera.ui.HostsPane;
 import app.tessera.ui.ActivityWindow;
+import app.tessera.ui.ClaudePane;
 import app.tessera.ui.McpPane;
 import app.tessera.ui.ProgramLauncher;
 import app.tessera.ui.SettingsPane;
@@ -80,6 +81,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.InstantSource;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -156,6 +158,8 @@ public final class TesseraApp extends Application {
     private final McpService assistants = new McpService(McpSettings.defaultFile(),
             new McpActivity(McpActivity.defaultFile()), new AssistantBackend(),
             AppVersion.current());
+    /** The conversations with Claude, one for each window that opened one. */
+    private final Map<WorkspaceView, ClaudePane> claudePanes = new HashMap<>();
     /** Claude Code in a terminal, with the tools of Tessera. */
     private final ClaudeCode claude = ClaudeCode.ofUser(assistants::running);
 
@@ -190,7 +194,7 @@ public final class TesseraApp extends Application {
         workspace.setWindows(windows);
         workspace.addCommand(Command.HOSTS, this::showHosts);
         var lock = workspace.addCommand(Command.LOCK_VAULT, vault::lock);
-        workspace.addIconCommand(Command.CLAUDE, "✦", () -> openClaude(current()));
+        workspace.addIconCommand(Command.CLAUDE, "✦", () -> toggleClaude(workspace));
         workspace.addIconCommand(Command.SETTINGS, "⋮", () -> showPreferences(current().stage()));
         workspace.addShortcut(Command.CREDENTIALS, () -> showCredentials(current().stage()));
         workspace.addShortcut(Command.NEW_WINDOW, () -> windows.open().newTab());
@@ -242,6 +246,10 @@ public final class TesseraApp extends Application {
         }
         window.vaultChanges().close();
         window.workspace().close();
+        var claudePane = claudePanes.remove(window.workspace());
+        if (claudePane != null) {
+            claudePane.close();
+        }
         if (last) {
             assistants.close();
             if (activityWindow != null) {
@@ -487,9 +495,35 @@ public final class TesseraApp extends Application {
     }
 
     /** Opens Claude in a new tab. Without the server it cannot use the hosts, so it offers to start it. */
-    private void openClaude(MainWindow window) {
+    /**
+     * Shows the conversation with Claude beside the tabs of a window, or moves the keyboard to it.
+     * When the keyboard is already there, hides it: the conversation goes on, and comes back.
+     */
+    private void toggleClaude(WorkspaceView workspace) {
+        var stage = (Stage) workspace.getScene().getWindow();
+        var pane = claudePanes.get(workspace);
+        if (pane != null && workspace.sidePanel().isPresent()) {
+            if (pane.isFocusWithin()) {
+                workspace.setSidePanel(null);
+            } else {
+                pane.focusInput();
+            }
+            return;
+        }
+        if (pane == null) {
+            offerServer(stage);
+            pane = new ClaudePane(claude::chat, workspace::focusedTitle,
+                    () -> workspace.openTab(claude.factory()), () -> workspace.setSidePanel(null));
+            claudePanes.put(workspace, pane);
+        }
+        workspace.setSidePanel(pane);
+        pane.focusInput();
+    }
+
+    /** Without the server Claude cannot use the hosts, so this offers to start it. */
+    private void offerServer(Stage owner) {
         var current = assistants.settings();
-        if (!current.enabled() && confirm(window.stage(), tr("claudeCode.enableServer"), tr("claudeCode.enable"))) {
+        if (!current.enabled() && confirm(owner, tr("claudeCode.enableServer"), tr("claudeCode.enable"))) {
             try {
                 assistants.apply(new McpSettings(true, current.port(), current.confirmConnections(),
                         current.token()));
@@ -497,10 +531,9 @@ public final class TesseraApp extends Application {
                 LOG.warn("Could not save the settings of the MCP server", e);
             }
             if (!assistants.problem().isEmpty()) {
-                showError(window.stage(), tr("claudeCode.serverProblem"), assistants.problem());
+                showError(owner, tr("claudeCode.serverProblem"), assistants.problem());
             }
         }
-        window.workspace().openTab(claude.factory());
     }
 
     private ActivityWindow activityWindow() {

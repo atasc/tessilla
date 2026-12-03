@@ -1,0 +1,432 @@
+package app.tessera.ui;
+
+import app.tessera.mcp.ClaudeChat;
+import app.tessera.mcp.ClaudeChat.Decision;
+import app.tessera.mcp.ClaudeChat.Event;
+import javafx.application.Platform;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextArea;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import tools.jackson.databind.JsonNode;
+
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+import static app.tessera.i18n.Texts.tr;
+
+/**
+ * A conversation with Claude beside the terminals. Claude Code does the work; this panel shows its
+ * answers, the tools it uses and asks the user before it uses them, when its settings say so.
+ */
+public final class ClaudePane extends BorderPane implements AutoCloseable {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ClaudePane.class);
+    private static final int MAX_RESULT_CHARS = 20_000;
+
+    private final ClaudeChat chat;
+    private final Supplier<Optional<String>> activeTab;
+    private final VBox messages = new VBox();
+    private final ScrollPane scroll = new ScrollPane(messages);
+    private final Label model = new Label();
+    private final TextArea input = new TextArea();
+    private final CheckBox context = new CheckBox();
+    private final HBox status;
+    private final Map<String, ToolRow> tools = new HashMap<>();
+    private final Node welcome;
+    /** The answer while Claude writes it, shown as plain text until it is complete. */
+    private Label writing;
+    private final StringBuilder written = new StringBuilder();
+    private boolean busy;
+
+    /**
+     * @param chats     starts a conversation that reports to the given listener
+     * @param activeTab the title of the terminal the user is looking at, if any
+     * @param openInTab opens Claude Code in a terminal instead
+     */
+    public ClaudePane(Function<Consumer<Event>, ClaudeChat> chats, Supplier<Optional<String>> activeTab,
+                      Runnable openInTab, Runnable onClose) {
+        this.chat = chats.apply(event -> Platform.runLater(() -> handle(event)));
+        this.activeTab = activeTab;
+        setId("claude-pane");
+        getStyleClass().add("claude-pane");
+        getStylesheets().add(ClaudePane.class.getResource("claude-pane.css").toExternalForm());
+
+        var title = new Label("Claude");
+        title.getStyleClass().add("claude-title");
+        model.getStyleClass().add("claude-model");
+        var spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        var header = new HBox(6, title, model, spacer,
+                Icons.button(FontAwesomeSolid.PLUS, "claude-new", tr("claudePane.new"), this::newConversation),
+                Icons.button(FontAwesomeSolid.TERMINAL, "claude-tab", tr("claudePane.openInTab"), openInTab),
+                Icons.button(FontAwesomeSolid.TIMES, "claude-close", tr("claudePane.close"), onClose));
+        header.setAlignment(Pos.CENTER_LEFT);
+        header.getStyleClass().add("claude-header");
+
+        messages.getStyleClass().add("claude-messages");
+        messages.setFillWidth(true);
+        welcome = wrapped(tr("claudePane.welcome"), "claude-welcome");
+        messages.getChildren().add(welcome);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.getStyleClass().add("claude-scroll");
+        // Follows the conversation, unless the user scrolled up to read.
+        messages.heightProperty().subscribe((before, after) -> {
+            if (after.doubleValue() > before.doubleValue() && (scroll.getVvalue() > 0.97 || busy)) {
+                scroll.setVvalue(1);
+            }
+        });
+
+        var progress = new ProgressIndicator();
+        progress.setPrefSize(14, 14);
+        var stop = new Button(tr("claudePane.stop"));
+        stop.setId("claude-stop");
+        stop.setOnAction(_ -> interrupt());
+        var working = new Label(tr("claudePane.working"));
+        var statusSpacer = new Region();
+        HBox.setHgrow(statusSpacer, Priority.ALWAYS);
+        status = new HBox(8, progress, working, statusSpacer, stop);
+        status.setAlignment(Pos.CENTER_LEFT);
+        status.getStyleClass().add("claude-status");
+        setBusy(false);
+
+        input.setId("claude-input");
+        input.setPromptText(tr("claudePane.prompt"));
+        input.setWrapText(true);
+        input.setPrefRowCount(3);
+        input.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == KeyCode.ENTER && !event.isShiftDown()) {
+                event.consume();
+                send();
+            }
+        });
+        input.focusedProperty().subscribe(focused -> {
+            if (focused) {
+                updateContext();
+            }
+        });
+        context.setId("claude-context");
+        context.setSelected(true);
+        var send = new Button(tr("claudePane.send"));
+        send.setId("claude-send");
+        send.setDefaultButton(false);
+        send.setOnAction(_ -> send());
+        var contextSpacer = new Region();
+        HBox.setHgrow(contextSpacer, Priority.ALWAYS);
+        var actions = new HBox(8, context, contextSpacer, send);
+        actions.setAlignment(Pos.CENTER_LEFT);
+        var bottom = new VBox(6, status, input, actions);
+        bottom.getStyleClass().add("claude-input-area");
+        updateContext();
+
+        setTop(header);
+        setCenter(scroll);
+        setBottom(bottom);
+        setMinWidth(280);
+        setPrefWidth(440);
+    }
+
+    public void focusInput() {
+        updateContext();
+        input.requestFocus();
+    }
+
+    private void updateContext() {
+        var tab = activeTab.get();
+        context.setVisible(tab.isPresent());
+        context.setManaged(tab.isPresent());
+        tab.ifPresent(title -> context.setText(tr("claudePane.context", title)));
+    }
+
+    private void send() {
+        var text = input.getText().strip();
+        if (text.isEmpty()) {
+            return;
+        }
+        updateContext();
+        var tab = context.isVisible() && context.isSelected() ? activeTab.get() : Optional.<String>empty();
+        var message = tab.map(title -> "[Tessera: the terminal tab the user is looking at is \"" + title + "\".]\n\n"
+                + text).orElse(text);
+        messages.getChildren().remove(welcome);
+        var bubble = wrapped(text, "claude-user");
+        copyable(bubble, () -> text);
+        var row = new HBox(bubble);
+        row.setAlignment(Pos.CENTER_RIGHT);
+        messages.getChildren().add(row);
+        input.clear();
+        endWriting();
+        try {
+            chat.send(message);
+            setBusy(true);
+        } catch (IOException e) {
+            LOG.warn("Could not start Claude", e);
+            error(e.getMessage());
+        }
+        scroll.setVvalue(1);
+    }
+
+    private void interrupt() {
+        try {
+            chat.interrupt();
+        } catch (IOException e) {
+            LOG.debug("Could not interrupt Claude", e);
+        }
+    }
+
+    private void newConversation() {
+        chat.restart();
+        tools.clear();
+        endWriting();
+        model.setText("");
+        messages.getChildren().setAll(welcome);
+        setBusy(false);
+        input.requestFocus();
+    }
+
+    void handle(Event event) {
+        switch (event) {
+            case ClaudeChat.Started started -> model.setText(started.model());
+            case ClaudeChat.TextDelta delta -> {
+                if (writing == null) {
+                    writing = wrapped("", "claude-writing");
+                    messages.getChildren().add(writing);
+                }
+                written.append(delta.text());
+                writing.setText(written.toString());
+            }
+            case ClaudeChat.Text text -> {
+                var view = new MarkdownView(text.text());
+                view.getStyleClass().add("claude-answer");
+                copyable(view, view::text);
+                if (writing != null) {
+                    messages.getChildren().set(messages.getChildren().indexOf(writing), view);
+                } else {
+                    messages.getChildren().add(view);
+                }
+                writing = null;
+                written.setLength(0);
+            }
+            case ClaudeChat.ToolUse use -> {
+                endWriting();
+                var row = new ToolRow(ClaudeChat.toolLabel(use.name()), ClaudeChat.toolSummary(use.name(), use.input()));
+                tools.put(use.id(), row);
+                messages.getChildren().add(row);
+            }
+            case ClaudeChat.ToolResult result -> {
+                var row = tools.get(result.id());
+                if (row != null) {
+                    row.setResult(result.text(), result.failed());
+                }
+            }
+            case ClaudeChat.Permission permission -> {
+                endWriting();
+                messages.getChildren().add(new PermissionCard(permission));
+            }
+            case ClaudeChat.TurnEnded ended -> {
+                endWriting();
+                setBusy(false);
+                if (ended.failed()) {
+                    if ("error_during_execution".equals(ended.text())) {
+                        messages.getChildren().add(wrapped(tr("claudePane.stopped"), "claude-note"));
+                    } else {
+                        error(ended.text());
+                    }
+                }
+            }
+            case ClaudeChat.Exited exited -> {
+                endWriting();
+                if (busy || exited.code() != 0) {
+                    error(exited.errors().isEmpty() ? tr("claudePane.exited", exited.code())
+                            : tr("claudePane.exited", exited.code()) + "\n" + exited.errors());
+                }
+                setBusy(false);
+            }
+        }
+    }
+
+    /** Leaves what was written as it is, when nothing will complete it. */
+    private void endWriting() {
+        if (writing != null && written.isEmpty()) {
+            messages.getChildren().remove(writing);
+        }
+        writing = null;
+        written.setLength(0);
+    }
+
+    private void error(String text) {
+        messages.getChildren().remove(welcome);
+        messages.getChildren().add(wrapped(text, "claude-error"));
+    }
+
+    private void setBusy(boolean value) {
+        busy = value;
+        status.setVisible(value);
+        status.setManaged(value);
+    }
+
+    private static Label wrapped(String text, String style) {
+        var label = new Label(text);
+        label.setWrapText(true);
+        label.setMinHeight(USE_PREF_SIZE);
+        label.getStyleClass().add(style);
+        return label;
+    }
+
+    private static void copyable(Node node, Supplier<String> text) {
+        var copy = new MenuItem(tr("claudePane.copy"));
+        copy.setOnAction(_ -> {
+            var content = new ClipboardContent();
+            content.putString(text.get());
+            Clipboard.getSystemClipboard().setContent(content);
+        });
+        var menu = new ContextMenu(copy);
+        node.setOnContextMenuRequested(event -> menu.show(node, event.getScreenX(), event.getScreenY()));
+    }
+
+    @Override
+    public void close() {
+        chat.close();
+    }
+
+    /** A tool that Claude used; its result opens with a click. */
+    private static final class ToolRow extends VBox {
+
+        private final Label state = new Label("…");
+        private final TextArea output = new TextArea();
+        private final Button toggle = new Button();
+
+        private ToolRow(String name, String summary) {
+            getStyleClass().add("claude-tool");
+            var label = new Label(name);
+            label.getStyleClass().add("claude-tool-name");
+            var detail = new Label(summary);
+            detail.getStyleClass().add("claude-tool-detail");
+            detail.setMinWidth(0);
+            HBox.setHgrow(detail, Priority.ALWAYS);
+            detail.setMaxWidth(Double.MAX_VALUE);
+            toggle.setGraphic(Icons.icon(FontAwesomeSolid.CHEVRON_RIGHT));
+            toggle.getStyleClass().add("claude-tool-toggle");
+            toggle.setDisable(true);
+            toggle.setOnAction(_ -> show(!output.isVisible()));
+            var line = new HBox(6, toggle, state, label, detail);
+            line.setAlignment(Pos.CENTER_LEFT);
+            output.setEditable(false);
+            output.setWrapText(true);
+            output.setPrefRowCount(8);
+            output.getStyleClass().add("claude-tool-output");
+            show(false);
+            getChildren().addAll(line, output);
+            line.setOnMouseClicked(_ -> {
+                if (!toggle.isDisabled()) {
+                    show(!output.isVisible());
+                }
+            });
+        }
+
+        private void setResult(String text, boolean failed) {
+            state.setText(failed ? "✕" : "✓");
+            state.getStyleClass().add(failed ? "claude-tool-failed" : "claude-tool-done");
+            output.setText(text.length() > MAX_RESULT_CHARS ? text.substring(0, MAX_RESULT_CHARS) + "\n…" : text);
+            toggle.setDisable(text.isBlank());
+        }
+
+        private void show(boolean shown) {
+            output.setVisible(shown);
+            output.setManaged(shown);
+            toggle.setGraphic(Icons.icon(shown ? FontAwesomeSolid.CHEVRON_DOWN : FontAwesomeSolid.CHEVRON_RIGHT));
+        }
+    }
+
+    /** Claude waits until the user answers. */
+    private final class PermissionCard extends VBox {
+
+        private PermissionCard(ClaudeChat.Permission permission) {
+            super(8);
+            getStyleClass().add("claude-permission");
+            var question = wrapped(tr("claudePane.permission", ClaudeChat.toolLabel(permission.tool())),
+                    "claude-permission-title");
+            getChildren().add(question);
+            if (!permission.description().isBlank()) {
+                getChildren().add(wrapped(permission.description(), "claude-permission-description"));
+            }
+            var detail = new TextArea(permission.tool().equals("Bash")
+                    ? permission.input().path("command").asString("")
+                    : pretty(permission.input()));
+            detail.setEditable(false);
+            detail.setWrapText(true);
+            detail.setPrefRowCount(Math.min(6, Math.max(1, (int) detail.getText().lines().count())));
+            detail.getStyleClass().add("claude-permission-detail");
+            getChildren().add(detail);
+
+            var buttons = new HBox(8);
+            buttons.setAlignment(Pos.CENTER_RIGHT);
+            var deny = new Button(tr("claudePane.deny"));
+            deny.setId("claude-deny");
+            var always = new Button(tr("claudePane.allowAlways"));
+            always.setId("claude-allow-always");
+            var allow = new Button(tr("claudePane.allow"));
+            allow.setId("claude-allow");
+            allow.getStyleClass().add("default-action");
+            buttons.getChildren().add(deny);
+            if (permission.canRemember()) {
+                buttons.getChildren().add(always);
+            }
+            buttons.getChildren().add(allow);
+            getChildren().add(buttons);
+            deny.setOnAction(_ -> decide(permission, Decision.DENY, buttons, tr("claudePane.denied")));
+            always.setOnAction(_ -> decide(permission, Decision.ALLOW_ALWAYS, buttons, tr("claudePane.allowedAlways")));
+            allow.setOnAction(_ -> decide(permission, Decision.ALLOW, buttons, tr("claudePane.allowed")));
+            Platform.runLater(allow::requestFocus);
+        }
+
+        private void decide(ClaudeChat.Permission permission, Decision decision, HBox buttons, String outcome) {
+            try {
+                chat.answer(permission, decision);
+                var done = new Label(outcome);
+                done.getStyleClass().add(decision == Decision.DENY ? "claude-denied" : "claude-allowed");
+                getChildren().set(getChildren().indexOf(buttons), done);
+            } catch (IOException e) {
+                LOG.warn("Could not answer Claude", e);
+                error(e.getMessage());
+            }
+        }
+    }
+
+    /** The arguments of a tool, one per line. */
+    static String pretty(JsonNode input) {
+        if (input == null || input.isMissingNode() || input.isEmpty()) {
+            return "";
+        }
+        var text = new StringBuilder();
+        for (var name : input.propertyNames()) {
+            var value = input.get(name);
+            text.append(text.isEmpty() ? "" : "\n").append(name).append(": ")
+                    .append(value.isString() ? value.asString() : value.toString());
+        }
+        return text.toString();
+    }
+}
