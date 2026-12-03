@@ -8,6 +8,7 @@ import app.tessera.files.Transfer.Stop;
 import app.tessera.files.TransferJob.Download;
 import app.tessera.files.TransferJob.Step;
 import app.tessera.files.TransferJob.Upload;
+import app.tessera.storage.OwnerOnly;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -301,6 +302,10 @@ final class FileCopier {
     /** Keeps the permissions of a replaced file. For a new one, only keeps it executable by its owner. */
     private static void copyPermissions(RemoteFile source, Path target, boolean exists, Path temporary)
             throws IOException {
+        if (!OwnerOnly.posix()) {
+            // Windows has no permission bits to keep.
+            return;
+        }
         if (exists && Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
             Files.setPosixFilePermissions(temporary, Files.getPosixFilePermissions(target));
         } else if ((source.permissions() & 0100) != 0) {

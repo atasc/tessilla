@@ -1,5 +1,7 @@
 package app.tessera.files;
 
+import app.tessera.storage.OwnerOnly;
+
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.DirectoryNotEmptyException;
@@ -12,6 +14,7 @@ import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.DosFileAttributes;
 import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
@@ -104,6 +107,37 @@ public final class LocalFiles {
     }
 
     private static LocalFile describe(Path path) throws IOException {
+        return OwnerOnly.posix() ? describePosix(path) : describeDos(path);
+    }
+
+    /**
+     * Windows has no POSIX permissions: they are shown as a Unix system would give them, from the read-only
+     * flag of DOS. The owner comes from the access list, and stays empty when it cannot be read.
+     */
+    private static LocalFile describeDos(Path path) throws IOException {
+        var own = Files.readAttributes(path, DosFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        var target = own;
+        if (own.isSymbolicLink()) {
+            try {
+                target = Files.readAttributes(path, DosFileAttributes.class);
+            } catch (IOException _) {
+                // A broken link is neither a folder nor a file.
+            }
+        }
+        int permissions = target.isDirectory() ? 0755 : target.isReadOnly() ? 0444 : 0644;
+        String owner;
+        try {
+            // The name starts with the computer or the domain: the user is enough in a column.
+            var name = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS).getName();
+            owner = name.substring(name.lastIndexOf('\\') + 1);
+        } catch (IOException | UnsupportedOperationException _) {
+            owner = "";
+        }
+        return new LocalFile(path, path.getFileName().toString(), target.isDirectory(), own.isSymbolicLink(),
+                target.isRegularFile(), target.size(), own.lastModifiedTime().toInstant(), permissions, owner);
+    }
+
+    private static LocalFile describePosix(Path path) throws IOException {
         var own = Files.readAttributes(path, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
         var target = own;
         if (own.isSymbolicLink()) {
