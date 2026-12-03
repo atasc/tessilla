@@ -9,6 +9,7 @@ import app.tessera.files.LocalPrograms;
 import app.tessera.files.PartialFiles;
 import app.tessera.files.Places;
 import app.tessera.files.Scratch;
+import app.tessera.mcp.McpActivity;
 import app.tessera.mcp.McpService;
 import app.tessera.mcp.McpSettings;
 import app.tessera.mcp.TesseraTools;
@@ -40,6 +41,7 @@ import app.tessera.ui.CredentialsPane;
 import app.tessera.ui.EditorsPane;
 import app.tessera.ui.FileTools;
 import app.tessera.ui.HostsPane;
+import app.tessera.ui.ActivityWindow;
 import app.tessera.ui.McpPane;
 import app.tessera.ui.ProgramLauncher;
 import app.tessera.ui.SettingsPane;
@@ -150,7 +152,8 @@ public final class TesseraApp extends Application {
     /** While quitting, closing the windows one by one must not change the saved layout. */
     private boolean quitting;
     /** Lets assistants like Claude use Tessera. */
-    private final McpService assistants = new McpService(McpSettings.defaultFile(), new AssistantBackend(),
+    private final McpService assistants = new McpService(McpSettings.defaultFile(),
+            new McpActivity(McpActivity.defaultFile()), new AssistantBackend(),
             AppVersion.current());
 
     @Override
@@ -237,6 +240,9 @@ public final class TesseraApp extends Application {
         window.workspace().close();
         if (last) {
             assistants.close();
+            if (activityWindow != null) {
+                activityWindow.close();
+            }
             layout.close();
             cloudSync.close();
             vault.lock();
@@ -396,7 +402,8 @@ public final class TesseraApp extends Application {
                 name -> chooseBackupTarget(window, name), () -> chooseBackup(window));
         var cloud = new CloudPane(cloudSync, vault, () -> showCredentials(owner),
                 (question, action) -> confirm(window, question, action));
-        var assistantsPane = new McpPane(assistants, (question, action) -> confirm(window, question, action));
+        var assistantsPane = new McpPane(assistants, (question, action) -> confirm(window, question, action),
+                () -> activityWindow().show(window));
         preferencesPane = preferences;
         colorsPane = colors;
         editorsPane = editors;
@@ -467,6 +474,15 @@ public final class TesseraApp extends Application {
                 hostsPane.reload();
             }
         }
+    }
+
+    private ActivityWindow activityWindow;
+
+    private ActivityWindow activityWindow() {
+        if (activityWindow == null) {
+            activityWindow = new ActivityWindow(assistants.activity(), themes::install);
+        }
+        return activityWindow;
     }
 
     /** What assistants use: the same hosts, vault and connections as the terminals. */

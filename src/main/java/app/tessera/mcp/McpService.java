@@ -17,16 +17,23 @@ public final class McpService implements AutoCloseable {
     private final Path file;
     private final TesseraTools.Backend backend;
     private final String version;
+    private final McpActivity activity;
     private volatile McpSettings settings;
     private McpHttpServer server;
     private TesseraTools tools;
     private String problem = "";
     private Runnable onChange = () -> { };
 
-    public McpService(Path file, TesseraTools.Backend backend, String version) {
+    /** @param activity where what assistants do is recorded; it is kept when the server restarts */
+    public McpService(Path file, McpActivity activity, TesseraTools.Backend backend, String version) {
         this.file = file;
+        this.activity = activity;
         this.backend = backend;
         this.version = version;
+    }
+
+    public McpActivity activity() {
+        return activity;
     }
 
     /** Reads the settings, and starts the server if it is enabled. */
@@ -74,7 +81,7 @@ public final class McpService implements AutoCloseable {
             tools = new TesseraTools(backend);
             try {
                 server = McpHttpServer.start(settings.port(), settings.token(),
-                        new McpProtocol(tools.tools(), version, TesseraTools.instructions()));
+                        new McpProtocol(tools.tools(), version, TesseraTools.instructions(), activity));
             } catch (IOException | RuntimeException e) {
                 LOG.warn("Could not start the MCP server", e);
                 problem = tr("mcp.notStarted", settings.port(), e.getMessage());

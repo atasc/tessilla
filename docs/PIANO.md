@@ -695,8 +695,14 @@ programma esterno.
   un tab visibile all'utente. La connessione `local` è questo computer, per `run_command` e le shell.
 - **Impostazioni:** scheda **Claude** nella finestra delle impostazioni: attivazione, porta, conferma delle
   connessioni, nuovo token e il comando da copiare per Claude Code.
-- **Test:** `McpHttpServerTest` (token, origine, notifiche) e `TesseraToolsTest`, con un server MINA che
-  esegue i comandi con `/bin/sh` e serve i file con SFTP.
+- **Attività:** `McpActivity` registra ogni chiamata a uno strumento (argomenti, durata, esito), i client
+  che si collegano e le richieste rifiutate. In memoria usa `OperationLog`, mostrato in tempo reale da
+  `ActivityWindow` con lo stesso `OperationLogPane` dei file (pulsante **Mostra attività**); su disco scrive
+  `~/.local/state/tessera/mcp-activity.log` (permessi 600, ruotato a 5 MiB in `.1`), una riga all'inizio e
+  una alla fine di ogni chiamata. Il contenuto dei file (`content`, `old_text`, `new_text`, `stdin`) è
+  sostituito dalla sua lunghezza.
+- **Test:** `McpHttpServerTest` (token, origine, notifiche), `McpActivityTest`, `ActivityWindowTest` e
+  `TesseraToolsTest`, con un server MINA che esegue i comandi con `/bin/sh` e serve i file con SFTP.
 
 ### Dopo la prima versione
 Secret Service, trascinamento fra finestre, Windows e macOS.

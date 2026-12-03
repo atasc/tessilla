@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import static app.tessera.i18n.Texts.tr;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
@@ -65,11 +66,13 @@ public final class McpHttpServer implements AutoCloseable {
     private void serve(HttpExchange exchange) throws IOException {
         try (exchange) {
             if (!fromThisComputer(exchange)) {
+                refused(exchange, 403);
                 send(exchange, 403, "Forbidden");
                 return;
             }
             var given = exchange.getRequestHeaders().getFirst("Authorization");
             if (given == null || !MessageDigest.isEqual(given.getBytes(UTF_8), expected)) {
+                refused(exchange, 401);
                 exchange.getResponseHeaders().add("WWW-Authenticate", "Bearer");
                 send(exchange, 401, "Unauthorized");
                 return;
@@ -103,6 +106,13 @@ public final class McpHttpServer implements AutoCloseable {
         exchange.getResponseHeaders().add("Content-Type", "application/json");
         exchange.sendResponseHeaders(200, bytes.length);
         exchange.getResponseBody().write(bytes);
+    }
+
+    private void refused(HttpExchange exchange, int status) {
+        var headers = exchange.getRequestHeaders();
+        var origin = headers.getFirst("Origin");
+        protocol.activity().note(tr("mcp.refused"), origin != null ? origin : String.valueOf(headers.getFirst("Host")),
+                true, tr(status == 401 ? "mcp.wrongToken" : "mcp.notLocal"));
     }
 
     /** Browsers send the page that makes the request; other clients send nothing. */
