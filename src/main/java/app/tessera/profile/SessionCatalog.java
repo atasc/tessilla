@@ -1,5 +1,6 @@
 package app.tessera.profile;
 
+import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.ConnectionSpec;
 import app.tessera.ssh.SshEnvironment;
 import app.tessera.ssh.SshFailure;
@@ -8,6 +9,7 @@ import app.tessera.ssh.SshRoute;
 import app.tessera.ssh.SshSetup;
 import app.tessera.ssh.SshTerminal;
 import app.tessera.terminal.ConfirmedFactory;
+import app.tessera.terminal.SudoPassword;
 import app.tessera.terminal.TerminalSession;
 import app.tessera.terminal.UserPrompts;
 import org.slf4j.Logger;
@@ -115,8 +117,17 @@ public final class SessionCatalog {
         var current = hosts.load();
         var profile = find(current, id).orElseThrow(() -> new SshFailure(tr("sessionCatalog.notSaved")));
         var jump = profile.jump() == null ? Optional.<HostProfile>empty() : find(current, profile.jump());
-        return new SshSetup(new ConnectionSpec(routes.resolve(profile, jump, prompts), profile.forwards(),
-                profile.reuse()), profile.files(), profile.startCommand());
+        var route = routes.resolve(profile, jump, prompts);
+        return new SshSetup(new ConnectionSpec(route, profile.forwards(), profile.reuse()), profile.files(),
+                profile.startCommand(), profile.offersSudoPassword() ? sudoPassword(route.destination())
+                        : Optional.empty());
+    }
+
+    /** The saved password of the login, if there is one. */
+    private static Optional<SudoPassword> sudoPassword(SshHost login) {
+        return login.auth() != AuthMethod.PASSWORD ? Optional.empty()
+                : login.secret().filter(secret -> !secret.isEmpty())
+                        .map(secret -> new SudoPassword(login.user(), secret));
     }
 
     /** The saved hosts. */

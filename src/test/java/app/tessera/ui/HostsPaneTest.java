@@ -816,6 +816,8 @@ class HostsPaneTest {
         run(() -> {
             this.<PortForward.Kind>combo("forward-kind").setValue(PortForward.Kind.DYNAMIC);
             ((CheckBox) pane.lookup("#host-reuse")).setSelected(false);
+            assertTrue(((CheckBox) pane.lookup("#host-sudo-password")).isSelected(), "on by default");
+            ((CheckBox) pane.lookup("#host-sudo-password")).setSelected(false);
         });
         write("forward-bind-port", "1080");
         press("forward-add");
@@ -826,6 +828,7 @@ class HostsPaneTest {
         assertEquals(List.of("Locale 127.0.0.1:8080 → db.test:5432", "SOCKS 127.0.0.1:1080"),
                 saved.forwards().stream().map(PortForward::label).toList());
         assertEquals(false, saved.reuse());
+        assertFalse(saved.offersSudoPassword());
 
         press("edit-button");
         run(() -> ((ListView<?>) pane.lookup("#host-forwards")).getSelectionModel().selectFirst());
@@ -833,6 +836,7 @@ class HostsPaneTest {
         press("save-button");
         assertEquals(1, store.hosts().getFirst().forwards().size());
         assertEquals(false, store.hosts().getFirst().reuse());
+        assertFalse(store.hosts().getFirst().offersSudoPassword());
     }
 
     private String forwardProblem() throws Exception {

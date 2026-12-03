@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -97,6 +98,27 @@ class ProfileStoreTest {
         assertEquals("", store.hosts().getFirst().startCommand());
         store.save(store.hosts().getFirst());
         assertEquals(store.hosts(), ProfileStore.open(file).hosts());
+    }
+
+    @Test
+    void savesTheSudoPasswordOptionOnlyWhenItIsOff() throws Exception {
+        var file = directory.resolve("profiles.json");
+        var store = ProfileStore.open(file);
+        var on = profile("web", "", null);
+        assertTrue(on.offersSudoPassword());
+        assertEquals(on, new HostProfile(on.id(), "web", "", "host.test", 22, "anna", AuthMethod.AUTO,
+                "~/.ssh/chiave", null, null, List.of(), true, app.tessera.files.FileAccess.SFTP, "", null, true));
+        store.save(on);
+        // Older versions can still read the hosts.
+        assertFalse(Files.readString(file).contains("sudoPassword"), Files.readString(file));
+
+        var off = new HostProfile(on.id(), "web", "", "host.test", 22, "anna", AuthMethod.AUTO, "~/.ssh/chiave",
+                null, null, List.of(), true, app.tessera.files.FileAccess.SFTP, "", null, false);
+        store.save(off);
+        var reloaded = ProfileStore.open(file).hosts().getFirst();
+        assertEquals(off, reloaded);
+        assertFalse(reloaded.offersSudoPassword());
+        assertFalse(reloaded.copy("altro").offersSudoPassword());
     }
 
     @Test

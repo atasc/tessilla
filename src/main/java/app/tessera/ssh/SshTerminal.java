@@ -5,6 +5,7 @@ import app.tessera.files.RemoteFiles;
 import app.tessera.files.FileAccess;
 import app.tessera.files.ServerShell;
 import app.tessera.terminal.EndAwareStream;
+import app.tessera.terminal.SudoPasswordOffer;
 import app.tessera.terminal.TerminalSession;
 import app.tessera.terminal.UserPrompts;
 import org.apache.sshd.client.channel.ChannelShell;
@@ -46,11 +47,18 @@ public final class SshTerminal implements TerminalSession {
         this.fileId = setup.fileId();
         this.fileUrl = setup.fileUrl();
         this.channel = channel;
-        this.input = new FlushingStream(channel.getInvertedIn());
+        OutputStream in = new FlushingStream(channel.getInvertedIn());
         // The server may send the exit code after the end of the output.
-        this.output = new EndAwareStream(channel.getInvertedOut(), () -> channel.waitFor(
+        InputStream out = new EndAwareStream(channel.getInvertedOut(), () -> channel.waitFor(
                 EnumSet.of(ClientChannelEvent.EXIT_STATUS, ClientChannelEvent.CLOSED),
                 EndAwareStream.MAX_WAIT_MILLIS));
+        if (setup.sudoPassword().isPresent()) {
+            var offer = new SudoPasswordOffer(out, in, setup.sudoPassword().get(), tr("sshTerminal.sudoPassword"));
+            out = offer.output();
+            in = offer.input();
+        }
+        this.input = in;
+        this.output = out;
     }
 
     /** Describes the connection for each new terminal, so that changed credentials are used at once. */
