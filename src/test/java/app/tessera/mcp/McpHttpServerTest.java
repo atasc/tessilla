@@ -20,6 +20,7 @@ class McpHttpServerTest {
     private static final String TOKEN = McpSettings.newToken();
     private static final String PING = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}";
 
+    private final McpActivity activity = new McpActivity(null);
     private McpHttpServer server;
     private final HttpClient client = HttpClient.newHttpClient();
 
@@ -27,7 +28,7 @@ class McpHttpServerTest {
     void start() throws Exception {
         var echo = Tool.named("echo", "Repeats").text("text", "What to repeat", true)
                 .reading(arguments -> arguments.text("text"));
-        server = McpHttpServer.start(0, TOKEN, new McpProtocol(List.of(echo), "1.0", "Test"));
+        server = McpHttpServer.start(0, TOKEN, new McpProtocol(List.of(echo), "1.0", "Test", activity));
     }
 
     @AfterEach
@@ -46,11 +47,17 @@ class McpHttpServerTest {
         assertEquals(401, post(PING, null, null).statusCode());
         assertEquals(401, post(PING, "Bearer " + TOKEN + "x", null).statusCode());
         assertEquals(401, post(PING, "Bearer " + McpSettings.newToken(), null).statusCode());
+        var refused = activity.log().entries();
+        assertEquals(3, refused.size());
+        assertEquals("Richiesta rifiutata", refused.getFirst().action());
+        assertEquals("token mancante o sbagliato", refused.getFirst().detail());
     }
 
     @Test
     void refusesWebPages() throws Exception {
         assertEquals(403, post(PING, "Bearer " + TOKEN, "https://example.com").statusCode());
+        assertEquals("https://example.com", activity.log().entries().getFirst().target());
+        assertEquals("non viene da questo computer", activity.log().entries().getFirst().detail());
         assertEquals(200, post(PING, "Bearer " + TOKEN, "http://localhost:3000").statusCode());
     }
 

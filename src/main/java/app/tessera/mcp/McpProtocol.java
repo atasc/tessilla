@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static app.tessera.i18n.Texts.tr;
+
 /**
  * The Model Context Protocol, without its transport: reads JSON-RPC messages and answers them. Only
  * tools are offered. Thread-safe, as long as the tools are.
@@ -36,8 +38,13 @@ public final class McpProtocol {
     private final Map<String, Tool> tools = new LinkedHashMap<>();
     private final String version;
     private final String instructions;
+    private final McpActivity activity;
 
     public McpProtocol(List<Tool> tools, String version, String instructions) {
+        this(tools, version, instructions, new McpActivity(null));
+    }
+
+    public McpProtocol(List<Tool> tools, String version, String instructions, McpActivity activity) {
         tools.forEach(tool -> {
             if (this.tools.put(tool.name(), tool) != null) {
                 throw new IllegalArgumentException("Repeated tool " + tool.name());
@@ -45,6 +52,11 @@ public final class McpProtocol {
         });
         this.version = version;
         this.instructions = instructions;
+        this.activity = activity;
+    }
+
+    public McpActivity activity() {
+        return activity;
     }
 
     /** Answers a message, a batch of messages or nothing, for notifications and answers. */
@@ -111,6 +123,10 @@ public final class McpProtocol {
         info.put("title", "Tessera");
         info.put("version", version);
         result.put("instructions", instructions);
+        var client = params.path("clientInfo");
+        activity.note(tr("mcp.clientConnected"),
+                (client.path("name").asString("?") + " " + client.path("version").asString("")).strip(),
+                false, result.path("protocolVersion").asString());
         return result;
     }
 
@@ -136,6 +152,13 @@ public final class McpProtocol {
         }
         var arguments = params.path("arguments");
         var given = arguments instanceof ObjectNode object ? object : NODES.objectNode();
+        var call = activity.start(name, given);
+        var result = run(tool, given);
+        call.end(result.path("isError").asBoolean(), result.path("content").path(0).path("text").asString(""));
+        return result;
+    }
+
+    private static ObjectNode run(Tool tool, ObjectNode given) {
         try {
             checkArguments(tool, given);
             return content(tool.handler().call(new Arguments(given)), false);
@@ -145,7 +168,7 @@ public final class McpProtocol {
             Thread.currentThread().interrupt();
             return content("Interrupted", true);
         } catch (Exception e) {
-            LOG.debug("Tool {} failed", name, e);
+            LOG.debug("Tool {} failed", tool.name(), e);
             return content(describe(e), true);
         }
     }

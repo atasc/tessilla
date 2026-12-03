@@ -41,8 +41,11 @@ public final class McpPane extends BorderPane implements AutoCloseable {
     private final Label status = wrapped("");
     private final Label error = wrapped("");
 
-    /** @param confirmation asks the user a question, given the name of the action, and returns whether to go on */
-    public McpPane(McpService service, BiPredicate<String, String> confirmation) {
+    /**
+     * @param confirmation asks the user a question, given the name of the action, and returns whether to go on
+     * @param showActivity shows what assistants do
+     */
+    public McpPane(McpService service, BiPredicate<String, String> confirmation, Runnable showActivity) {
         this.service = service;
         this.confirmation = confirmation;
         enabled.setId("mcp-enabled");
@@ -70,9 +73,10 @@ public final class McpPane extends BorderPane implements AutoCloseable {
         var save = button(tr("common.save"), "mcp-save", this::save);
         var copy = button(tr("mcpPane.copy"), "mcp-copy", this::copy);
         var token = button(tr("mcpPane.newToken"), "mcp-new-token", this::newToken);
+        var activity = button(tr("mcpPane.activity"), "mcp-activity-open", showActivity);
         var spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        var buttons = new HBox(8, token, spacer, save);
+        var buttons = new HBox(8, token, activity, spacer, save);
         buttons.setAlignment(Pos.CENTER_LEFT);
         var title = new Label(tr("mcpPane.title"));
         title.getStyleClass().add("page-title");
