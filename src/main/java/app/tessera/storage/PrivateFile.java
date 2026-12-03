@@ -7,7 +7,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFilePermissions;
 
 /** Writes files that only their owner can read. */
 public final class PrivateFile {
@@ -21,9 +20,9 @@ public final class PrivateFile {
         var target = Files.exists(file) ? file.toRealPath() : file.toAbsolutePath();
         var directory = target.getParent();
         Files.createDirectories(directory,
-                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+                OwnerOnly.directory());
         var temporary = Files.createTempFile(directory, target.getFileName().toString(), ".tmp",
-                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+                OwnerOnly.file());
         try {
             var bytes = ByteBuffer.wrap(contents);
             try (var channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
@@ -33,8 +32,11 @@ public final class PrivateFile {
                 channel.force(true);
             }
             Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
-            try (var parent = FileChannel.open(directory, StandardOpenOption.READ)) {
-                parent.force(true);
+            // Windows cannot open a folder, and its file system records the rename by itself.
+            if (OwnerOnly.posix()) {
+                try (var parent = FileChannel.open(directory, StandardOpenOption.READ)) {
+                    parent.force(true);
+                }
             }
         } finally {
             Files.deleteIfExists(temporary);

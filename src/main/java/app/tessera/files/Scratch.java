@@ -1,5 +1,6 @@
 package app.tessera.files;
 
+import app.tessera.storage.OwnerOnly;
 import app.tessera.storage.UserDirectories;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,7 +11,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.UUID;
 
 /**
@@ -36,7 +36,7 @@ public final class Scratch implements AutoCloseable {
 
     /** Makes a new empty folder that only the user can read. */
     public synchronized Path create() throws IOException {
-        var onlyOwner = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"));
+        var onlyOwner = OwnerOnly.directory();
         Files.createDirectories(root, onlyOwner);
         if (!cleaned) {
             cleaned = true;
@@ -74,7 +74,7 @@ public final class Scratch implements AutoCloseable {
                 public FileVisitResult preVisitDirectory(Path found, BasicFileAttributes attributes)
                         throws IOException {
                     // A downloaded folder can be read-only.
-                    Files.setPosixFilePermissions(found, PosixFilePermissions.fromString("rwx------"));
+                    OwnerOnly.makeWritable(found);
                     return FileVisitResult.CONTINUE;
                 }
 

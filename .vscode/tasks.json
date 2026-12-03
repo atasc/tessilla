@@ -5,6 +5,8 @@
             "label": "Prepara l'avvio di Tessera",
             "type": "process",
             "command": "${workspaceFolder}/gradlew",
+            // On Windows, "gradlew" is the shell script: the batch file starts Gradle there.
+            "windows": { "command": "${workspaceFolder}\\gradlew.bat" },
             "args": ["--quiet", "--console=plain", "ideArguments"],
             "options": { "cwd": "${workspaceFolder}" },
             "presentation": { "reveal": "silent", "panel": "shared" },
@@ -14,6 +16,7 @@
             "label": "Crea il pacchetto .deb",
             "type": "process",
             "command": "${workspaceFolder}/gradlew",
+            "windows": { "command": "${workspaceFolder}\\gradlew.bat" },
             "args": ["--console=plain", "packageDeb"],
             "options": { "cwd": "${workspaceFolder}" },
             "presentation": { "reveal": "always", "panel": "dedicated" },

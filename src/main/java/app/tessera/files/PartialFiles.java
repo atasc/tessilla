@@ -1,5 +1,6 @@
 package app.tessera.files;
 
+import app.tessera.storage.OwnerOnly;
 import app.tessera.files.Transfer.Direction;
 import app.tessera.storage.PrivateFile;
 import app.tessera.storage.UserDirectories;
@@ -14,7 +15,6 @@ import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -220,10 +220,10 @@ public final class PartialFiles {
             }
             try {
                 Files.createDirectories(file.toAbsolutePath().getParent(),
-                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+                        OwnerOnly.directory());
                 try (var channel = FileChannel.open(file.resolveSibling(file.getFileName() + ".lock"),
                         Set.of(StandardOpenOption.CREATE, StandardOpenOption.WRITE),
-                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+                        OwnerOnly.file());
                      var _ = channel.lock()) {
                     var before = load();
                     var after = List.copyOf(change.apply(before));
