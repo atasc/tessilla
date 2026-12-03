@@ -1,0 +1,96 @@
+package app.tessera.mcp;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
+import java.util.Optional;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@Timeout(30)
+class ClaudeCodeTest {
+
+    private static final String TOKEN = McpSettings.newToken();
+    private static final ClaudeCode.Server SERVER = new ClaudeCode.Server("http://127.0.0.1:47821/mcp", TOKEN);
+
+    @TempDir
+    Path directory;
+
+    @Test
+    void findsTheProgramInThePathThenWhereItIsUsuallyInstalled() throws Exception {
+        var home = directory.resolve("home");
+        var bin = Files.createDirectories(directory.resolve("bin"));
+        var installed = program(home.resolve(".local/bin"), "");
+        assertEquals(Optional.of(installed), ClaudeCode.find(bin + ":/nonexistent", home));
+
+        var inPath = program(bin, "");
+        assertEquals(Optional.of(inPath), ClaudeCode.find(":" + bin, home));
+
+        Files.setPosixFilePermissions(inPath, PosixFilePermissions.fromString("rw-------"));
+        Files.setPosixFilePermissions(installed, PosixFilePermissions.fromString("rw-------"));
+        assertEquals(Optional.empty(), ClaudeCode.find(bin.toString(), home));
+        assertEquals(Optional.empty(), ClaudeCode.find(null, directory.resolve("empty")));
+    }
+
+    @Test
+    void givesClaudeTheServerWithoutShowingTheToken() throws Exception {
+        var config = directory.resolve("state/claude-mcp.json");
+        var claude = new ClaudeCode(config, () -> Optional.of(SERVER), Optional::empty);
+        var command = claude.command(Path.of("/usr/bin/claude"), Optional.of(SERVER));
+
+        assertEquals(List.of("/usr/bin/claude", "--mcp-config", config.toString(),
+                "--append-system-prompt", ClaudeCode.CONTEXT), command);
+        assertFalse(String.join(" ", command).contains(TOKEN));
+        var written = McpProtocol.JSON.readTree(Files.readString(config)).path("mcpServers").path("tessera");
+        assertEquals("http", written.path("type").asString());
+        assertEquals(SERVER.url(), written.path("url").asString());
+        assertEquals("Bearer " + TOKEN, written.path("headers").path("Authorization").asString());
+        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(config)));
+
+        assertEquals(List.of("/usr/bin/claude"), claude.command(Path.of("/usr/bin/claude"), Optional.empty()));
+    }
+
+    @Test
+    void startsClaudeInATerminal() throws Exception {
+        // A stand-in for Claude, which shows its arguments.
+        var fake = program(directory.resolve("bin"), "#!/bin/sh\nprintf '%s|' \"$@\"\necho fine\n");
+        var config = directory.resolve("claude-mcp.json");
+        var factory = new ClaudeCode(config, () -> Optional.of(SERVER), () -> Optional.of(fake)).factory();
+        assertEquals("Claude", factory.title());
+        assertEquals(ClaudeCode.KEY, factory.key());
+
+        try (var session = factory.open(80, 24, null)) {
+            var output = new ByteArrayOutputStream();
+            session.output().transferTo(output);
+            var text = output.toString(UTF_8);
+            assertTrue(text.contains("--mcp-config|" + config + "|--append-system-prompt|"), text);
+            assertTrue(text.contains("fine"), text);
+        }
+    }
+
+    @Test
+    void saysHowToInstallClaude() {
+        var factory = new ClaudeCode(directory.resolve("c.json"), Optional::empty, Optional::empty).factory();
+        var error = assertThrows(IOException.class, () -> factory.open(80, 24, null));
+        assertTrue(error.getMessage().startsWith("Claude Code non è installato"), error.getMessage());
+    }
+
+    private static Path program(Path folder, String text) throws IOException {
+        Files.createDirectories(folder);
+        var file = folder.resolve("claude");
+        Files.writeString(file, text);
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwx------"));
+        return file;
+    }
+}
