@@ -56,6 +56,20 @@ class SudoPasswordOfferTest {
         assertEquals("\r\nfile\r\n", read());
     }
 
+    /** Ubuntu 26.04 adds the markers of systemd before each command, on the line of the prompt. */
+    @Test
+    void ignoresTitlesAndMarkersOnTheLineOfThePrompt() throws Exception {
+        var marker = "\033]3008;start=9a56;type=command;user=anna;hostname=web;cwd=/home/anna\033\\";
+        server.send("sudo -v\r\n\033[?2004l\r" + marker);
+        server.send("\033]0;sudo\007[sudo: authenticate] Password: ");
+        read();
+        read();
+        assertTrue(read().contains(HINT));
+        type("\r");
+        assertEquals(CLEAR, read());
+        assertEquals("pàss word\n", sent());
+    }
+
     @Test
     void findsAPromptSplitAcrossReads() throws Exception {
         server.send("[su");
