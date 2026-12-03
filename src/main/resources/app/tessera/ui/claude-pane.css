@@ -181,6 +181,23 @@
     -fx-text-fill: -tessera-error-strong;
 }
 
+.claude-error-card {
+    -fx-background-color: -tessera-error-fill;
+    -fx-border-color: -tessera-error-line;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 10;
+}
+
+.claude-error-title {
+    -fx-font-weight: bold;
+    -fx-text-fill: -tessera-error-strong;
+}
+
+.claude-error-help {
+    -fx-text-fill: -tessera-text;
+}
+
 .claude-input-area {
     -fx-padding: 8 10 10 10;
     -fx-background-color: -tessera-header;
