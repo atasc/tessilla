@@ -1,5 +1,6 @@
 package app.tessera.ssh;
 
+import app.tessera.storage.OwnerOnly;
 import app.tessera.storage.PrivateFile;
 import org.apache.sshd.client.config.hosts.KnownHostHashValue;
 import org.apache.sshd.common.config.keys.KeyUtils;
@@ -16,7 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.security.PublicKey;
 import java.util.ArrayList;
@@ -152,11 +152,11 @@ public final class KnownHosts {
         var directory = userFile.toAbsolutePath().getParent();
         if (!Files.exists(directory)) {
             Files.createDirectories(directory,
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+                    OwnerOnly.directory());
         }
         try (var file = FileChannel.open(userFile,
                 Set.of(StandardOpenOption.CREATE, StandardOpenOption.READ, StandardOpenOption.WRITE),
-                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+                OwnerOnly.file());
              var _ = file.lock()) {
             long size = file.size();
             var last = ByteBuffer.allocate(1);

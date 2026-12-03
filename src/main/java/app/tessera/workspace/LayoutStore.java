@@ -1,5 +1,6 @@
 package app.tessera.workspace;
 
+import app.tessera.storage.OwnerOnly;
 import app.tessera.storage.PrivateFile;
 import app.tessera.storage.UserDirectories;
 import org.slf4j.Logger;
@@ -15,7 +16,6 @@ import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -123,9 +123,9 @@ public final class LayoutStore implements AutoCloseable {
         FileChannel channel = null;
         try {
             Files.createDirectories(lockFile.toAbsolutePath().getParent(),
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+                    OwnerOnly.directory());
             channel = FileChannel.open(lockFile, Set.of(StandardOpenOption.CREATE, StandardOpenOption.WRITE),
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+                    OwnerOnly.file());
             if (channel.tryLock() != null) {
                 return channel;
             }

@@ -23,6 +23,10 @@ public final class LocalTerminal implements TerminalSession {
 
     private static final LazyConstant<List<String>> DEFAULT_SHELL = LazyConstant.of(() -> {
         var shell = System.getenv("SHELL");
+        if ((shell == null || shell.isBlank()) && System.getProperty("os.name", "").startsWith("Windows")) {
+            // Windows has no SHELL; pty4j runs the console programs through ConPTY.
+            return List.of("powershell.exe", "-NoLogo");
+        }
         var program = shell == null || shell.isBlank() ? "/bin/sh" : shell;
         // On macOS terminals start a login shell: an app opened from the Finder gets only a short PATH,
         // which the login files (path_helper in /etc/zprofile) complete.

@@ -26,12 +26,14 @@ def ikonliVersion = providers.gradleProperty('ikonliVersion').get()
 def junitVersion = providers.gradleProperty('junitVersion').get()
 
 // JavaFX and GhosttyFX select native artifacts through Maven profiles, which Gradle ignores.
-// The platform of the machine that runs Gradle is chosen, so that "run" works on Linux and macOS.
-// The Debian package is built on Linux x86_64.
+// The platform of the machine that runs Gradle is chosen, so that "run" works on Linux, macOS and Windows.
+// The Debian package is built on Linux x86_64. GhosttyFX has no Windows build for ARM.
 def os = org.gradle.internal.os.OperatingSystem.current()
 def arm = System.getProperty('os.arch') in ['aarch64', 'arm64']
-def javafxPlatform = os.macOsX ? (arm ? 'mac-aarch64' : 'mac') : (arm ? 'linux-aarch64' : 'linux')
-def ghosttyPlatform = (os.macOsX ? 'macos' : 'linux') + (arm ? '-aarch64' : '-x86_64')
+def javafxPlatform = os.macOsX ? (arm ? 'mac-aarch64' : 'mac')
+    : os.windows ? 'win'
+    : (arm ? 'linux-aarch64' : 'linux')
+def ghosttyPlatform = (os.macOsX ? 'macos' : os.windows ? 'windows' : 'linux') + (arm ? '-aarch64' : '-x86_64')
 
 repositories {
     mavenCentral()

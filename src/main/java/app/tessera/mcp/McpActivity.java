@@ -2,6 +2,7 @@ package app.tessera.mcp;
 
 import app.tessera.files.OperationLog;
 import app.tessera.files.OperationLog.Outcome;
+import app.tessera.storage.OwnerOnly;
 import app.tessera.storage.UserDirectories;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,7 +16,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -134,13 +134,13 @@ public final class McpActivity {
         try {
             var directory = file.toAbsolutePath().getParent();
             Files.createDirectories(directory,
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+                    OwnerOnly.directory());
             if (Files.exists(file) && Files.size(file) > MAX_FILE_BYTES) {
                 // One older file is kept, so the log never grows without limit.
                 Files.move(file, file.resolveSibling(file.getFileName() + ".1"), StandardCopyOption.REPLACE_EXISTING);
             }
             if (!Files.exists(file)) {
-                Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+                Files.createFile(file, OwnerOnly.file());
             }
             try (var channel = FileChannel.open(file, StandardOpenOption.WRITE, StandardOpenOption.APPEND)) {
                 var bytes = ByteBuffer.wrap((TIME.format(Instant.now()) + " " + line + "\n").getBytes(UTF_8));
