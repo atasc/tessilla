@@ -124,6 +124,9 @@ class WorkspaceViewTest {
         TabId first = tabOf(a);
         TabId second = tabOf(d);
         save("drag-0-start");
+        // The header says that it can be dragged; the terminal keeps its own pointer.
+        assertEquals(javafx.scene.Cursor.HAND, Fx.call(() -> view.frame(a).header().getCursor()));
+        assertEquals(null, Fx.call(() -> view.frame(a).terminal().getCursor()));
 
         run(() -> view.apply(view.workspace().select(first)));
         dragPane(a, inPane(c, 0.5, 0.9));

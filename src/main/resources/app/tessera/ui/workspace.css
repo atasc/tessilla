@@ -77,6 +77,8 @@
     -fx-border-color: transparent;
     -fx-border-width: 2 0 0 0;
     -fx-padding: 1 4 1 8;
+    /* The header moves the pane: drag it elsewhere. */
+    -fx-cursor: hand;
 }
 
 .pane-frame:active .pane-header {
