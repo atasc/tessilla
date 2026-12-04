@@ -8,6 +8,7 @@ import app.tessera.terminal.UserPrompts;
 import app.tessera.terminal.UserPrompts.Field;
 import app.tessera.terminal.UserPrompts.Prompt;
 import app.tessera.vault.Credential;
+import app.tessera.vault.QuickUnlock;
 import app.tessera.vault.Vault;
 import app.tessera.vault.VaultException;
 
@@ -26,9 +27,17 @@ public final class RouteResolver {
     private static final int UNLOCK_ATTEMPTS = 3;
 
     private final Vault vault;
+    /** Null without the fingerprint. */
+    private final QuickUnlock quick;
 
     public RouteResolver(Vault vault) {
+        this(vault, null);
+    }
+
+    /** @param quick lets a finger unlock the vault while the password is asked; null to leave it out */
+    public RouteResolver(Vault vault, QuickUnlock quick) {
         this.vault = vault;
+        this.quick = quick;
     }
 
     /** May ask for the master password. Call it on a background thread. */
@@ -81,10 +90,13 @@ public final class RouteResolver {
 
     /** Empty if the vault was unlocked elsewhere while waiting. */
     private Optional<String> askPassword(UserPrompts prompts, String problem) throws SshFailure {
+        boolean finger = quick != null && quick.isAvailable();
         var answer = prompts.ask(new Prompt(tr("routeResolver.title"),
-                problem + tr("routeResolver.message"),
+                problem + tr("routeResolver.message") + (finger ? "\n" + tr("routeResolver.finger") : ""),
                 List.of(new Field(tr("routeResolver.password"), true)), tr("routeResolver.unlock")));
-        try (var _ = vault.onChange(() -> dismissIfUnlocked(answer))) {
+        // A finger unlocks the vault, which closes the question.
+        try (var _ = vault.onChange(() -> dismissIfUnlocked(answer));
+             var _ = finger ? quick.waitForFinger(_ -> { }) : (Vault.Subscription) () -> { }) {
             // It may have been unlocked just before the subscription.
             dismissIfUnlocked(answer);
             return Optional.of(answer.get()
