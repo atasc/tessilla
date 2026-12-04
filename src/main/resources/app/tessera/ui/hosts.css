@@ -152,6 +152,27 @@
     -fx-icon-size: 13px;
 }
 
+.hosts-pane .row-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 4;
+    /* The rows keep the height of their text. */
+    -fx-padding: 0 5 0 5;
+    -fx-cursor: hand;
+}
+
+.hosts-pane .row-button:hover {
+    -fx-background-color: -tessera-raised;
+}
+
+.hosts-pane .row-button .ikonli-font-icon {
+    -fx-icon-color: -tessera-text-muted;
+    -fx-icon-size: 14px;
+}
+
+.hosts-pane .row-button:hover .ikonli-font-icon {
+    -fx-icon-color: -tessera-accent;
+}
+
 .hosts-pane .favorite-button:hover .ikonli-font-icon,
 .hosts-pane .favorite-button:favorite .ikonli-font-icon {
     -fx-icon-color: -tessera-accent;

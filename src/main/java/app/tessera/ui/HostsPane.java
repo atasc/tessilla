@@ -13,6 +13,7 @@ import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -96,6 +97,7 @@ public final class HostsPane extends BorderPane {
     private final Supplier<List<TerminalColors>> customSchemes;
     private final BiPredicate<String, String> confirmation;
     private final Consumer<List<HostProfile>> onConnect;
+    private final Consumer<HostProfile> onFiles;
     private final Consumer<SshHost> onQuickConnect;
 
     private final TextField quick = new TextField();
@@ -138,6 +140,7 @@ public final class HostsPane extends BorderPane {
         this.customSchemes = customSchemes;
         this.confirmation = confirmation;
         this.onConnect = onConnect;
+        this.onFiles = onFiles;
         this.onQuickConnect = onQuickConnect;
 
         quick.setId("quick-connect");
@@ -173,10 +176,7 @@ public final class HostsPane extends BorderPane {
         delete.setTooltip(new Tooltip(tr("hostsPane.deleteHelp")));
         var connect = button(tr("common.connect"), "connect-button", () -> connect(selectedHosts()));
         connect.setTooltip(new Tooltip(tr("hostsPane.connectHelp")));
-        var files = button(tr("hostsPane.files"), "files-button", () -> selected().ifPresent(profile -> {
-            shortcuts.opened(List.of(profile), store.hosts());
-            onFiles.accept(profile);
-        }));
+        var files = button(tr("hostsPane.files"), "files-button", () -> selected().ifPresent(this::openFiles));
         files.setTooltip(new Tooltip(tr("hostsPane.filesHelp")));
         var count = Bindings.createIntegerBinding(() -> selectedHosts().size(),
                 list.getSelectionModel().getSelectedItems());
@@ -385,6 +385,11 @@ public final class HostsPane extends BorderPane {
         }
     }
 
+    private void openFiles(HostProfile profile) {
+        shortcuts.opened(List.of(profile), store.hosts());
+        onFiles.accept(profile);
+    }
+
     private void quickConnect() {
         attempt(() -> onQuickConnect.accept(SshHost.parse(quick.getText(), defaultUser)));
     }
@@ -493,6 +498,15 @@ public final class HostsPane extends BorderPane {
         return spacer;
     }
 
+    private static Button rowButton(Ikon ikon, String style) {
+        var button = new Button();
+        button.setGraphic(Icons.icon(ikon));
+        button.getStyleClass().setAll("row-button", style);
+        button.setFocusTraversable(false);
+        button.setMinWidth(Region.USE_PREF_SIZE);
+        return button;
+    }
+
     private final class Cell extends ListCell<Row> {
 
         /** Shows whether the row is selected, and changes it without changing the other rows. */
@@ -501,7 +515,11 @@ public final class HostsPane extends BorderPane {
         private final StackPane arrow = new StackPane();
         private final Button star = new Button();
         private final StackPane starArea = new StackPane(star);
-        private final HBox hostGraphic = new HBox(2, choiceArea, starArea);
+        private final Label hostText = new Label();
+        private final Button terminal = rowButton(FontAwesomeSolid.TERMINAL, "row-terminal");
+        private final Button files = rowButton(FontAwesomeSolid.FOLDER_OPEN, "row-files");
+        private final HBox actions = new HBox(2, terminal, files);
+        private final HBox hostGraphic = new HBox(2, choiceArea, starArea, hostText, actions);
 
         private Cell() {
             setAlignment(Pos.CENTER_LEFT);
@@ -530,6 +548,30 @@ public final class HostsPane extends BorderPane {
                 list.requestFocus();
             });
             hostGraphic.setAlignment(Pos.CENTER_LEFT);
+            // The buttons stay at the right end of the row.
+            hostText.setMinWidth(0);
+            hostText.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(hostText, Priority.ALWAYS);
+            hostText.textFillProperty().bind(textFillProperty());
+            hostGraphic.setMinWidth(0);
+            hostGraphic.prefWidthProperty().bind(Bindings.createDoubleBinding(
+                    () -> Math.max(0, getWidth() - snappedLeftInset() - snappedRightInset()), widthProperty()));
+            actions.setAlignment(Pos.CENTER_RIGHT);
+            actions.setMinWidth(Region.USE_PREF_SIZE);
+            actions.visibleProperty().bind(hoverProperty().or(selectedProperty()));
+            for (var type : List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED)) {
+                actions.addEventHandler(type, MouseEvent::consume);
+            }
+            terminal.setOnAction(_ -> {
+                if (getItem() instanceof HostRow(var profile, _)) {
+                    connect(List.of(profile));
+                }
+            });
+            files.setOnAction(_ -> {
+                if (getItem() instanceof HostRow(var profile, _)) {
+                    openFiles(profile);
+                }
+            });
             arrow.getStyleClass().add("group-arrow");
             // A click on a group only expands or collapses it: the selected hosts must stay selected. A click
             // on a section does nothing.
@@ -567,6 +609,7 @@ public final class HostsPane extends BorderPane {
             super.updateItem(row, empty);
             getStyleClass().removeAll(List.of("group-row", "section-row"));
             setAccessibleText(null);
+            setContentDisplay(row instanceof HostRow && !empty ? ContentDisplay.GRAPHIC_ONLY : ContentDisplay.LEFT);
             switch (empty ? null : row) {
                 case null -> {
                     setText(null);
@@ -595,8 +638,16 @@ public final class HostsPane extends BorderPane {
                     var action = tr(favorite ? "hostsPane.unfavorite" : "hostsPane.favorite", profile.name());
                     star.setAccessibleText(action);
                     star.setTooltip(new Tooltip(action));
+                    // The text of the cell stays for screen readers; the label shows it beside the buttons.
+                    hostText.setText(getText());
                     setGraphic(hostGraphic);
                     choice.setAccessibleText(tr("hostsPane.select", profile.name()));
+                    var open = tr("hostsPane.openTerminal", profile.name());
+                    terminal.setAccessibleText(open);
+                    terminal.setTooltip(new Tooltip(open));
+                    var browse = tr("hostsPane.openFiles", profile.name());
+                    files.setAccessibleText(browse);
+                    files.setTooltip(new Tooltip(browse));
                 }
             }
         }

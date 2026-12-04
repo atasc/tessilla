@@ -49,6 +49,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
 import java.util.stream.Collectors;
@@ -477,6 +478,44 @@ class HostsPaneTest {
     }
 
     @Test
+    void eachRowOpensATerminalOrTheFiles() throws Exception {
+        for (var name : List.of("alfa", "beta")) {
+            store.save(new HostProfile(UUID.randomUUID(), name, "", name + ".test", 22, "anna", AuthMethod.AUTO, "",
+                    null, null));
+        }
+        run(pane::reload);
+        assertEquals(List.of("alfa", "beta"), rowTexts().subList(0, 2));
+        int alfa = hostRow("alfa");
+        int beta = hostRow("beta");
+        click(alfa, false, false, 1);
+        // The buttons show on the selected row and under the mouse only.
+        assertTrue(Fx.call(() -> buttonOf(alfa, "row-files").getParent().isVisible()));
+        assertFalse(Fx.call(() -> buttonOf(beta, "row-files").getParent().isVisible()));
+        assertEquals("Apri i file di alfa", Fx.call(() -> buttonOf(alfa, "row-files").getAccessibleText()));
+        assertEquals("Apri un terminale su beta", Fx.call(() -> buttonOf(beta, "row-terminal").getAccessibleText()));
+        // They end at the right side of the row.
+        double rowEnd = Fx.call(() -> {
+            var cell = pane.lookupAll(".list-cell").stream().map(ListCell.class::cast)
+                    .filter(candidate -> candidate.getIndex() == alfa && candidate.isVisible()).findFirst().orElseThrow();
+            return cell.localToScene(cell.getLayoutBounds()).getMaxX();
+        });
+        double filesEnd = Fx.call(() -> {
+            var files = buttonOf(alfa, "row-files");
+            return files.localToScene(files.getLayoutBounds()).getMaxX();
+        });
+        assertTrue(rowEnd - filesEnd < 30, rowEnd + " " + filesEnd);
+        Fx.save(Fx.snapshot(pane), "hosts-row-buttons");
+
+        clickInRow(() -> buttonOf(alfa, "row-files"));
+        assertEquals(List.of("alfa"), withFiles.stream().map(HostProfile::name).toList());
+        assertEquals(List.of(), openedNames());
+        int betaNow = hostRow("beta");
+        clickInRow(() -> buttonOf(betaNow, "row-terminal"));
+        assertEquals(List.of("beta"), openedNames());
+        assertEquals(1, withFiles.size());
+    }
+
+    @Test
     void showsRecentAndFavoriteHostsFirst() throws Exception {
         saveTwoGroups();
         run(pane::reload);
@@ -551,10 +590,20 @@ class HostsPaneTest {
 
     /** Clicks the star of a row with the mouse. */
     private void clickStar(int row) throws Exception {
+        clickInRow(() -> starOf(row));
+    }
+
+    private Button buttonOf(int row, String style) {
+        return (Button) pane.lookupAll(".list-cell").stream().map(ListCell.class::cast)
+                .filter(cell -> cell.getIndex() == row && cell.isVisible())
+                .findFirst().orElseThrow().getGraphic().lookup("." + style);
+    }
+
+    private void clickInRow(Supplier<Button> button) throws Exception {
         run(() -> {
             pane.applyCss();
             pane.layout();
-            var star = starOf(row);
+            var star = button.get();
             var point = star.localToScene(star.getWidth() / 2, star.getHeight() / 2);
             input.send(star, new MouseEvent(MouseEvent.MOUSE_ENTERED, point.getX(), point.getY(), 0, 0,
                     MouseButton.NONE, 0, false, false, false, false, false, false, false, false, false, true, null));
