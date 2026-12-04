@@ -315,6 +315,28 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         }
     }
 
+    /**
+     * Closes several tabs, asking once if that would interrupt a program. {@code kept} stays selected,
+     * if it is still open.
+     */
+    void closeTabs(List<TabId> tabs, TabId kept) {
+        if (tabs.isEmpty()) {
+            return;
+        }
+        long busy = countBusy(tabs.stream().flatMap(tab -> workspace.tab(tab).root().panes()));
+        if (busy > 0 && !confirmation.test(tr("workspaceView.confirmCloseTabs", tabs.size(), busy))) {
+            return;
+        }
+        var changed = workspace;
+        for (var tab : tabs) {
+            changed = changed.closeTab(tab);
+        }
+        if (kept != null && changed.tabs().stream().anyMatch(state -> state.id().equals(kept))) {
+            changed = changed.select(kept);
+        }
+        apply(changed);
+    }
+
     /** Asks for confirmation if closing the window would interrupt a program. */
     public boolean confirmClose() {
         long busy = countBusy(workspace.panes());
@@ -687,12 +709,26 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         }
         merge.setDisable(merge.getItems().isEmpty());
 
+        var ids = workspace.tabs().stream().map(TabState::id).toList();
+        var others = ids.stream().filter(id -> !id.equals(tab)).toList();
+        var toLeft = ids.subList(0, index);
+        var toRight = ids.subList(index + 1, ids.size());
         return new ContextMenu(
                 item(tr("workspaceView.rename"), () -> rename(tab)),
                 left, right, merge,
                 windowMenu(workspace.tab(tab).root().panes(), () -> moveTabToNewWindow(tab), () -> detachTab(tab)),
                 new SeparatorMenuItem(),
-                item(tr("workspaceView.closeTab"), () -> closeTab(tab)));
+                item(tr("workspaceView.closeTab"), () -> closeTab(tab)),
+                closeItem(tr("workspaceView.closeOtherTabs"), others, tab),
+                closeItem(tr("workspaceView.closeTabsToRight"), toRight, tab),
+                closeItem(tr("workspaceView.closeTabsToLeft"), toLeft, tab),
+                closeItem(tr("workspaceView.closeAllTabs"), ids, null));
+    }
+
+    private MenuItem closeItem(String text, List<TabId> tabs, TabId kept) {
+        var item = item(text, () -> closeTabs(tabs, kept));
+        item.setDisable(tabs.isEmpty());
+        return item;
     }
 
     private static String name(Side side) {
