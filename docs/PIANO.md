@@ -212,6 +212,19 @@ record Child(LayoutNode node, double weight) {}
 - `Secret` nasconde il valore in `toString()`, e gli errori non riportano il testo decifrato. La chiave
   viene azzerata al blocco, ma JVM e librerie possono tenere copie dei segreti. Il vault protegge i
   **dati su disco**, non da un programma ostile che gira con lo stesso utente.
+- **Sblocco con l'impronta** (opzione nelle credenziali, spenta di default), come lo sblocco rapido di
+  KeePassXC. Dopo ogni avvio il vault si apre con la password principale; da lì in poi, al blocco, la
+  chiave resta **solo in memoria** e un dito la riusa. Si cancella alla chiusura dell'ultima finestra,
+  spegnendo l'opzione o se la password cambia in un'altra istanza.
+  - Le impronte le gestisce fprintd (`/usr/bin/fprintd-list` e `fprintd-verify`): Tessera sa solo se il
+    dito è uno di quelli registrati con `fprintd-enroll`. La scelta vale per il computer
+    (`quick-unlock.json` nella cartella di stato), non si sincronizza né va nei backup.
+  - L'opzione compare solo se c'è un lettore con almeno un dito registrato. La richiesta di sblocco per
+    un host aspetta il dito insieme alla password; nelle credenziali il lettore si usa solo premendo
+    «Usa l'impronta», per lasciarlo libero agli altri programmi.
+  - Dopo 3 dita non riconosciute serve la password principale. La password resta sempre disponibile.
+  - Tenere la chiave in memoria non cambia la protezione dei dati su disco, ma un programma che legge
+    la memoria di Tessera può trovarla anche a vault bloccato.
 
 ### SSH
 

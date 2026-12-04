@@ -2,14 +2,17 @@ package app.tessera.ui;
 
 import app.tessera.profile.HostProfile;
 import app.tessera.vault.Credential;
+import app.tessera.vault.QuickUnlock;
 import app.tessera.vault.Vault;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -50,6 +53,9 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
     private final Function<String, Optional<Path>> keyChooser;
     private final Predicate<String> confirmation;
     private final Vault.Subscription subscription;
+    /** Null without the fingerprint. */
+    private final QuickUnlock quick;
+    private final CheckBox quickChoice = new CheckBox(tr("credentialsPane.quickUnlock"));
 
     private final ListView<Credential> list = new ListView<>();
     private final Label error = new Label();
@@ -62,7 +68,15 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
     public CredentialsPane(Vault vault, HostLookup hosts, String defaultUser,
                            Function<String, Optional<Path>> keyChooser,
                            Predicate<String> confirmation) {
+        this(vault, null, hosts, defaultUser, keyChooser, confirmation);
+    }
+
+    /** @param quick unlocks the vault with a finger; null to leave it out */
+    public CredentialsPane(Vault vault, QuickUnlock quick, HostLookup hosts, String defaultUser,
+                           Function<String, Optional<Path>> keyChooser,
+                           Predicate<String> confirmation) {
         this.vault = vault;
+        this.quick = quick;
         this.hosts = hosts;
         this.defaultUser = defaultUser;
         this.keyChooser = keyChooser;
@@ -80,6 +94,28 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
         setBottom(error);
         subscription = vault.onChange(() -> Platform.runLater(this::refresh));
         refresh();
+        offerQuickUnlock();
+    }
+
+    /** Shows the choice only if there is a reader with a finger, or if it is already on. */
+    private void offerQuickUnlock() {
+        quickChoice.setId("quick-unlock");
+        quickChoice.setTooltip(new Tooltip(tr("credentialsPane.quickUnlockHelp")));
+        quickChoice.setWrapText(true);
+        quickChoice.setVisible(false);
+        quickChoice.setManaged(false);
+        if (quick == null) {
+            return;
+        }
+        quickChoice.setSelected(quick.isEnabled());
+        quickChoice.selectedProperty().subscribe(quick::setEnabled);
+        Thread.ofVirtual().name("fingerprint-check").start(() -> {
+            boolean shown = quick.isEnabled() || quick.readerReady();
+            Platform.runLater(() -> {
+                quickChoice.setVisible(shown);
+                quickChoice.setManaged(shown);
+            });
+        });
     }
 
     /** Stops following the vault and forgets what was typed. */
@@ -138,8 +174,37 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
             runSlowly(() -> vault.unlock(text));
         });
         unlock.setDefaultButton(true);
+        if (quick == null || !quick.isAvailable()) {
+            showPage(page(title(tr("credentialsPane.locked")), new Label(tr("credentialsPane.master")), password,
+                    buttons(unlock)), password::clear);
+            password.requestFocus();
+            return;
+        }
+        // The reader waits only when asked, so that it stays free for other programs.
+        var status = wrap(new Label());
+        status.setId("finger-status");
+        var waiting = new Vault.Subscription[1];
+        var finger = button(tr("credentialsPane.useFinger"), "unlock-finger", () -> { });
+        finger.setOnAction(_ -> {
+            finger.setDisable(true);
+            error.setText("");
+            waiting[0] = quick.waitForFinger(next -> Platform.runLater(() -> {
+                status.setText(next.message());
+                if (next.kind() == QuickUnlock.Kind.STOPPED) {
+                    finger.setDisable(!quick.isAvailable());
+                    if (waiting[0] != null) {
+                        waiting[0].close();
+                    }
+                }
+            }));
+        });
         showPage(page(title(tr("credentialsPane.locked")), new Label(tr("credentialsPane.master")), password,
-                buttons(unlock)), password::clear);
+                buttons(finger, unlock), status), () -> {
+            password.clear();
+            if (waiting[0] != null) {
+                waiting[0].close();
+            }
+        });
         password.requestFocus();
     }
 
@@ -150,7 +215,7 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
         var none = list.getSelectionModel().selectedItemProperty().isNull();
         edit.disableProperty().bind(none);
         delete.disableProperty().bind(none);
-        return page(title(tr("credentialsPane.title")), list,
+        return page(title(tr("credentialsPane.title")), list, quickChoice,
                 new HBox(8, button(tr("credentialsPane.new"), "new-credential", () -> showEditor(null)),
                         edit, delete, spacer(),
                         button(tr("credentialsPane.changePasswordMenu"), "change-password", this::showPasswordChange),

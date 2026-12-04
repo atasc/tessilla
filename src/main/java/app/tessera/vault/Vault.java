@@ -68,6 +68,11 @@ public final class Vault {
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
     /** Null while locked. Changed only while holding the monitor. */
     private volatile Session session;
+    /** Whether locking keeps the key in memory, so a finger can unlock it again. */
+    private boolean keepKey;
+    /** The key kept after locking, with the salt it belongs to; null if there is none. */
+    private byte[] keptKey;
+    private byte[] keptSalt;
 
     public Vault(Path path) {
         this(path, KdfParameters.DEFAULT);
@@ -135,20 +140,103 @@ public final class Vault {
                 return;
             }
             session = opened;
+            forgetKeptKey();
         }
         notifyListeners();
     }
 
-    /** Forgets the key and the credentials. The JVM may still hold copies of them for a while. */
+    /**
+     * Forgets the credentials. The key is forgotten too, unless {@link #setQuickUnlock} keeps it in
+     * memory. The JVM may still hold copies of them for a while.
+     */
     public void lock() {
         synchronized (this) {
             if (session == null) {
                 return;
             }
+            if (keepKey) {
+                forgetKeptKey();
+                keptKey = session.key.clone();
+                keptSalt = session.salt.clone();
+            }
             Arrays.fill(session.key, (byte) 0);
             session = null;
         }
         notifyListeners();
+    }
+
+    /**
+     * Whether locking keeps the key in memory, for {@link #unlockQuickly}. It is never written anywhere,
+     * so after a restart the master password is needed again. Turning it off forgets the key.
+     */
+    public synchronized void setQuickUnlock(boolean keep) {
+        keepKey = keep;
+        if (!keep) {
+            forgetKeptKey();
+        }
+    }
+
+    /** Whether the vault is locked and its key was kept, so it can be unlocked without the password. */
+    public synchronized boolean canUnlockQuickly() {
+        return session == null && keptKey != null;
+    }
+
+    /**
+     * Unlocks with the key kept when the vault was locked. If it no longer opens the file, for example
+     * because the password was changed elsewhere, the key is forgotten and the password is needed.
+     */
+    public void unlockQuickly() throws IOException {
+        byte[] key;
+        byte[] salt;
+        synchronized (this) {
+            if (session != null) {
+                return;
+            }
+            if (keptKey == null) {
+                throw new VaultException(tr("vault.noQuickUnlock"));
+            }
+            key = keptKey.clone();
+            salt = keptSalt.clone();
+        }
+        var bytes = read();
+        var file = VaultFile.parse(bytes);
+        Session opened = null;
+        if (Arrays.equals(file.salt(), salt)) {
+            try {
+                opened = new Session(key, file.kdf(), file.salt(), bytes, file.decrypt(key));
+            } catch (VaultException _) {
+                // A different password with the same salt: handled below.
+            }
+        }
+        if (opened == null) {
+            Arrays.fill(key, (byte) 0);
+            synchronized (this) {
+                forgetKeptKey();
+            }
+            throw new VaultException(tr("vault.quickUnlockOld"));
+        }
+        synchronized (this) {
+            if (session != null) {
+                Arrays.fill(key, (byte) 0);
+                return;
+            }
+            session = opened;
+            forgetKeptKey();
+        }
+        notifyListeners();
+    }
+
+    /** Forgets the key kept for {@link #unlockQuickly}, if there is one. */
+    public synchronized void forgetQuickUnlock() {
+        forgetKeptKey();
+    }
+
+    private void forgetKeptKey() {
+        if (keptKey != null) {
+            Arrays.fill(keptKey, (byte) 0);
+        }
+        keptKey = null;
+        keptSalt = null;
     }
 
     /**

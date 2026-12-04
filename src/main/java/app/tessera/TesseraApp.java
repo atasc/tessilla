@@ -55,6 +55,8 @@ import app.tessera.ui.WindowPrompts;
 import app.tessera.ui.Windows;
 import app.tessera.ui.WorkspaceView;
 import app.tessera.vault.AutoLock;
+import app.tessera.vault.Fprintd;
+import app.tessera.vault.QuickUnlock;
 import app.tessera.vault.Vault;
 import app.tessera.workspace.LayoutStore;
 import app.tessera.workspace.TabId;
@@ -120,8 +122,9 @@ public final class TesseraApp extends Application {
     }
 
     private final Vault vault = new Vault(Vault.defaultFile());
+    private final QuickUnlock quickUnlock = new QuickUnlock(vault, new Fprintd(), QuickUnlock.defaultFile());
     private final SessionCatalog sessions = new SessionCatalog(LocalTerminal::openShell,
-            () -> ProfileStore.open(ProfileStore.defaultFile()).hosts(), new RouteResolver(vault),
+            () -> ProfileStore.open(ProfileStore.defaultFile()).hosts(), new RouteResolver(vault, quickUnlock),
             SshEnvironment.ofUser());
     private final LayoutStore layout = new LayoutStore(LayoutStore.defaultFile());
     private final PauseTransition saveLayout = new PauseTransition(LAYOUT_SAVE_DELAY);
@@ -265,6 +268,8 @@ public final class TesseraApp extends Application {
             layout.close();
             cloudSync.close();
             vault.lock();
+            // The key kept for the finger lasts only while a window is open.
+            vault.forgetQuickUnlock();
         } else if (!quitting) {
             saveLayout.playFromStart();
         }
@@ -413,7 +418,7 @@ public final class TesseraApp extends Application {
                 question -> confirm(window, question, tr("common.delete")));
         var editors = new EditorsPane(settings.editors(), Appearance.fixedWidthFonts(),
                 changed -> applySettings(settings.withEditors(changed)));
-        var credentials = new CredentialsPane(vault,
+        var credentials = new CredentialsPane(vault, quickUnlock,
                 id -> ProfileStore.open(ProfileStore.defaultFile()).usersOf(id),
                 System.getProperty("user.name"), current -> chooseKey(window, current),
                 question -> confirm(window, question, tr("common.delete")));

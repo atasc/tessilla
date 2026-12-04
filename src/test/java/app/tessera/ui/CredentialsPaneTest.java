@@ -8,6 +8,9 @@ import app.tessera.testing.IsolatedInput;
 import app.tessera.vault.Credential;
 import app.tessera.vault.Credential.KeyCredential;
 import app.tessera.vault.Credential.PasswordCredential;
+import app.tessera.vault.FakeFingerprintReader;
+import app.tessera.vault.FingerprintReader.Result;
+import app.tessera.vault.QuickUnlock;
 import app.tessera.vault.TestVaults;
 import app.tessera.vault.Vault;
 import javafx.scene.Node;
@@ -112,6 +115,61 @@ class CredentialsPaneTest {
         write("master-password", PASSWORD);
         press("unlock-vault");
         awaitNode("new-credential");
+    }
+
+    @Test
+    void aFingerUnlocksTheVaultOnlyWhenAsked() throws Exception {
+        var reader = new FakeFingerprintReader();
+        var quick = new QuickUnlock(vault, reader, null);
+        usePane(quick);
+        createVault();
+        assertTrue(Fx.waitUntil(() -> get(() -> pane.lookup("#quick-unlock").isVisible()), 5_000));
+        run(() -> ((CheckBox) pane.lookup("#quick-unlock")).setSelected(true));
+        assertTrue(quick.isEnabled());
+        Fx.save(Fx.snapshot(pane), "vault-quick-unlock");
+
+        press("lock-vault");
+        awaitNode("unlock-finger");
+        // The reader stays free for other programs until the button is pressed.
+        assertEquals(0, reader.verified.get());
+        press("unlock-finger");
+        assertTrue(Fx.waitUntil(() -> reader.waiting.get() == 1
+                && "Appoggia il dito sul lettore".equals(get(() -> ((Label) pane.lookup("#finger-status")).getText())),
+                5_000));
+        assertTrue(get(() -> pane.lookup("#unlock-finger").isDisabled()));
+        Fx.save(Fx.snapshot(pane), "vault-finger");
+        reader.touch(Result.NO_MATCH);
+        assertTrue(Fx.waitUntil(() -> "Impronta non riconosciuta: riprova"
+                .equals(get(() -> ((Label) pane.lookup("#finger-status")).getText())), 5_000));
+        reader.touch(Result.MATCH);
+        awaitNode("new-credential");
+
+        // Locked again, leaving the page stops the wait.
+        press("lock-vault");
+        press("unlock-finger");
+        assertTrue(Fx.waitUntil(() -> reader.waiting.get() == 1, 5_000));
+        write("master-password", PASSWORD);
+        press("unlock-vault");
+        awaitNode("new-credential");
+        assertTrue(Fx.waitUntil(() -> reader.waiting.get() == 0, 5_000));
+
+        // Without a reader the choice is not shown.
+        reader.ready = false;
+        quick.setEnabled(false);
+        usePane(quick);
+        Thread.sleep(300);
+        assertFalse(get(() -> pane.lookup("#quick-unlock").isVisible()));
+        press("lock-vault");
+        awaitNode("unlock-vault");
+        assertTrue(get(() -> pane.lookup("#unlock-finger") == null));
+    }
+
+    private void usePane(QuickUnlock quick) throws Exception {
+        run(() -> {
+            pane.close();
+            pane = new CredentialsPane(vault, quick, _ -> users, "anna", _ -> Optional.empty(), _ -> answer);
+            stage.getScene().setRoot(pane);
+        });
     }
 
     @Test

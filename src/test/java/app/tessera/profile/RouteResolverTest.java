@@ -6,6 +6,9 @@ import app.tessera.ssh.SshRoute;
 import app.tessera.testing.FakePrompts;
 import app.tessera.testing.Fx;
 import app.tessera.vault.Credential.KeyCredential;
+import app.tessera.vault.FakeFingerprintReader;
+import app.tessera.vault.FingerprintReader.Result;
+import app.tessera.vault.QuickUnlock;
 import app.tessera.vault.Credential.PasswordCredential;
 import app.tessera.vault.Secret;
 import app.tessera.vault.TestVaults;
@@ -112,6 +115,31 @@ class RouteResolverTest {
         }
         assertTrue(first.results.getFirst().isCancelled());
         assertTrue(second.results.getFirst().isCancelled());
+    }
+
+    @Test
+    void aFingerAnswersTheQuestionForThePassword() throws Exception {
+        var reader = new FakeFingerprintReader();
+        var quick = new QuickUnlock(vault, reader, null);
+        resolver = new RouteResolver(vault, quick);
+        vault.lock();
+        // Without a key kept in memory, only the password is asked.
+        var usual = FakePrompts.answering(PASSWORD);
+        resolver.resolve(host(login.id()), Optional.empty(), usual);
+        assertTrue(usual.asked.getFirst().message().endsWith("nel vault."), usual.asked.getFirst().message());
+        assertEquals(0, reader.verified.get());
+
+        quick.setEnabled(true);
+        vault.lock();
+        var prompts = new FakePrompts(_ -> null);
+        var route = resolveLater(prompts);
+        assertTrue(Fx.waitUntil(() -> prompts.results.size() == 1 && reader.waiting.get() == 1, 5_000));
+        assertTrue(prompts.asked.getFirst().message().endsWith("\nOppure appoggia il dito sul lettore di impronte."),
+                prompts.asked.getFirst().message());
+        reader.touch(Result.MATCH);
+        assertEquals("marco", route.join().destination().user());
+        assertTrue(prompts.results.getFirst().isCancelled());
+        assertEquals(1, reader.verified.get());
     }
 
     @Test
