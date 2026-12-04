@@ -5,6 +5,8 @@ import app.tessera.vault.Credential;
 import app.tessera.vault.QuickUnlock;
 import app.tessera.vault.Vault;
 import javafx.application.Platform;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -18,6 +20,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -56,6 +59,8 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
     /** Null without the fingerprint. */
     private final QuickUnlock quick;
     private final CheckBox quickChoice = new CheckBox(tr("credentialsPane.quickUnlock"));
+    /** Whether the last check found a reader with a finger of the user. */
+    private final BooleanProperty readerFound = new SimpleBooleanProperty();
 
     private final ListView<Credential> list = new ListView<>();
     private final Label error = new Label();
@@ -109,12 +114,16 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
         }
         quickChoice.setSelected(quick.isEnabled());
         quickChoice.selectedProperty().subscribe(quick::setEnabled);
+        quickChoice.visibleProperty().bind(readerFound.or(quickChoice.selectedProperty()));
+        quickChoice.managedProperty().bind(quickChoice.visibleProperty());
+        checkReader();
+    }
+
+    /** The reader may be connected or unplugged at any time. */
+    private void checkReader() {
         Thread.ofVirtual().name("fingerprint-check").start(() -> {
-            boolean shown = quick.isEnabled() || quick.readerReady();
-            Platform.runLater(() -> {
-                quickChoice.setVisible(shown);
-                quickChoice.setManaged(shown);
-            });
+            boolean found = quick.readerReady();
+            Platform.runLater(() -> readerFound.set(found));
         });
     }
 
@@ -185,6 +194,10 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
         status.setId("finger-status");
         var waiting = new Vault.Subscription[1];
         var finger = button(tr("credentialsPane.useFinger"), "unlock-finger", () -> { });
+        finger.setGraphic(Icons.icon(FontAwesomeSolid.FINGERPRINT));
+        finger.visibleProperty().bind(readerFound);
+        finger.managedProperty().bind(readerFound);
+        checkReader();
         finger.setOnAction(_ -> {
             finger.setDisable(true);
             error.setText("");

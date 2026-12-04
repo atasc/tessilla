@@ -73,6 +73,17 @@
     -fx-text-fill: -tessera-text-strong;
 }
 
+.prompt-card .prompt-finger {
+    -fx-padding: 4 0 0 0;
+    -fx-text-fill: -tessera-text-strong;
+    -fx-font-weight: bold;
+}
+
+.prompt-card .prompt-finger-icon {
+    -fx-icon-size: 22;
+    -fx-icon-color: -tessera-accent;
+}
+
 .prompt-buttons {
     -fx-padding: 8 0 0 0;
     -fx-spacing: 8;
