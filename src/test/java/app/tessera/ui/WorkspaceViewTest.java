@@ -1020,6 +1020,51 @@ class WorkspaceViewTest {
     }
 
     @Test
+    void theTabMenuClosesSeveralTabsAtOnce() throws Exception {
+        for (int i = 0; i < 4; i++) {
+            run(view::newTab);
+        }
+        awaitSessions(5);
+        var all = tabs();
+        var middle = all.get(2);
+        // At the ends, there is nothing on one side.
+        assertTrue(Fx.call(() -> item(view.tabMenu(all.getFirst()), "Chiudi i tab a sinistra").isDisable()));
+        assertTrue(Fx.call(() -> item(view.tabMenu(all.getLast()), "Chiudi i tab a destra").isDisable()));
+
+        choose(() -> view.tabMenu(middle).getItems(), "Chiudi i tab a destra");
+        assertEquals(all.subList(0, 3), tabs());
+        assertEquals(middle, Fx.call(() -> view.workspace().selectedTab().orElseThrow().id()));
+        choose(() -> view.tabMenu(middle).getItems(), "Chiudi i tab a sinistra");
+        assertEquals(List.of(middle), tabs());
+        assertTrue(Fx.call(() -> item(view.tabMenu(middle), "Chiudi gli altri tab").isDisable()));
+        assertTrue(Fx.waitUntil(() -> sessions.stream().filter(WorkspaceViewTest::alive).count() == 1, 5_000));
+
+        // A running program asks once for all the tabs.
+        run(view::newTab);
+        run(view::newTab);
+        awaitSessions(7);
+        var busy = Fx.call(() -> view.workspace().tabs().getLast().focused());
+        sendLine(busy, "sleep 300");
+        assertTrue(Fx.waitUntil(() -> sessions.getLast().busy(), 5_000));
+        answer = false;
+        choose(() -> view.tabMenu(middle).getItems(), "Chiudi gli altri tab");
+        assertEquals(List.of("Tab da chiudere: 2. Pannelli con programmi o connessioni attive: 1. Chiudere i tab?"),
+                questions);
+        assertEquals(3, tabs().size());
+        answer = true;
+        choose(() -> view.tabMenu(middle).getItems(), "Chiudi gli altri tab");
+        assertEquals(List.of(middle), tabs());
+
+        choose(() -> view.tabMenu(middle).getItems(), "Chiudi tutti i tab");
+        assertTrue(Fx.call(() -> view.workspace().tabs().isEmpty()));
+        assertTrue(Fx.call(() -> emptied));
+    }
+
+    private static MenuItem item(javafx.scene.control.ContextMenu menu, String text) {
+        return menu.getItems().stream().filter(item -> text.equals(item.getText())).findFirst().orElseThrow();
+    }
+
+    @Test
     void menusOfferTheSameMovesAsDragging() throws Exception {
         split(Side.RIGHT);
         run(view::newTab);
