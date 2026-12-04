@@ -126,7 +126,7 @@ class RouteResolverTest {
         // Without a key kept in memory, only the password is asked.
         var usual = FakePrompts.answering(PASSWORD);
         resolver.resolve(host(login.id()), Optional.empty(), usual);
-        assertTrue(usual.asked.getFirst().message().endsWith("nel vault."), usual.asked.getFirst().message());
+        assertEquals("", usual.asked.getFirst().finger());
         assertEquals(0, reader.verified.get());
 
         quick.setEnabled(true);
@@ -134,11 +134,19 @@ class RouteResolverTest {
         var prompts = new FakePrompts(_ -> null);
         var route = resolveLater(prompts);
         assertTrue(Fx.waitUntil(() -> prompts.results.size() == 1 && reader.waiting.get() == 1, 5_000));
-        assertTrue(prompts.asked.getFirst().message().endsWith("\nOppure appoggia il dito sul lettore di impronte."),
-                prompts.asked.getFirst().message());
+        assertEquals("Oppure appoggia il dito sul lettore di impronte.", prompts.asked.getFirst().finger());
+        assertTrue(prompts.asked.getFirst().message().endsWith("nel vault."), prompts.asked.getFirst().message());
         reader.touch(Result.MATCH);
         assertEquals("marco", route.join().destination().user());
         assertTrue(prompts.results.getFirst().isCancelled());
+        assertEquals(1, reader.verified.get());
+
+        // Without the reader, the question does not mention it.
+        reader.ready = false;
+        vault.lock();
+        var unplugged = FakePrompts.answering(PASSWORD);
+        resolver.resolve(host(login.id()), Optional.empty(), unplugged);
+        assertEquals("", unplugged.asked.getFirst().finger());
         assertEquals(1, reader.verified.get());
     }
 

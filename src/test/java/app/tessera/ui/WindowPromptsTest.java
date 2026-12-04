@@ -90,6 +90,30 @@ class WindowPromptsTest {
         assertEquals(Optional.empty(), answer.get());
     }
 
+    @Test
+    void showsWhatAFingerDoesUnderTheFields() throws Exception {
+        var answer = prompts.ask(new Prompt("Sblocca il vault", "Le credenziali di questo host sono nel vault.",
+                List.of(new Field("Password principale", true)), "Sblocca")
+                .withFinger("Oppure appoggia il dito sul lettore di impronte."));
+        var stage = waitForWindow();
+        var finger = Fx.call(() -> (javafx.scene.control.Label) stage.getScene().getRoot().lookup("#prompt-finger"));
+        assertEquals("Oppure appoggia il dito sul lettore di impronte.", Fx.call(finger::getText));
+        assertTrue(Fx.call(() -> finger.getGraphic() instanceof org.kordamp.ikonli.javafx.FontIcon));
+        // Under the password field, above the buttons.
+        double fieldBottom = Fx.call(() -> {
+            var field = stage.getScene().getRoot().lookup(".password-field");
+            return field.localToScene(field.getLayoutBounds()).getMaxY();
+        });
+        assertTrue(Fx.call(() -> finger.localToScene(finger.getLayoutBounds()).getMinY()) >= fieldBottom);
+        assertButtonsInside(stage);
+        Fx.save(Fx.snapshot(stage.getScene().getRoot()), "window-prompt-finger");
+        Fx.call(() -> {
+            stage.close();
+            return null;
+        });
+        assertEquals(Optional.empty(), answer.get());
+    }
+
     private static Stage waitForWindow() throws Exception {
         assertTrue(Fx.waitUntil(() -> {
             try {

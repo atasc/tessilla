@@ -90,10 +90,11 @@ public final class RouteResolver {
 
     /** Empty if the vault was unlocked elsewhere while waiting. */
     private Optional<String> askPassword(UserPrompts prompts, String problem) throws SshFailure {
-        boolean finger = quick != null && quick.isAvailable();
-        var answer = prompts.ask(new Prompt(tr("routeResolver.title"),
-                problem + tr("routeResolver.message") + (finger ? "\n" + tr("routeResolver.finger") : ""),
-                List.of(new Field(tr("routeResolver.password"), true)), tr("routeResolver.unlock")));
+        // Only if the reader is connected now: it may have been unplugged.
+        boolean finger = quick != null && quick.isAvailable() && quick.readerReady();
+        var question = new Prompt(tr("routeResolver.title"), problem + tr("routeResolver.message"),
+                List.of(new Field(tr("routeResolver.password"), true)), tr("routeResolver.unlock"));
+        var answer = prompts.ask(finger ? question.withFinger(tr("routeResolver.finger")) : question);
         // A finger unlocks the vault, which closes the question.
         try (var _ = vault.onChange(() -> dismissIfUnlocked(answer));
              var _ = finger ? quick.waitForFinger(_ -> { }) : (Vault.Subscription) () -> { }) {

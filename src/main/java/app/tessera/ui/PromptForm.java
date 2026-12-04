@@ -14,6 +14,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -57,6 +58,13 @@ final class PromptForm extends StackPane {
             input.setOnAction(_ -> next(input));
             fields.add(input);
             card.getChildren().addAll(label(field.label(), "prompt-label"), input);
+        }
+        if (!prompt.finger().isEmpty()) {
+            var finger = label(prompt.finger(), "prompt-finger");
+            finger.setId("prompt-finger");
+            finger.setGraphic(Icons.icon(FontAwesomeSolid.FINGERPRINT, "prompt-finger-icon"));
+            finger.setGraphicTextGap(10);
+            card.getChildren().add(finger);
         }
         var buttons = new HBox(refuse, accept);
         buttons.setAlignment(Pos.CENTER_RIGHT);
