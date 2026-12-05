@@ -463,7 +463,7 @@ e dopo una sospensione.
   Solo la prima istanza di Tessera usa il file. Disattivando il ripristino, il file viene eliminato.
 - **Versione:** è in basso nelle preferenze. Gradle la prende da `build.gradle`, senza `-SNAPSHOT`, e
   la scrive nelle risorse (`version.properties`).
-- **Pacchetto:** `./gradlew packageDeb` crea `build/distributions/tessera_0.24.0_amd64.deb`, con runtime
+- **Pacchetto:** `./gradlew packageDeb` crea `build/distributions/tessera_0.24.1_amd64.deb`, con runtime
   Java e JavaFX nel module path. `-PruntimeJdk=/percorso` sceglie il JDK 27 da includere.
 - **Icona:** disegno originale in `packaging/icons`, usato da finestre, barra delle applicazioni e
   pacchetto. `render.sh` ricrea i PNG. Con X11 JavaFX passa al desktop solo quella da 128 pixel, che il
