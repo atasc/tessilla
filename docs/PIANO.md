@@ -197,7 +197,7 @@ record Child(LayoutNode node, double weight) {}
   limiti fissi (al massimo 512 MiB), controllati prima di usare la memoria.
 - **Memoria:** ogni sblocco lascia circa 256 MiB da liberare. Senza un limite Java allarga l'heap e non
   restituisce la memoria, quindi Tessera usa `-Xmx768m` (`maxHeap` in `gradle.properties`). Il limite
-  riguarda solo l'heap, non la memoria nativa.
+  riguarda solo l'heap, non la memoria nativa. Vedi anche «Memoria dei terminali».
 - **Niente seconda chiave**, diversamente dal progetto iniziale: il vault è piccolo e cifrarlo di
   nuovo è immediato. Cambiare password crea salt e chiave nuovi e cifra di nuovo tutto.
 - Ogni salvataggio usa un nonce nuovo. Versione, parametri e salt sono autenticati come AAD.
@@ -996,7 +996,42 @@ causa non è certa: le prove sono state fatte su copie separate.
 **Non ancora verificati:** le prove manuali indicate nelle tappe, l'installazione reale e Wayland. I tempi di
 timeout e keepalive sono impostati, ma non provati con una rete che smette di rispondere.
 
-## 9. Decisioni confermate il 30/11/2026
+## 9. Memoria dei terminali
+
+Misurata il 05/12/2026 con `MemoryProbe`, che non fa parte della suite e si esegue a mano (il suo
+commento dice come). Un terminale **fermo** costa poco: la prima apertura paga circa 85 MiB per il
+motore nativo, ogni terminale in più circa 6 MiB. Il costo vero è il terminale che **scrive molto**.
+
+| | 4 terminali attivi | dopo averli chiusi | heap riservato |
+|---|---|---|---|
+| Prima | 909 MiB | 908 MiB | 399 MiB |
+| Dopo | 808 MiB | 645 MiB | 112 MiB |
+
+Un terminale che scrive produce un array di byte per ogni blocco letto, e il ritmo basta a far
+crescere l'heap di G1 fino a dieci volte il necessario. Senza istruzioni contrarie G1 **non lo
+restituisce mai**: restava a 399 MiB con 46 MiB davvero in uso, e il sistema li conta come memoria
+occupata. `RuntimeArguments.MEMORY_OPTIONS` in `build.gradle` lo corregge, e le stesse opzioni vanno
+nel pacchetto:
+
+- `-XX:MinHeapFreeRatio=20` e `-XX:MaxHeapFreeRatio=50` lasciano restringere l'heap;
+- `-XX:G1PeriodicGCInterval=10000`, perché G1 restituisce memoria solo quando l'applicazione è ferma,
+  e va avvisato di andare a cercarla.
+
+Valori più aggressivi (`10`/`30`, intervallo 5 s) scendono a 817/601 MiB: una cinquantina di MiB in
+più, al prezzo di più lavoro del GC proprio durante le raffiche di output. Non sembra uno scambio
+conveniente per un terminale.
+
+**Resta aperto.** Dei circa 400 MiB che un terminale attivo aggiunge, solo una parte è heap: il resto
+è memoria anonima nativa di GhosttyFX, che non torna al sistema alla chiusura del terminale ma viene
+riusata dai terminali successivi (il totale si ferma, non cresce all'infinito). Attribuirla richiede
+strumenti nativi e riguarda una libreria di terze parti. Lo scrollback di Ghostty è limitato a 10 MB
+per terminale e le immagini Kitty a 128 MB, quindi non sono loro.
+
+**Non è Tessera:** il pannello AI e il tab AI avviano Claude Code, che è un processo Node a sé. Su
+questo computer ne pesa 260-330 MiB per istanza, e non compare nella memoria di Tessera ma in quella
+del sistema.
+
+## 10. Decisioni confermate il 30/11/2026
 
 | # | Domanda | Decisione |
 |---|---|---|

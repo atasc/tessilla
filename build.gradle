@@ -96,6 +96,19 @@ class RuntimeArguments implements CommandLineArgumentProvider {
         this.modulePath = modulePath
     }
 
+    /**
+     * A terminal that writes a lot makes a lot of short-lived garbage, one array for each block
+     * read. Without these, G1 grows the heap to hold it and never gives it back: with one busy
+     * terminal the committed heap went from 43 to 399 MiB and stayed there, which the system counts
+     * as memory in use. They let it shrink again when the burst is over.
+     */
+    static final List<String> MEMORY_OPTIONS = [
+        '-XX:MinHeapFreeRatio=20',
+        '-XX:MaxHeapFreeRatio=50',
+        // G1 only returns memory while the application is idle, which it has to be told to look for.
+        '-XX:G1PeriodicGCInterval=10000',
+    ]
+
     @Override
     Iterable<String> asArguments() {
         return [
@@ -103,7 +116,7 @@ class RuntimeArguments implements CommandLineArgumentProvider {
             '--module-path', modulePath.asPath,
             '--add-modules', 'javafx.controls',
             '--enable-native-access=ALL-UNNAMED,javafx.graphics',
-        ]
+        ] + MEMORY_OPTIONS
     }
 }
 
@@ -155,7 +168,7 @@ def virtualScreen = gradle.sharedServices.registerIfAbsent('virtualScreen', Virt
 tasks.named('test') {
     useJUnitPlatform()
     // The default of Gradle, 512 MiB, is not enough for the whole suite.
-    maxHeapSize = '2g'
+    maxHeapSize = providers.gradleProperty('testHeap').getOrElse('2g')
     if (providers.gradleProperty('testDisplay').getOrNull() != 'desktop') {
         usesService(virtualScreen)
         doFirst { environment('DISPLAY', virtualScreen.get().display) }
@@ -241,7 +254,7 @@ def jpackageOptions = { String type, String name, String icon ->
         '--java-options', '--module-path=$APPDIR/javafx',
         '--java-options', '--add-modules=javafx.controls',
         '--java-options', '--enable-native-access=ALL-UNNAMED,javafx.graphics',
-    ]
+    ] + RuntimeArguments.MEMORY_OPTIONS.collectMany { ['--java-options', it] }
 }
 
 /** Collects the license of every bundled library, and fails if one is missing. */
