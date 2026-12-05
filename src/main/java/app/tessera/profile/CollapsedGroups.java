@@ -1,16 +1,10 @@
 package app.tessera.profile;
 
-import app.tessera.storage.PrivateFile;
+import app.tessera.storage.JsonStateFile;
 import app.tessera.storage.UserDirectories;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.SerializationFeature;
-import tools.jackson.databind.json.JsonMapper;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
@@ -33,16 +27,11 @@ public final class CollapsedGroups {
     private record Contents(int version, List<String> collapsed) {
     }
 
-    private final JsonMapper json = JsonMapper.builder()
-            .enable(SerializationFeature.INDENT_OUTPUT)
-            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-            .build();
-    private final Path file;
+    private final JsonStateFile<Contents> state;
     private final Set<String> collapsed = new TreeSet<>();
 
     public CollapsedGroups(Path file) {
-        this.file = file;
+        state = new JsonStateFile<>(file, Contents.class, MAX_FILE_BYTES, LOG, "the collapsed groups");
         load();
     }
 
@@ -69,29 +58,12 @@ public final class CollapsedGroups {
     }
 
     private void load() {
-        if (!Files.exists(file)) {
-            return;
-        }
-        try {
-            if (Files.size(file) > MAX_FILE_BYTES) {
-                throw new IOException("File too large");
-            }
-            var contents = json.readValue(Files.readAllBytes(file), Contents.class);
-            if (contents == null || contents.version() != VERSION || contents.collapsed() == null
-                    || contents.collapsed().stream().anyMatch(group -> group == null)) {
-                throw new IOException("Unsupported version or contents");
-            }
-            contents.collapsed().forEach(group -> collapsed.add(key(group)));
-        } catch (IOException | JacksonException e) {
-            LOG.warn("Ignoring the collapsed groups: {}", e.getClass().getSimpleName());
-        }
+        state.read(contents -> contents.version() == VERSION && contents.collapsed() != null
+                        && contents.collapsed().stream().noneMatch(group -> group == null))
+                .ifPresent(contents -> contents.collapsed().forEach(group -> collapsed.add(key(group))));
     }
 
     private void save() {
-        try {
-            PrivateFile.replace(file, json.writeValueAsBytes(new Contents(VERSION, List.copyOf(collapsed))));
-        } catch (IOException | JacksonException e) {
-            LOG.warn("Could not save the collapsed groups: {}", e.getClass().getSimpleName());
-        }
+        state.write(new Contents(VERSION, List.copyOf(collapsed)));
     }
 }

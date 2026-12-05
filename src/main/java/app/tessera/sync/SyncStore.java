@@ -2,14 +2,13 @@ package app.tessera.sync;
 
 import app.tessera.settings.Settings;
 import app.tessera.settings.SettingsStore;
+import app.tessera.storage.JsonStateFile;
 import app.tessera.storage.PrivateFile;
 import app.tessera.storage.UserDirectories;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -38,12 +37,7 @@ public final class SyncStore {
     private record Last(int version, String place, JsonNode settings) {
     }
 
-    private static final JsonMapper JSON = JsonMapper.builder()
-            .enable(SerializationFeature.INDENT_OUTPUT)
-            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-            .build();
+    private static final JsonMapper JSON = JsonStateFile.JSON;
 
     private final Path config;
     private final Path last;

@@ -2,12 +2,7 @@ package app.tessera.storage;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.SerializationFeature;
-import tools.jackson.databind.json.JsonMapper;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -27,18 +22,12 @@ public final class LastFolder {
     private record Contents(int version, String folder) {
     }
 
-    private final JsonMapper json = JsonMapper.builder()
-            .enable(SerializationFeature.INDENT_OUTPUT)
-            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-            .build();
-    /** Null if the folder is only kept while Tessera runs. */
-    private final Path file;
+    private final JsonStateFile<Contents> state;
     private Path folder;
 
     /** @param file where the folder is kept, or null to keep it only while Tessera runs */
     public LastFolder(Path file) {
-        this.file = file;
+        state = new JsonStateFile<>(file, Contents.class, MAX_FILE_BYTES, LOG, "the last folder");
         load();
     }
 
@@ -71,35 +60,14 @@ public final class LastFolder {
     }
 
     private void load() {
-        if (file == null || !Files.exists(file)) {
-            return;
-        }
-        try {
-            if (Files.size(file) > MAX_FILE_BYTES) {
-                throw new IOException("File too large");
-            }
-            var contents = json.readValue(Files.readAllBytes(file), Contents.class);
-            if (contents == null || contents.version() != VERSION || contents.folder() == null) {
-                throw new IOException("Unsupported version or contents");
-            }
-            var saved = Path.of(contents.folder());
-            if (!saved.isAbsolute()) {
-                throw new IOException("Relative folder");
-            }
-            folder = saved;
-        } catch (IOException | JacksonException | IllegalArgumentException e) {
-            LOG.warn("Ignoring the last folder: {}", e.getClass().getSimpleName());
-        }
+        // A relative folder is refused: the dialog must not open somewhere that depends on the
+        // working directory. Path.of also throws for a name the file system cannot have.
+        folder = state.read(contents -> contents.version() == VERSION && contents.folder() != null
+                        && Path.of(contents.folder()).isAbsolute())
+                .map(contents -> Path.of(contents.folder())).orElse(null);
     }
 
     private void save() {
-        if (file == null) {
-            return;
-        }
-        try {
-            PrivateFile.replace(file, json.writeValueAsBytes(new Contents(VERSION, folder.toString())));
-        } catch (IOException | JacksonException e) {
-            LOG.warn("Could not save the last folder: {}", e.getClass().getSimpleName());
-        }
+        state.write(new Contents(VERSION, folder.toString()));
     }
 }
