@@ -243,12 +243,12 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         windows = newWindows;
     }
 
-    /** Asks the user for one line of text, like the command to run in every terminal. */
+    /** Asks the user for one line of text, like the command to run in the terminals of a tab. */
     @FunctionalInterface
     public interface TextPrompt {
 
         /** @return what the user wrote, or empty if they gave up */
-        Optional<String> ask(String title, String explanation, String initial);
+        Optional<String> ask(String title, String explanation);
     }
 
     /** Without it, the commands that need an answer from the user do nothing. */
@@ -257,21 +257,23 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     }
 
     /**
-     * Asks for a command and types it in every terminal of this window, the panes of the other tabs
-     * included. The terminals whose session has ended are left alone, and the keyboard does not move.
+     * Asks for a command and types it in every terminal of the tab the user is looking at. The ones
+     * whose session has ended are left alone, and the keyboard does not move.
      */
     public void runOnAllTerminals() {
         var terminals = openTerminals();
         if (textPrompt == null || terminals.size() < 2) {
             return;
         }
-        textPrompt.ask(Command.RUN_ON_ALL.label(), tr("workspaceView.runOnAllHelp", terminals.size()), "")
+        textPrompt.ask(Command.RUN_ON_ALL.label(), tr("workspaceView.runOnAllHelp", terminals.size()))
                 .ifPresent(command -> terminals.forEach(terminal -> terminal.sendCommand(command)));
     }
 
-    /** The terminals that would take a command now, in the order of the tabs. */
+    /** The terminals of the tab that is shown which would take a command now. */
     private List<TerminalPane> openTerminals() {
-        return workspace.panes().map(frames::get).map(PaneFrame::terminal)
+        return shownTab().map(workspace::tab).stream()
+                .flatMap(tab -> tab.root().panes())
+                .map(frames::get).map(PaneFrame::terminal)
                 .filter(TerminalPane::acceptsCommand).toList();
     }
 

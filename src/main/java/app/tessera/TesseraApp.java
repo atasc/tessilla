@@ -9,7 +9,6 @@ import app.tessera.files.LocalPrograms;
 import app.tessera.files.PartialFiles;
 import app.tessera.files.Places;
 import app.tessera.files.Scratch;
-import app.tessera.mcp.ChatHistory;
 import app.tessera.mcp.ClaudeCode;
 import app.tessera.mcp.McpActivity;
 import app.tessera.mcp.McpService;
@@ -31,6 +30,7 @@ import app.tessera.settings.TerminalColors;
 import app.tessera.ssh.SshEnvironment;
 import app.tessera.storage.DocumentsFolder;
 import app.tessera.storage.LastFolder;
+import app.tessera.storage.TextHistory;
 import app.tessera.sync.CloudSync;
 import app.tessera.sync.SyncStore;
 import app.tessera.terminal.Appearance;
@@ -39,6 +39,7 @@ import app.tessera.ui.AppIcon;
 import app.tessera.ui.AppVersion;
 import app.tessera.ui.BackupPane;
 import app.tessera.ui.CloudPane;
+import app.tessera.ui.CommandDialog;
 import app.tessera.ui.ColorsPane;
 import app.tessera.ui.ConnectionsMenu;
 import app.tessera.ui.CredentialsPane;
@@ -175,7 +176,10 @@ public final class TesseraApp extends Application {
             new McpActivity(McpActivity.defaultFile()), new AssistantBackend(),
             AppVersion.current());
     /** What the user sent to Claude, in any window. */
-    private final ChatHistory chatHistory = new ChatHistory(ChatHistory.defaultFile());
+    private final TextHistory chatHistory = TextHistory.forClaude();
+    /** Asks for the command to run in the terminals of a tab, with the ones run before. */
+    private final CommandDialog commands = new CommandDialog(
+            () -> current().stage(), themes::install, TextHistory.forCommands());
     /** The conversations with Claude, one for each window that opened one. */
     private final Map<WorkspaceView, ClaudePane> claudePanes = new HashMap<>();
     /** Claude Code in a terminal, with the tools of Tessera. */
@@ -210,7 +214,7 @@ public final class TesseraApp extends Application {
                 question -> !settings.confirmClose() || confirm(stage, question, tr("common.close")),
                 stage::close);
         workspace.setFileTools(fileTools);
-        workspace.setTextPrompt(fileTools.dialogs()::askText);
+        workspace.setTextPrompt(commands::ask);
         workspace.setWindows(windows);
         workspace.addMenuButton(FontAwesomeSolid.PLUG, tr("connectionsMenu.open"),
                 connections(workspace)::items);

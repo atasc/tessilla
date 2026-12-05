@@ -567,29 +567,34 @@ class WorkspaceViewTest {
     }
 
     @Test
-    void runsOneCommandInEveryTerminal() throws Exception {
-        var pane = focused();
+    void runsOneCommandInEveryTerminalOfTheTab() throws Exception {
+        var alone = focused();
         // With one terminal only there is nothing to send around.
-        assertTrue(Fx.call(() -> item(view.terminalMenu(pane), "Esegui su tutti i terminali…").isDisable()));
+        assertTrue(Fx.call(() -> item(view.terminalMenu(alone),
+                "Esegui su tutti i terminali del tab…").isDisable()));
 
+        // The tab the user looks at has two terminals; the other one must stay out of this.
         split(Side.RIGHT);
+        var shown = Fx.call(() -> view.workspace().selectedTab().orElseThrow().root().panes().toList());
         run(view::newTab);
         awaitSessions(3);
-        var panes = Fx.call(() -> view.workspace().panes().toList());
+        var elsewhere = focused();
+        run(() -> view.apply(view.workspace().select(tabOfNow(shown.getFirst()))));
         var asked = new ArrayList<String>();
-        run(() -> view.setTextPrompt((_, explanation, _) -> {
+        run(() -> view.setTextPrompt((_, explanation) -> {
             asked.add(explanation);
             return Optional.of("echo ovunque");
         }));
         var focused = focusedNow();
 
         run(view::runOnAllTerminals);
-        for (var each : panes) {
+        for (var each : shown) {
             // The command that was typed, and what it printed.
             assertTrue(Fx.waitUntil(() -> occurrences(each, "ovunque") >= 2, 5_000), "pane " + each);
         }
-        assertEquals(List.of("Il comando viene scritto ed eseguito nei 3 terminali aperti in questa "
-                + "finestra, compresi i pannelli degli altri tab."), asked);
+        assertEquals(0, occurrences(elsewhere, "ovunque"), "the terminal of the other tab");
+        assertEquals(List.of("Il comando viene scritto ed eseguito nei 2 terminali di questo tab. "
+                + "Gli altri tab restano come sono."), asked);
         assertEquals(focused, focusedNow(), "the keyboard must not move");
     }
 
