@@ -37,6 +37,7 @@ public final class McpPane extends BorderPane implements AutoCloseable {
     private final BiPredicate<String, String> confirmation;
     private final CheckBox enabled = new CheckBox(tr("mcpPane.enabled"));
     private final CheckBox confirm = new CheckBox(tr("mcpPane.confirm"));
+    private final CheckBox otherServers = new CheckBox(tr("mcpPane.otherServers"));
     private final TextField port = new TextField();
     private final TextArea command = new TextArea();
     private final Label status = wrapped("");
@@ -51,6 +52,7 @@ public final class McpPane extends BorderPane implements AutoCloseable {
         this.confirmation = confirmation;
         enabled.setId("mcp-enabled");
         confirm.setId("mcp-confirm");
+        otherServers.setId("mcp-other-servers");
         port.setId("mcp-port");
         port.setPrefColumnCount(6);
         command.setId("mcp-command");
@@ -66,6 +68,7 @@ public final class McpPane extends BorderPane implements AutoCloseable {
         row(form, "", enabled);
         row(form, tr("mcpPane.port"), port);
         row(form, "", confirm);
+        row(form, "", otherServers);
 
         status.setId("mcp-status");
         error.setId("mcp-error");
@@ -101,6 +104,7 @@ public final class McpPane extends BorderPane implements AutoCloseable {
     private void load(McpSettings settings) {
         enabled.setSelected(settings.enabled());
         confirm.setSelected(settings.confirmConnections());
+        otherServers.setSelected(settings.otherServers());
         port.setText(Integer.toString(settings.port()));
     }
 
@@ -127,7 +131,8 @@ public final class McpPane extends BorderPane implements AutoCloseable {
         }
         try {
             var current = service.settings();
-            service.apply(new McpSettings(enabled.isSelected(), number, confirm.isSelected(), current.token()));
+            service.apply(new McpSettings(enabled.isSelected(), number, confirm.isSelected(),
+                    otherServers.isSelected(), current.token()));
         } catch (IllegalArgumentException | IOException e) {
             LOG.warn("Could not save the settings of the MCP server", e);
             error.setText(e.getMessage());

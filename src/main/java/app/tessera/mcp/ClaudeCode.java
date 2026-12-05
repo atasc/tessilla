@@ -47,10 +47,12 @@ public final class ClaudeCode {
     /**
      * Where Tessera's server is, while it runs.
      *
-     * @param panelToken for the panel only, which asks the user before each tool: with it, Tessera
-     *                   does not ask again before connecting
+     * @param panelToken   for the panel only, which asks the user before each tool: with it, Tessera
+     *                     does not ask again before connecting
+     * @param otherServers whether Claude also reaches the MCP servers of the user, see
+     *                     {@link McpSettings#otherServers()}
      */
-    public record Server(String url, String token, String panelToken) {
+    public record Server(String url, String token, String panelToken, boolean otherServers) {
     }
 
     private final Path configFile;
@@ -107,12 +109,15 @@ public final class ClaudeCode {
         if (running.isPresent()) {
             var file = panel ? panelConfigFile() : configFile;
             writeConfig(file, running.get().url(), panel ? running.get().panelToken() : running.get().token());
-            // Only the server of Tessera: without this, Claude Code also starts every MCP server in
-            // the configuration of the user. Each one is a program of its own, and some are heavy:
-            // on the computer of the author they added about 400 MiB to each conversation, one of
-            // them by starting a browser. The panel is here to work on the hosts of Tessera.
-            command.addAll(List.of("--mcp-config", file.toString(), "--strict-mcp-config",
-                    "--append-system-prompt", CONTEXT));
+            command.addAll(List.of("--mcp-config", file.toString()));
+            if (!running.get().otherServers()) {
+                // Only the server of Tessera. Without this, Claude Code also starts every MCP server
+                // in the configuration of the user: each one is a program of its own, started again
+                // for every conversation, and some are heavy. On the computer of the author they
+                // added about 400 MiB each time, one of them by starting a browser.
+                command.add("--strict-mcp-config");
+            }
+            command.addAll(List.of("--append-system-prompt", CONTEXT));
         }
         return command;
     }

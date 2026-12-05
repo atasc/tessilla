@@ -23,7 +23,10 @@ class ClaudeCodeTest {
 
     private static final String TOKEN = McpSettings.newToken();
     private static final ClaudeCode.Server SERVER = new ClaudeCode.Server("http://127.0.0.1:47821/mcp", TOKEN,
-            "token-del-pannello-1234567890");
+            "token-del-pannello-1234567890", false);
+    /** With the option of the settings on: Claude also reaches the servers of the user. */
+    private static final ClaudeCode.Server WITH_OTHERS = new ClaudeCode.Server("http://127.0.0.1:47821/mcp",
+            TOKEN, "token-del-pannello-1234567890", true);
 
     @TempDir
     Path directory;
@@ -60,6 +63,12 @@ class ClaudeCodeTest {
         assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(config)));
 
         assertEquals(List.of("/usr/bin/claude"), claude.command(Path.of("/usr/bin/claude"), Optional.empty()));
+
+        // With the option on, nothing is said, and Claude Code adds the servers of the user itself.
+        var withOthers = new ClaudeCode(config, () -> Optional.of(WITH_OTHERS), Optional::empty)
+                .command(Path.of("/usr/bin/claude"), Optional.of(WITH_OTHERS));
+        assertEquals(List.of("/usr/bin/claude", "--mcp-config", config.toString(),
+                "--append-system-prompt", ClaudeCode.CONTEXT), withOthers);
 
         // The panel has a token of its own, in a file of its own, so a tab open at the same time keeps its.
         var panel = claude.command(Path.of("/usr/bin/claude"), Optional.of(SERVER), true);
