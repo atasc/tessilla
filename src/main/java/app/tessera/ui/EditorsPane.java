@@ -234,8 +234,8 @@ public final class EditorsPane extends BorderPane {
 
         var fields = form();
         row(fields, tr("common.name"), name);
-        row(fields, tr("editorsPane.command"), command);
-        row(fields, tr("editorsPane.mask"), mask);
+        row(fields, tr("editorsPane.command"), tr("editorsPane.commandHelp"), command);
+        row(fields, tr("editorsPane.mask"), tr("editorsPane.maskHelp"), mask);
         var ok = button(tr("common.ok"), "editor-ok", () -> {
             try {
                 var edited = internal ? new Editor("", "", mask.getText())
@@ -262,7 +262,7 @@ public final class EditorsPane extends BorderPane {
         var cancel = button(tr("common.cancel"), "editor-cancel", () -> setCenter(listPage));
         cancel.setCancelButton(true);
         var page = new VBox(12, title(index < 0 ? tr("editorsPane.newEditor") : tr("editorsPane.changeEditor")),
-                fields, wrapped(tr("editorsPane.commandHelp")), wrapped(tr("editorsPane.maskHelp")), problem,
+                fields, problem,
                 new HBox(8, spacer(), cancel, ok));
         page.getStyleClass().add("settings-content");
         setCenter(page);

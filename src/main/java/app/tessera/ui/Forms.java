@@ -1,13 +1,17 @@
 package app.tessera.ui;
 
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.util.Duration;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
 import static javafx.scene.layout.Region.USE_PREF_SIZE;
 
@@ -80,9 +84,45 @@ final class Forms {
 
     /** Adds a labelled field at the bottom of a {@link #form()}. */
     static void row(GridPane form, String text, Node field) {
+        form.addRow(form.getRowCount(), label(text, field), field);
+    }
+
+    /** Like {@link #row}, with a question mark beside the label that explains the field. */
+    static void row(GridPane form, String text, String help, Node field) {
+        form.addRow(form.getRowCount(), beside(label(text, field), help), field);
+    }
+
+    static Label label(String text, Node field) {
         var label = new Label(text);
         label.setMinWidth(USE_PREF_SIZE);
         label.setLabelFor(field);
-        form.addRow(form.getRowCount(), label, field);
+        return label;
+    }
+
+    /** Puts the question mark of {@link #help} next to something, keeping them on one line. */
+    static HBox beside(Node node, String help) {
+        var row = new HBox(6, node, help(help));
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setMinWidth(USE_PREF_SIZE);
+        return row;
+    }
+
+    /**
+     * A question mark that explains something: the text appears when the pointer stops on it, and
+     * screen readers read it. It is for what the user needs only once, so that the window stays
+     * short, and never for what they must know before they act.
+     */
+    static Node help(String text) {
+        var icon = Icons.icon(FontAwesomeSolid.QUESTION_CIRCLE, "help-icon");
+        var tooltip = new Tooltip(text);
+        tooltip.setWrapText(true);
+        tooltip.setMaxWidth(380);
+        tooltip.setShowDelay(Duration.millis(200));
+        // Long enough to read it all without chasing the pointer.
+        tooltip.setShowDuration(Duration.seconds(60));
+        Tooltip.install(icon, tooltip);
+        icon.setAccessibleText(text);
+        icon.setFocusTraversable(false);
+        return icon;
     }
 }
