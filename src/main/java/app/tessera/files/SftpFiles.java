@@ -98,11 +98,8 @@ final class SftpFiles implements RemoteFiles {
 
     @Override
     public List<String> findExisting(String folder, List<String> names) throws IOException {
-        var existing = new ArrayList<String>();
-        for (int start = 0; start < names.size(); start += MAX_REQUESTS) {
-            findTogether(folder, names.subList(start, Math.min(names.size(), start + MAX_REQUESTS)), existing);
-        }
-        return existing;
+        return RemoteFiles.inGroups(MAX_REQUESTS, names,
+                (group, existing) -> findTogether(folder, group, existing));
     }
 
     /** Sends all the requests and then reads the answers, so the distance of the server counts only once. */

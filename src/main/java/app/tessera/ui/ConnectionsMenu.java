@@ -10,9 +10,7 @@ import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
 
 import static app.tessera.i18n.Texts.tr;
@@ -67,10 +65,7 @@ public final class ConnectionsMenu {
             items.add(none);
         }
         // The hosts are sorted by group, like in the list.
-        var groups = new LinkedHashMap<String, List<HostProfile>>();
-        all.forEach(host -> groups
-                .computeIfAbsent(host.group().toLowerCase(Locale.ROOT), _ -> new ArrayList<>()).add(host));
-        for (var group : groups.values()) {
+        for (var group : HostProfile.byGroup(all).values()) {
             var name = group.getFirst().group();
             if (name.isEmpty()) {
                 group.forEach(host -> items.add(host(all, host, FontAwesomeSolid.SERVER)));

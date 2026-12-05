@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static app.tessera.testing.Fx.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -89,12 +90,5 @@ class MessagesTest {
         assertTrue(Fx.call(() -> message.getStyleClass().contains("message-error")));
         assertFalse(Fx.call(() -> message.getStyleClass().contains("message-success")));
         assertTrue(Fx.call(() -> ((Region) message.getParent()).getHeight() > 0));
-    }
-
-    private static void run(Runnable action) throws Exception {
-        Fx.call(() -> {
-            action.run();
-            return null;
-        });
     }
 }

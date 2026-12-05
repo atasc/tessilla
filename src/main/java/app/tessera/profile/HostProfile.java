@@ -5,14 +5,19 @@ import app.tessera.settings.TerminalColors;
 import app.tessera.ssh.AuthMethod;
 import app.tessera.ssh.PortForward;
 import app.tessera.ssh.SshHost;
+import app.tessera.storage.UserDirectories;
 import app.tessera.vault.Credential;
 import app.tessera.vault.Credential.KeyCredential;
 import app.tessera.vault.Credential.PasswordCredential;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -104,6 +109,19 @@ public record HostProfile(UUID id, String name, String group, String host, int p
                 credential, forwards, reuse, files, startCommand, colors, sudoPassword);
     }
 
+    /**
+     * The hosts by group, keeping the order they come in, so that a list already sorted by group
+     * stays sorted. Upper and lower case are the same group, as in the list of the hosts, and the
+     * first host of a group is the one whose {@link #group()} gives the name to show. The hosts
+     * without a group are together under an empty key.
+     */
+    public static Map<String, List<HostProfile>> byGroup(List<HostProfile> hosts) {
+        var groups = new LinkedHashMap<String, List<HostProfile>>();
+        hosts.forEach(host -> groups
+                .computeIfAbsent(host.group().toLowerCase(Locale.ROOT), _ -> new ArrayList<>()).add(host));
+        return groups;
+    }
+
     /** Whether its terminals offer to type the saved password when sudo asks for it. On by default. */
     public boolean offersSudoPassword() {
         return sudoPassword == null;
@@ -142,9 +160,7 @@ public record HostProfile(UUID id, String name, String group, String host, int p
     }
 
     private static Path path(String text) {
-        return text.startsWith("~/")
-                ? Path.of(System.getProperty("user.home"), text.substring(2))
-                : Path.of(text);
+        return Path.of(UserDirectories.expandTilde(text));
     }
 
     private static String text(String value) {

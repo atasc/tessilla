@@ -50,10 +50,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
-import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
 import java.util.stream.Collectors;
 
+import static app.tessera.testing.Fx.await;
+import static app.tessera.testing.Fx.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -574,6 +575,32 @@ class HostsPaneTest {
                 directory.resolve("favorite-hosts.json")).favorites(store.hosts()));
     }
 
+    @Test
+    void addsAHostWithoutAGroupToTheFavorites() throws Exception {
+        // Hosts saved without a group are listed flat, with no group row above them.
+        for (int number = 1; number <= 21; number++) {
+            store.save(new HostProfile(UUID.randomUUID(), "dev-" + number, "", "dev-" + number + ".test",
+                    22, "anna", AuthMethod.AUTO, "", null, null));
+        }
+        run(pane::reload);
+        assertEquals(21, rows());
+        // No group row: the hosts are listed one after the other. This also lays the cells out.
+        assertEquals(List.of("dev-1", "dev-10", "dev-11"), rowTexts().subList(0, 3));
+
+        int row = hostRow("dev-1");
+        assertEquals("Aggiungi dev-1 ai preferiti", starText(row));
+        clickStar(row);
+        assertEquals("Preferiti (1)", rowTexts().getFirst());
+        assertEquals("Togli dev-1 dai preferiti", starText(hostRow("dev-1")));
+        assertEquals(List.of("dev-1"), new HostShortcuts(directory.resolve("recent-hosts.json"),
+                directory.resolve("favorite-hosts.json")).favorites(store.hosts())
+                .stream().map(HostProfile::name).toList());
+
+        clickStar(hostRow("dev-1"));
+        assertEquals(List.of(), new HostShortcuts(directory.resolve("recent-hosts.json"),
+                directory.resolve("favorite-hosts.json")).favorites(store.hosts()));
+    }
+
     private Button starOf(int row) {
         return (Button) pane.lookupAll(".list-cell").stream().map(ListCell.class::cast)
                 .filter(cell -> cell.getIndex() == row && cell.isVisible())
@@ -997,16 +1024,6 @@ class HostsPaneTest {
         return Fx.call(() -> ((Label) pane.lookup("#host-notice")).getText());
     }
 
-    private static void await(String problem, Callable<Boolean> condition) throws Exception {
-        assertTrue(Fx.waitUntil(() -> {
-            try {
-                return Fx.call(condition);
-            } catch (Exception e) {
-                throw new IllegalStateException(e);
-            }
-        }, 10_000), problem);
-    }
-
     @Test
     void savesTheInitialCommandAndHowToReachTheFiles() throws Exception {
         press("new-button");
@@ -1208,12 +1225,5 @@ class HostsPaneTest {
 
     private String error() throws Exception {
         return Fx.call(() -> ((Label) pane.lookup("#host-error")).getText());
-    }
-
-    private static void run(Runnable action) throws Exception {
-        Fx.call(() -> {
-            action.run();
-            return null;
-        });
     }
 }

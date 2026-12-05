@@ -2,13 +2,12 @@ package app.tessera.files;
 
 import app.tessera.storage.OwnerOnly;
 import app.tessera.files.Transfer.Direction;
+import app.tessera.storage.JsonStateFile;
 import app.tessera.storage.PrivateFile;
 import app.tessera.storage.UserDirectories;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -96,16 +95,15 @@ public final class PartialFiles {
     private record Contents(int version, List<Entry> entries) {
     }
 
-    private final JsonMapper json = JsonMapper.builder()
-            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-            .build();
     /** Null to remember only until the process ends. */
     private final Path file;
+    private final JsonStateFile<Contents> state;
     private List<Entry> memory = List.of();
 
     public PartialFiles(Path file) {
         this.file = file;
+        state = new JsonStateFile<>(file, Contents.class, MAX_FILE_BYTES, LOG,
+                "the list of incomplete transfers");
     }
 
     /** Remembers nothing after the process ends. */
@@ -228,7 +226,7 @@ public final class PartialFiles {
                     var before = load();
                     var after = List.copyOf(change.apply(before));
                     if (!after.equals(before)) {
-                        PrivateFile.replace(file, json.writeValueAsBytes(new Contents(VERSION, after)));
+                        PrivateFile.replace(file, JsonStateFile.COMPACT.writeValueAsBytes(new Contents(VERSION, after)));
                     }
                 }
                 return true;
@@ -240,24 +238,11 @@ public final class PartialFiles {
     }
 
     private List<Entry> load() {
-        if (!Files.exists(file)) {
-            return List.of();
-        }
-        try {
-            if (Files.size(file) > MAX_FILE_BYTES) {
-                throw new IOException("File too large");
-            }
-            var contents = json.readValue(Files.readAllBytes(file), Contents.class);
-            if (contents == null || contents.version() != VERSION || contents.entries() == null) {
-                throw new IOException("Unsupported contents");
-            }
-            // The paths will be deleted or written, so nothing else may ever be accepted.
-            return contents.entries().stream().filter(Objects::nonNull)
-                    .filter(entry -> entry.partial() != null && entry.partial().valid()).toList();
-        } catch (IOException | JacksonException e) {
-            LOG.warn("Ignoring the list of incomplete transfers: {}", e.getClass().getSimpleName());
-            return List.of();
-        }
+        // The paths will be deleted or written, so nothing else may ever be accepted.
+        return state.read(contents -> contents.version() == VERSION && contents.entries() != null)
+                .map(contents -> contents.entries().stream().filter(Objects::nonNull)
+                        .filter(entry -> entry.partial() != null && entry.partial().valid()).toList())
+                .orElse(List.of());
     }
 
     /** Distinguishes a process from a later one with the same number. */

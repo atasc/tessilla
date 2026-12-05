@@ -16,9 +16,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,6 +33,10 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static app.tessera.i18n.Texts.tr;
+import static app.tessera.ui.Forms.button;
+import static app.tessera.ui.Forms.buttons;
+import static app.tessera.ui.Forms.title;
+import static app.tessera.ui.Forms.wrapped;
 
 /** Imports hosts from other programs. Nothing is saved until the user has seen and chosen them. */
 final class ImportPane extends BorderPane {
@@ -243,34 +245,5 @@ final class ImportPane extends BorderPane {
         var cancel = button(tr("common.cancel"), "import-cancel", onCancel);
         cancel.setCancelButton(true);
         return cancel;
-    }
-
-    private static HBox buttons(Node... nodes) {
-        var spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        var row = new HBox(8, spacer);
-        row.getChildren().addAll(nodes);
-        return row;
-    }
-
-    private static Button button(String text, String id, Runnable action) {
-        var button = new Button(text);
-        button.setId(id);
-        button.setMinWidth(USE_PREF_SIZE);
-        button.setOnAction(_ -> action.run());
-        return button;
-    }
-
-    private static Label title(String text) {
-        var title = new Label(text);
-        title.getStyleClass().add("page-title");
-        return title;
-    }
-
-    private static Label wrapped(String text) {
-        var label = new Label(text);
-        label.setWrapText(true);
-        label.setMinHeight(USE_PREF_SIZE);
-        return label;
     }
 }

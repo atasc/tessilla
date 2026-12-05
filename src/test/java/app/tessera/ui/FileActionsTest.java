@@ -42,7 +42,6 @@ import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.Callable;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -97,7 +96,7 @@ class FileActionsTest {
             stage.show();
             return null;
         });
-        await("not opened", () -> !pane.folder().isEmpty());
+        Fx.await("not opened", () -> !pane.folder().isEmpty());
         go("files-path", remote);
         awaitNames("cartella", "nota.txt");
     }
@@ -131,7 +130,7 @@ class FileActionsTest {
         assertEquals(remote + "/archivio.tar.gz", answers.initials.getLast());
         assertEquals(List.of("tutto.tgz"), selected());
         fire("files-menu-compress");
-        await("no error", () -> message().equals("Esiste già: " + remote + "/tutto.tgz"));
+        Fx.await("no error", () -> message().equals("Esiste già: " + remote + "/tutto.tgz"));
 
         answers.text = Optional.of("estratto/");
         fire("files-menu-extract");
@@ -139,7 +138,7 @@ class FileActionsTest {
         assertEquals("parola nascosta\n", Files.readString(remote.resolve("estratto/cartella/dentro")));
         select("tutto.tgz");
         fire("files-menu-extract");
-        await("no warning", () -> message().startsWith("Estratto, ma alcuni file esistevano già"));
+        Fx.await("no warning", () -> message().startsWith("Estratto, ma alcuni file esistevano già"));
         Thread.sleep(500);
         assertTrue(Fx.call(this::message).startsWith("Estratto, ma"), "the new list must not clear it");
     }
@@ -149,7 +148,7 @@ class FileActionsTest {
         select("cartella", "nota.txt");
         answers.text = Optional.of("parola");
         fire("files-menu-search");
-        await("no result", () -> pane.lookup("#page-text") != null);
+        Fx.await("no result", () -> pane.lookup("#page-text") != null);
         var text = Fx.call(() -> ((TextArea) pane.lookup("#page-text")).getText());
         assertEquals(List.of("./cartella/dentro:1:parola nascosta", "./nota.txt:1:parola"),
                 text.lines().sorted().toList());
@@ -157,25 +156,25 @@ class FileActionsTest {
         press("page-close");
         answers.text = Optional.of("manca");
         fire("files-menu-search");
-        await("no result", () -> pane.lookup("#page-text") instanceof TextArea area
+        Fx.await("no result", () -> pane.lookup("#page-text") instanceof TextArea area
                 && area.getText().equals("Nessun risultato"));
         press("page-close");
 
         var old = FileTime.from(Instant.ofEpochSecond(1_600_000_000));
         Files.setLastModifiedTime(remote.resolve("nota.txt"), old);
         press("files-refresh");
-        await("the list is old", () -> table().files().getLast().modified().equals(old.toInstant()));
+        Fx.await("the list is old", () -> table().files().getLast().modified().equals(old.toInstant()));
         select("nota.txt");
         fire("files-menu-touch");
-        await("not touched", () -> Files.getLastModifiedTime(remote.resolve("nota.txt")).compareTo(old) > 0);
+        Fx.await("not touched", () -> Files.getLastModifiedTime(remote.resolve("nota.txt")).compareTo(old) > 0);
 
         press("files-wide");
         Files.writeString(local.resolve("uguale"), "parola\n");
         Files.writeString(local.resolve("diverso"), "altro\n");
         go("local-path", local);
-        await("the list is old", () -> table().files().getLast().modified().isAfter(old.toInstant()));
+        Fx.await("the list is old", () -> table().files().getLast().modified().isAfter(old.toInstant()));
         for (var name : List.of("uguale", "diverso")) {
-            await("no local file", () -> pane.local().table().files().stream()
+            Fx.await("no local file", () -> pane.local().table().files().stream()
                     .anyMatch(file -> file.name().equals(name)));
             Fx.call(() -> {
                 pane.local().table().reveal(name);
@@ -184,7 +183,7 @@ class FileActionsTest {
             select("nota.txt");
             int before = answers.shown.size();
             fire("files-menu-checksum");
-            await("no answer", () -> answers.shown.size() > before);
+            Fx.await("no answer", () -> answers.shown.size() > before);
             assertTrue(answers.shown.getLast().startsWith(name.equals("uguale")
                     ? "I due file sono uguali\n" : "I due file sono diversi\n"), answers.shown.getLast());
         }
@@ -202,7 +201,7 @@ class FileActionsTest {
         select("grande");
         answers.text = Optional.of("grande.tgz");
         fire("files-menu-compress");
-        await("not started", () -> partial().isPresent());
+        Fx.await("not started", () -> partial().isPresent());
         assertEquals(1, Fx.call(this::tasks));
         Fx.save(Fx.snapshot(pane), "files-command");
         assertTrue(Fx.call(pane::isBusy));
@@ -223,7 +222,7 @@ class FileActionsTest {
 
         // Closing the files stops it too.
         fire("files-menu-compress");
-        await("not started", () -> partial().isPresent());
+        Fx.await("not started", () -> partial().isPresent());
         Fx.call(() -> {
             pane.close();
             return null;
@@ -301,17 +300,7 @@ class FileActionsTest {
     }
 
     private void awaitNames(String... names) throws Exception {
-        await("not shown: " + List.of(names), () -> table() != null
+        Fx.await("not shown: " + List.of(names), () -> table() != null
                 && table().files().stream().map(RemoteFile::name).toList().equals(List.of(names)));
-    }
-
-    private static void await(String problem, Callable<Boolean> condition) throws Exception {
-        assertTrue(Fx.waitUntil(() -> {
-            try {
-                return Fx.call(condition);
-            } catch (Exception e) {
-                throw new IllegalStateException(e);
-            }
-        }, 15_000), problem);
     }
 }

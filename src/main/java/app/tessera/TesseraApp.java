@@ -21,6 +21,7 @@ import app.tessera.profile.HostShortcuts;
 import app.tessera.profile.ProfileStore;
 import app.tessera.profile.RouteResolver;
 import app.tessera.profile.SessionCatalog;
+import app.tessera.storage.UserDirectories;
 import app.tessera.terminal.TerminalSession;
 import app.tessera.terminal.UserPrompts;
 import app.tessera.settings.Command;
@@ -361,7 +362,7 @@ public final class TesseraApp extends Application {
         hostsWindow = window;
         var hosts = new HostsPane(store, collapsedGroups, hostShortcuts, System.getProperty("user.name"),
                 current -> chooseKey(window, current),
-                () -> chooseTabbyFile(window), vault, Path.of(System.getProperty("user.home")),
+                () -> chooseTabbyFile(window), vault, UserDirectories.home(),
                 () -> showCredentials(owner), () -> settings.colors().custom(),
                 (question, action) -> confirm(window, question, action),
                 profiles -> connect(target -> target.openTabs(profiles.stream().map(sessions::saved).toList())),
@@ -728,7 +729,7 @@ public final class TesseraApp extends Application {
     private Optional<Path> chooseBackupTarget(Stage owner, String name) {
         var chooser = backupChooser(tr("app.exportTitle"));
         chooser.setInitialDirectory(lastFolder.last().orElseGet(
-                () -> DocumentsFolder.find(System.getenv(), Path.of(System.getProperty("user.home")))).toFile());
+                () -> DocumentsFolder.find(System.getenv(), UserDirectories.home())).toFile());
         chooser.setInitialFileName(name);
         var chosen = Optional.ofNullable(chooser.showSaveDialog(owner)).map(File::toPath);
         chosen.ifPresent(lastFolder::rememberFile);
@@ -759,7 +760,7 @@ public final class TesseraApp extends Application {
     private static Optional<Path> chooseKey(Stage owner, String current) {
         var chooser = new FileChooser();
         chooser.setTitle(tr("app.chooseKey"));
-        KeyFolder.of(current, Path.of(System.getProperty("user.home")))
+        KeyFolder.of(current, UserDirectories.home())
                 .ifPresent(folder -> chooser.setInitialDirectory(folder.toFile()));
         return Optional.ofNullable(chooser.showOpenDialog(owner)).map(File::toPath);
     }

@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import static app.tessera.testing.Fx.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -125,7 +126,7 @@ class MultipleWindowsTest implements Windows {
         assertEquals(pid, sessions.get(1).pid());
         assertTrue(alive(sessions.get(1)));
         assertTrue(Fx.call(() -> Focus.isInside(to.frame(pane))), "focus lost");
-        assertTrue(Fx.waitUntil(() -> get(() -> sessions.get(1).size().equals(
+        assertTrue(Fx.waitUntil(() -> Fx.get(() -> sessions.get(1).size().equals(
                 to.frame(pane).terminal().view().getTerminalSize())), 5_000), "PTY not resized");
         type(to, pane, "echo STEP" + step + "'E'ND");
         awaitText(to, pane, "STEP" + step + "END");
@@ -168,7 +169,7 @@ class MultipleWindowsTest implements Windows {
 
         // The button of the ended session must act on the new window.
         type(second, pane, "exit 0");
-        assertTrue(Fx.waitUntil(() -> get(() -> second.frame(pane).lookup(".session-ended") != null), 5_000));
+        assertTrue(Fx.waitUntil(() -> Fx.get(() -> second.frame(pane).lookup(".session-ended") != null), 5_000));
         run(() -> second.frame(pane).lookupAll(".session-ended .button").stream()
                 .map(Button.class::cast).filter(button -> "Chiudi".equals(button.getAccessibleText()))
                 .findFirst().orElseThrow().fire());
@@ -228,11 +229,11 @@ class MultipleWindowsTest implements Windows {
     }
 
     private static void type(WorkspaceView view, PaneId pane, String command) throws Exception {
-        assertTrue(Fx.waitUntil(() -> get(() -> view.frame(pane).terminal().view().sendText(command + "\r")), 5_000));
+        assertTrue(Fx.waitUntil(() -> Fx.get(() -> view.frame(pane).terminal().view().sendText(command + "\r")), 5_000));
     }
 
     private static int count(WorkspaceView view, PaneId pane, String text) {
-        return get(() -> TerminalText.count(view.frame(pane).terminal().view(), text));
+        return Fx.get(() -> TerminalText.count(view.frame(pane).terminal().view(), text));
     }
 
     private static void awaitText(WorkspaceView view, PaneId pane, String text) throws Exception {
@@ -252,21 +253,6 @@ class MultipleWindowsTest implements Windows {
     private static MenuItem get(Callable<List<MenuItem>> items, String text) {
         try {
             return items.call().stream().filter(item -> text.equals(item.getText())).findFirst().orElseThrow();
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static void run(Runnable action) throws Exception {
-        Fx.call(() -> {
-            action.run();
-            return null;
-        });
-    }
-
-    private static <T> T get(Callable<T> action) {
-        try {
-            return Fx.call(action);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

@@ -69,7 +69,7 @@ public final class ClaudeCode {
 
     public static ClaudeCode ofUser(Supplier<Optional<Server>> server) {
         return new ClaudeCode(UserDirectories.state().resolve("claude-mcp.json"), server,
-                () -> find(System.getenv("PATH"), Path.of(System.getProperty("user.home"))));
+                () -> find(System.getenv("PATH"), UserDirectories.home()));
     }
 
     /** Finds the program in the path, then where its installers put it. */
@@ -130,7 +130,7 @@ public final class ClaudeCode {
             var command = command(claude, server.get(), true);
             command.addAll(CHAT_OPTIONS);
             command.addAll(resume);
-            return new ProcessBuilder(command).directory(new File(System.getProperty("user.home"))).start();
+            return new ProcessBuilder(command).directory(UserDirectories.home().toFile()).start();
         }, listener);
     }
 

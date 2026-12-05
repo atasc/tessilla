@@ -34,9 +34,13 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 import static app.tessera.i18n.Texts.tr;
+import static app.tessera.ui.Forms.wrapped;
 
 /** Asks with the windows of the desktop. The safe answer is always the default one. */
 public final class WindowFileDialogs implements FileDialogs {
+
+    /** Where the explanations go to the next line: nothing else bounds them in these dialogs. */
+    private static final double TEXT_WIDTH = 520;
 
     private final Supplier<Stage> owner;
     private final Themes themes;
@@ -169,7 +173,7 @@ public final class WindowFileDialogs implements FileDialogs {
     public Optional<String> askText(String title, String explanation, String initial) {
         var field = new TextField(initial);
         field.setPrefColumnCount(42);
-        var dialog = form(title, tr("common.ok"), new VBox(10, wrapped(explanation), field), field::getText);
+        var dialog = form(title, tr("common.ok"), new VBox(10, wrapped(explanation, TEXT_WIDTH), field), field::getText);
         ((Button) accept(dialog)).disableProperty().bind(field.textProperty().map(String::isBlank));
         dialog.setOnShown(_ -> {
             field.requestFocus();
@@ -215,7 +219,7 @@ public final class WindowFileDialogs implements FileDialogs {
         choice.getItems().setAll(printers.names());
         choice.setValue(printers.usual().isEmpty() ? null : printers.usual());
         var dialog = form(tr("windowFileDialogs.print"), tr("windowFileDialogs.print"),
-                new VBox(10, wrapped(question), choice), choice::getValue);
+                new VBox(10, wrapped(question, TEXT_WIDTH), choice), choice::getValue);
         var accept = (Button) accept(dialog);
         accept.disableProperty().bind(choice.valueProperty().isNull());
         accept.setDefaultButton(false);
@@ -261,14 +265,6 @@ public final class WindowFileDialogs implements FileDialogs {
 
     private static Node accept(Dialog<?> dialog) {
         return dialog.getDialogPane().lookupButton(dialog.getDialogPane().getButtonTypes().getFirst());
-    }
-
-    private static Label wrapped(String text) {
-        var label = new Label(text);
-        label.setWrapText(true);
-        label.setMaxWidth(520);
-        label.setMinHeight(Label.USE_PREF_SIZE);
-        return label;
     }
 
     @Override

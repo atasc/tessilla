@@ -5,8 +5,6 @@ import io.github.vlaaad.ghosttyfx.Terminal;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InterruptedIOException;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Arrays;
@@ -26,7 +24,7 @@ import java.util.function.Consumer;
  * </ul>
  * The screen must read the output from one thread only.
  */
-public final class ProgramOutput implements Terminal {
+public final class ProgramOutput implements DelegatingTerminal {
 
     /** Longer texts are not copied: a program cannot fill the memory. */
     static final int MAX_COPIED_BYTES = 1024 * 1024;
@@ -40,7 +38,7 @@ public final class ProgramOutput implements Terminal {
     private sealed interface Item {
     }
 
-    private record Data(byte[] bytes, int length) implements Item {
+    private record Data(byte[] bytes) implements Item {
     }
 
     private record Failure(IOException problem) implements Item {
@@ -60,36 +58,34 @@ public final class ProgramOutput implements Terminal {
         this.onCopy = onCopy;
     }
 
+    /** Closing it ends its output, and the thread that copies it, after the last bytes. */
+    @Override
+    public Terminal terminal() {
+        return terminal;
+    }
+
     @Override
     public synchronized InputStream output() throws Exception {
         if (!started) {
-            var source = terminal.output();
-            Thread.ofPlatform().daemon().name("tessera-program-output").start(() -> copy(source));
+            BlockStream.copyInto(terminal.output(), "tessera-program-output", new BlockStream.Blocks() {
+                @Override
+                public void arrived(byte[] block) {
+                    items.add(new Data(block));
+                }
+
+                @Override
+                public void end() {
+                    items.add(Signal.END);
+                }
+
+                @Override
+                public void failure(IOException problem) {
+                    items.add(new Failure(problem));
+                }
+            });
             started = true;
         }
         return stream;
-    }
-
-    @Override
-    public OutputStream input() throws Exception {
-        return terminal.input();
-    }
-
-    @Override
-    @SuppressWarnings("deprecation")
-    public void resize(int columns, int rows) throws Exception {
-        terminal.resize(columns, rows);
-    }
-
-    @Override
-    public void resize(int columns, int rows, int widthPx, int heightPx) throws Exception {
-        terminal.resize(columns, rows, widthPx, heightPx);
-    }
-
-    /** Closing the terminal ends its output, and the thread that copies it, after the last bytes. */
-    @Override
-    public void close() throws Exception {
-        terminal.close();
     }
 
     /** The screen handles the mouse until {@link #resumeMouse()}. */
@@ -101,35 +97,10 @@ public final class ProgramOutput implements Terminal {
         items.add(Signal.RESUME);
     }
 
-    private void copy(InputStream source) {
-        var buffer = new byte[16 * 1024];
-        try {
-            while (true) {
-                int count = source.read(buffer);
-                if (count < 0) {
-                    break;
-                }
-                if (count > 0) {
-                    items.add(new Data(buffer.clone(), count));
-                }
-            }
-            items.add(Signal.END);
-        } catch (InterruptedIOException _) {
-            items.add(Signal.END);
-        } catch (IOException e) {
-            items.add(new Failure(e));
-        }
-    }
-
     /** Reads the items in order, and adds the changes of the mouse only between two sequences. */
-    private final class Stream extends InputStream {
+    private final class Stream extends BlockStream {
 
-        private final Queue<byte[]> ready = new ArrayDeque<>();
         private final Queue<Signal> waiting = new ArrayDeque<>();
-        private byte[] current = new byte[0];
-        private int position;
-        private boolean ended;
-        private IOException failure;
 
         private State state = State.TEXT;
         private final StringBuilder parameters = new StringBuilder();
@@ -142,59 +113,11 @@ public final class ProgramOutput implements Terminal {
         private boolean suspended;
 
         @Override
-        public int read() throws IOException {
-            var one = new byte[1];
-            int count = read(one, 0, 1);
-            return count < 0 ? -1 : one[0] & 0xff;
-        }
-
-        @Override
-        public int read(byte[] target, int offset, int length) throws IOException {
-            if (length == 0) {
-                return 0;
-            }
-            while (position >= current.length) {
-                if (!ready.isEmpty()) {
-                    current = ready.remove();
-                    position = 0;
-                    continue;
-                }
-                if (failure != null) {
-                    throw failure;
-                }
-                if (ended) {
-                    return -1;
-                }
-                take();
-            }
-            int count = Math.min(length, current.length - position);
-            System.arraycopy(current, position, target, offset, count);
-            position += count;
-            return count;
-        }
-
-        @Override
-        public int available() {
-            return current.length - position;
-        }
-
-        @Override
-        public void close() {
-            ended = true;
-        }
-
-        private void take() throws IOException {
-            Item item;
-            try {
-                item = items.take();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new InterruptedIOException("Closed");
-            }
-            switch (item) {
-                case Data(var bytes, int length) -> scan(bytes, length);
-                case Failure(var problem) -> failure = problem;
-                case Signal.END -> ended = true;
+        protected void fetch() throws IOException {
+            switch (take(items)) {
+                case Data(var bytes) -> scan(bytes);
+                case Failure(var problem) -> failed(problem);
+                case Signal.END -> ended();
                 case Signal signal -> {
                     waiting.add(signal);
                     flushSignals();
@@ -203,18 +126,18 @@ public final class ProgramOutput implements Terminal {
         }
 
         /** Passes the bytes on. Signals that arrived during a sequence go right after it. */
-        private void scan(byte[] bytes, int length) {
+        private void scan(byte[] bytes) {
             int start = 0;
-            for (int index = 0; index < length; index++) {
+            for (int index = 0; index < bytes.length; index++) {
                 accept(bytes[index] & 0xff);
                 if (!waiting.isEmpty() && isBetweenSequences()) {
-                    ready.add(Arrays.copyOfRange(bytes, start, index + 1));
+                    add(Arrays.copyOfRange(bytes, start, index + 1));
                     start = index + 1;
                     flushSignals();
                 }
             }
-            if (start < length) {
-                ready.add(Arrays.copyOfRange(bytes, start, length));
+            if (start < bytes.length) {
+                add(Arrays.copyOfRange(bytes, start, bytes.length));
             }
         }
 
@@ -231,11 +154,11 @@ public final class ProgramOutput implements Terminal {
                 if (signal == Signal.SUSPEND && !suspended && mouseMode != 0) {
                     suspended = true;
                     // Resetting one of the modes stops the mouse, whichever was set.
-                    ready.add("\033[?1000l".getBytes(StandardCharsets.US_ASCII));
+                    add("\033[?1000l".getBytes(StandardCharsets.US_ASCII));
                 } else if (signal == Signal.RESUME && suspended) {
                     suspended = false;
                     if (mouseMode != 0) {
-                        ready.add(("\033[?" + mouseMode + "h").getBytes(StandardCharsets.US_ASCII));
+                        add(("\033[?" + mouseMode + "h").getBytes(StandardCharsets.US_ASCII));
                     }
                 }
             }

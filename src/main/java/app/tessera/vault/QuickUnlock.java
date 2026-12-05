@@ -1,16 +1,11 @@
 package app.tessera.vault;
 
-import app.tessera.storage.PrivateFile;
+import app.tessera.storage.JsonStateFile;
 import app.tessera.storage.UserDirectories;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.SerializationFeature;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -49,15 +44,9 @@ public final class QuickUnlock {
     private record Contents(int version, boolean enabled) {
     }
 
-    private final JsonMapper json = JsonMapper.builder()
-            .enable(SerializationFeature.INDENT_OUTPUT)
-            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-            .build();
+    private final JsonStateFile<Contents> state;
     private final Vault vault;
     private final FingerprintReader reader;
-    /** Null to keep the choice only while Tessera runs. */
-    private final Path file;
     private final List<Consumer<Status>> listeners = new CopyOnWriteArrayList<>();
     private boolean enabled;
     private int failures;
@@ -71,7 +60,7 @@ public final class QuickUnlock {
     public QuickUnlock(Vault vault, FingerprintReader reader, Path file) {
         this.vault = vault;
         this.reader = reader;
-        this.file = file;
+        state = new JsonStateFile<>(file, Contents.class, MAX_FILE_BYTES, LOG, "the quick unlock choice");
         enabled = load();
         vault.setQuickUnlock(enabled);
         // A vault opened in any way starts again with all the tries.
@@ -217,32 +206,11 @@ public final class QuickUnlock {
     }
 
     private boolean load() {
-        if (file == null || !Files.exists(file)) {
-            return false;
-        }
-        try {
-            if (Files.size(file) > MAX_FILE_BYTES) {
-                throw new IOException("File too large");
-            }
-            var contents = json.readValue(Files.readAllBytes(file), Contents.class);
-            if (contents == null || contents.version() != VERSION) {
-                throw new IOException("Unsupported version or contents");
-            }
-            return contents.enabled();
-        } catch (IOException | JacksonException | IllegalArgumentException e) {
-            LOG.warn("Ignoring the quick unlock choice: {}", e.getClass().getSimpleName());
-            return false;
-        }
+        return state.read(contents -> contents.version() == VERSION)
+                .map(Contents::enabled).orElse(false);
     }
 
     private void save() {
-        if (file == null) {
-            return;
-        }
-        try {
-            PrivateFile.replace(file, json.writeValueAsBytes(new Contents(VERSION, enabled)));
-        } catch (IOException e) {
-            LOG.warn("Could not save the quick unlock choice: {}", e.getClass().getSimpleName());
-        }
+        state.write(new Contents(VERSION, enabled));
     }
 }

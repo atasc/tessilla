@@ -11,6 +11,7 @@ import app.tessera.ssh.SshHost;
 import app.tessera.ssh.SshRoute;
 import app.tessera.ssh.SshSession;
 import app.tessera.ssh.SshSetup;
+import app.tessera.storage.UserDirectories;
 import app.tessera.terminal.LocalTerminal;
 import app.tessera.terminal.TerminalSession;
 import app.tessera.terminal.UserPrompts;
@@ -425,7 +426,7 @@ public final class TesseraTools implements AutoCloseable {
     private static SshSession.Result runLocally(String command, String cwd, String stdin, Duration timeout)
             throws IOException, InterruptedException {
         var builder = new ProcessBuilder("/bin/sh", "-c", command);
-        builder.directory(Path.of(cwd.isEmpty() ? System.getProperty("user.home") : expand(cwd)).toFile());
+        builder.directory(cwd.isEmpty() ? UserDirectories.home().toFile() : Path.of(expand(cwd)).toFile());
         var process = builder.start();
         var output = new ByteArrayOutputStream();
         var errors = new ByteArrayOutputStream();
@@ -1077,11 +1078,7 @@ public final class TesseraTools implements AutoCloseable {
     }
 
     private static String expand(String path) {
-        var text = path.strip();
-        if (text.equals("~")) {
-            return System.getProperty("user.home");
-        }
-        return text.startsWith("~/") ? System.getProperty("user.home") + text.substring(1) : text;
+        return UserDirectories.expandTilde(path.strip());
     }
 
     // --- Terminals for the user ---

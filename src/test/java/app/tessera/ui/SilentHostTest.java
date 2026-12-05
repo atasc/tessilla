@@ -27,11 +27,13 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static app.tessera.testing.Fx.await;
+import static app.tessera.testing.Fx.get;
+import static app.tessera.testing.Fx.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -195,24 +197,5 @@ class SilentHostTest {
         return terminal().lookupAll(".session-ended .button").stream().map(Button.class::cast)
                 .filter(button -> text.equals(button.getText()) || text.equals(button.getAccessibleText()))
                 .findFirst().orElseThrow();
-    }
-
-    private static void await(String problem, long millis, Callable<Boolean> condition) throws Exception {
-        assertTrue(Fx.waitUntil(() -> get(condition), millis), problem);
-    }
-
-    private static void run(Runnable action) throws Exception {
-        Fx.call(() -> {
-            action.run();
-            return null;
-        });
-    }
-
-    private static <T> T get(Callable<T> action) {
-        try {
-            return Fx.call(action);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
     }
 }
