@@ -1,105 +1,127 @@
 # Tessera
 
-Gestore di terminali locali e SSH in JavaFX, con Java 27 e Gradle.
+A terminal and SSH manager for the desktop, written in Java 27 with JavaFX.
 
-Gestisce terminali locali e SSH in tab e split, che si possono riorganizzare trascinandoli. Accanto a
-un terminale SSH si possono gestire i file remoti, caricarli e scaricarli con SFTP o SCP, e inoltrare porte
-(locali, remote e SOCKS). Più terminali sullo stesso host possono usare una sola connessione. Pannelli
-e tab si possono spostare in altre finestre senza interrompere le sessioni.
+Tessera keeps local shells and SSH sessions in tabs and splits that you rearrange by dragging them,
+in one window or in several. Beside an SSH terminal it opens a file manager for the remote host, so
+you can browse, edit and transfer files over SFTP or SCP while you work in the shell. Saved hosts
+keep their credentials in an encrypted vault, their forwarded ports, their colors and the command
+that each new terminal starts with.
 
-Il gestore file mostra i file locali accanto a quelli remoti. Può copiare più file insieme, riprendere i
-trasferimenti, modificare testi e permessi sul server, e confrontare e sincronizzare le cartelle. Per ogni host si può scegliere un comando
-iniziale per il terminale e, con SCP, la shell che gestisce i file: per esempio `sudo su -`.
+The terminal itself is [Ghostty](https://ghostty.org), embedded through
+[GhosttyFX](https://github.com/vlaaad/ghosttyfx): programs that use the mouse, OSC sequences, links
+and the clipboard behave as they do in a native terminal.
 
-Gli host SSH si possono salvare, oppure importare da `~/.ssh/config` e da Tabby. Password e passphrase stanno in un vault cifrato, protetto da una password
-principale che non si può recuperare. Preferenze, host e vault si possono esportare in un solo file e
-importare su un altro computer. Scorciatoie e prossime tappe sono nel
-[piano di sviluppo](docs/PIANO.md).
+Tessera is still before its first release: it is used every day on Linux, and everything below works,
+but the version number is going to keep moving.
 
-## Claude e altri assistenti (MCP)
+## What it does
 
-Tessera può fare da server [MCP](https://modelcontextprotocol.io): Claude apre connessioni agli host
-salvati, esegue comandi, usa shell interattive e legge, modifica e trasferisce file, con le credenziali
-del vault. Chiavi degli host, password e conferme vengono chieste in Tessera.
+**Terminals, tabs and panes.** Split in four directions, drag a pane next to another or onto another
+tab, move a pane or a tab to another window — the session is never restarted. Panes and tabs can be
+renamed, maximized and reached with the keyboard; every shortcut can be changed. Closing the last tab
+leaves a new local terminal, so a window is not lost by closing what is in it. The layout is restored
+at the next start.
 
-Il modo più semplice è chattare con Claude dentro Tessera: il pulsante **✦** accanto alle schede (o
-`Ctrl+Shift+B`) apre un pannello di chat a destra dei terminali, già collegato a Tessera. Claude mostra
-gli strumenti che usa e chiede nel pannello prima di eseguire comandi, con **Consenti**, **Consenti
-sempre** o **Rifiuta**; **Interrompi** lo ferma. Con **↑** e **↓** nel campo di testo ritrovi i messaggi
-già inviati, anche dopo un riavvio, per mandarli di nuovo con qualche modifica; lo stesso fa **Modifica e
-invia di nuovo** nel menu di un tuo messaggio. Può sapere quale scheda stai guardando, e il pulsante
-con il terminale apre Claude Code in una scheda, con tutte le sue funzioni. Se il server è spento,
-Tessera propone di attivarlo. Serve Claude Code installato (`curl -fsSL https://claude.ai/install.sh |
-bash`); se non hai ancora fatto l'accesso, o è scaduto, il pannello lo dice e **Accedi a Claude** apre
-una scheda con `claude auth login`: confermato l'accesso nel browser, la scheda si chiude e il messaggio
-riparte da solo.
+**SSH.** Agent, keys, passwords and interactive logins with MFA; `known_hosts` with the usual checks;
+one jump host per connection; reconnection after a drop. Terminals on the same host share one
+connection unless you turn that off, so a split does not ask to log in again. Ports are forwarded
+locally, remotely or dynamically (SOCKS), saved per host or opened while you work.
 
-Per usare Tessera da un Claude Code aperto altrove:
+**Saved hosts.** Groups, search, favorites and recent connections, plus quick connect with
+`user@host:port`. A menu beside the tabs connects to a saved host without opening the list. Hosts can
+be imported from `~/.ssh/config` and from [Tabby](https://github.com/Eugeny/tabby), vault included.
 
-1. In Tessera apri **Impostazioni → Claude**, attiva il server e salva.
-2. Premi **Copia il comando** ed eseguilo nel terminale. Il comando ha questa forma:
+**Files.** Local and remote files side by side, with SFTP or with SCP through a shell of your choice
+(`sudo su -`, for example). Copy many files at once, resume interrupted transfers, edit remote text
+and permissions, compare and synchronize folders, browse both sides together, open files in your own
+editor and follow everything in the operation log.
+
+**Vault.** Passwords and passphrases are encrypted with AES-256-GCM, with a key derived from a master
+password with Argon2id. The vault locks by hand, after a while without using Tessera and when Tessera
+closes; it can also be unlocked with a fingerprint. Settings, hosts and the vault are exported in one
+file and imported on another computer; the preferences alone can be kept in sync through a WebDAV
+server.
+
+**Appearance and language.** Light and dark themes, color schemes for the terminals and a scheme of
+its own for each host. The interface is in Italian and in English, and follows the language of the
+system.
+
+## Claude and other assistants (MCP)
+
+Tessera can act as an [MCP](https://modelcontextprotocol.io) server: an assistant opens connections to
+the saved hosts, runs commands, uses interactive shells, and reads, edits and transfers files, with the
+credentials of the vault. Host keys, passwords and confirmations are always asked for inside Tessera,
+never through the assistant.
+
+The simplest way is to chat with Claude inside Tessera: the **✦** button beside the tabs (or
+`Ctrl+Shift+B`) opens a panel next to the terminals, already connected to Tessera. Claude shows the
+tools it uses and asks in the panel before running a command, with **Allow**, **Always allow** or
+**Deny**. It needs [Claude Code](https://claude.com/claude-code) installed; if you are not signed in,
+the panel says so and offers to sign in in a tab.
+
+To use Tessera from a Claude Code running elsewhere:
+
+1. Open **Settings → Claude**, turn the server on and save.
+2. Press **Copy the command** and run it in a terminal:
 
    ```bash
    claude mcp add --transport http --scope user tessera http://127.0.0.1:47821/mcp --header "Authorization: Bearer <token>"
    ```
 
-3. In Claude Code, `/mcp` mostra gli strumenti di Tessera. Tessera deve essere aperto.
+3. In Claude Code, `/mcp` lists the tools of Tessera. Tessera must be open.
 
-Per vedere cosa fa Claude mentre lo fa, premi **Mostra attività** nella stessa scheda: ogni strumento
-usato compare con argomenti, durata ed esito, insieme ai client collegati e alle richieste rifiutate.
-L'attività viene scritta anche in `~/.local/state/tessera/mcp-activity.log`, leggibile solo da te e
-seguibile con `tail -f`. Il contenuto dei file scritti o modificati non viene registrato, solo la lunghezza.
+The server listens on the loopback address only. The token gives access to every saved host: keep it
+secret, and make a new one from the same tab when you need to. **Show activity** lists every tool that
+was used, with its arguments, duration and outcome; the same goes to
+`~/.local/state/tessera/mcp-activity.log`. Clients that only speak `stdio`, like Claude Desktop, can
+reach it through a bridge such as `npx mcp-remote`.
 
-Per i client che supportano solo `stdio`, come Claude Desktop, si può usare un ponte come
-`npx mcp-remote http://127.0.0.1:47821/mcp --header "Authorization: Bearer <token>"`. Il token dà accesso a
-tutti gli host: tienilo segreto, e generane uno nuovo dalla stessa scheda se serve. Dettagli in M11 nel
-[piano](docs/PIANO.md).
+## Requirements
 
-## Requisiti
+- Linux x86_64. The packaging tasks for macOS and Windows exist, but are not tested yet
+- JDK 27, with `JAVA_HOME` set
+- The `./gradlew` wrapper; a Gradle installation is not needed
+- Xvfb to run the tests (`sudo apt install xvfb`)
 
-- Linux x86_64
-- JDK 27, con `JAVA_HOME` impostata
-- Il wrapper `./gradlew` (non serve un Gradle di sistema)
-- Xvfb per i test (`sudo apt install xvfb`)
-
-## Comandi
+## Building and running
 
 ```bash
 ./gradlew build
 ```
 
-I test aprono le loro finestre su uno schermo invisibile (Xvfb), quindi non prendono il focus. Per
-vederle sul desktop aggiungi `-PtestDisplay=desktop`. Per eseguire solo alcuni test:
+```bash
+./gradlew run
+```
+
+The tests open their windows on an invisible screen (Xvfb), so they never take the focus. Add
+`-PtestDisplay=desktop` to watch them, or run some of them only:
 
 ```bash
 ./gradlew test --tests '*SettingsTabsTest'
 ```
 
-Per avviare Tessera:
+From VS Code, open the project folder and start the **Tessera** configuration with `F5`: before each
+start, Gradle writes the Java options it needs in `build/ide/java.args`.
 
-```bash
-./gradlew run
-```
-
-Da VS Code, apri la cartella del progetto e avvia la configurazione **Tessera** con `F5`. Prima di ogni
-avvio, Gradle scrive in `build/ide/java.args` le opzioni di Java necessarie.
-
-Per creare un pacchetto `.deb` di prova, in `build/distributions`:
+A `.deb` package, in `build/distributions`:
 
 ```bash
 ./gradlew packageDeb
 ```
 
-Il pacchetto include il JDK 27 usato per la build; per sceglierne un altro aggiungi
-`-PruntimeJdk=/percorso/del/jdk`. **Prima di distribuirlo**, leggi i punti ancora aperti in M5 nel
-[piano](docs/PIANO.md).
+It includes the JDK used for the build; `-PruntimeJdk=/path/to/jdk` chooses another one. The package
+is made for Ubuntu 24.04 and Linux Mint 22; M5 in the plan lists what is still open about it.
 
-La cartella `tabby/` contiene i sorgenti di Tabby, solo per consultazione: non fa parte della build
-ed è esclusa da Git.
+## Documentation
 
-## Licenza
+[`docs/PIANO.md`](docs/PIANO.md) is the development plan: decisions, architecture, what each milestone
+covers, the shortcuts and what is still open. It is written in Italian.
+
+## License
 
 Copyright 2026 Andrea Tasca.
 
-Tessera è distribuito con licenza [Apache 2.0](LICENSE); vedi anche [NOTICE](NOTICE). Le librerie
-usate mantengono le proprie licenze.
+Tessera is released under the [Apache License 2.0](LICENSE); see also [NOTICE](NOTICE). The libraries
+it uses keep their own licenses, whose copies are in `packaging/licenses` and in the packages that the
+build produces.
