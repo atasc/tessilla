@@ -692,7 +692,10 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         var generic = current.view.getTitle();
         current.view.titleProperty().subscribe(text -> {
             if (current == run) {
-                title.set(text == null || text.isBlank() || text.equals(generic) ? factory.title() : text.strip());
+                // A connection keeps the name it has in the list: only a shell without one
+                // takes the title from the program.
+                var program = text == null || text.isBlank() || text.equals(generic) ? "" : text.strip();
+                title.set(factory.title().isEmpty() ? program : factory.title());
             }
         });
         installMenu(current.view);
