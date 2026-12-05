@@ -6,8 +6,9 @@ Dimensioni: **33.483 righe** in `src/main/java` (215 file), **21.788 righe** in 
 
 Stato di partenza verificato: `./gradlew compileJava compileTestJava` passa.
 
-> **Fatto il 05/12/2026:** C1, M1, O1, O2, D1 e D9. 756 test, 0 fallimenti (2 salti ambientali:
-> `zsh` e `fish` non installati). Restano aperte D2, D3, D4, D5, D6, D7, D8, D10, M2 e M3.
+> **Fatto il 05/12/2026:** C1, M1, O1, O2, D1, D2, D6, D7, D8, D9 e D10, sul ramo
+> `claude/code-cleanup`. 757 test, 0 fallimenti (2 salti ambientali: `zsh` e `fish` non installati).
+> Restano aperte **D3**, **D4**, **D5** (i tre interventi strutturali) e le due decisioni, **M2** e **M3**.
 
 ## Quadro d'insieme
 
@@ -55,7 +56,7 @@ i pulsanti con icona) con `button`, `wrapped(text)`, `wrapped(text, maxWidth)`, 
 moduli. È il cambiamento con il miglior rapporto fra beneficio e rischio: sono metodi puri di
 costruzione, senza stato, e i test della UI li coprono già indirettamente.
 
-### D2 · `attempt(Action)` in `CloudPane` e `HostsPane`
+### D2 · ✅ *fatto* — `attempt(Action)` in `CloudPane` e `HostsPane`
 
 `CloudPane.java:214-228` e `HostsPane.java:471-485`: interfaccia `Action` e metodo `attempt` identici,
 cambiano solo il messaggio di log e la chiave i18n.
@@ -146,7 +147,7 @@ e interruzione, che è la parte delicata.
 **Proposta.** Un'interfaccia `DelegatingTerminal` con metodi `default` che delegano a un
 `terminal()` astratto. ~20 righe in meno. Da fare insieme a D4, che tocca gli stessi file.
 
-### D6 · Espansione della tilde scritta quattro volte
+### D6 · ✅ *fatto* — Espansione della tilde scritta quattro volte
 
 `System.getProperty("user.home")` compare **15 volte** e la logica di `~` è scritta quattro volte, con
 semantiche che **già divergono**:
@@ -164,7 +165,7 @@ semantiche che **già divergono**:
 **Proposta.** `UserDirectories.home()` e `UserDirectories.expandTilde(String)`, usati da tutti e
 quattro. Poche righe risparmiate, ma una regola sola invece di quattro che possono separarsi ancora.
 
-### D7 · `findExisting` identico nelle due implementazioni di `FileSource`
+### D7 · ✅ *fatto* — `findExisting` identico nelle due implementazioni di `FileSource`
 
 `SftpFiles.java:100-106` e `ShellFiles.java:274-280`: lo stesso ciclo di suddivisione in blocchi, cambia
 solo il nome della costante (`MAX_REQUESTS` / `MAX_NAMES`).
@@ -172,7 +173,7 @@ solo il nome della costante (`MAX_REQUESTS` / `MAX_NAMES`).
 **Proposta.** Metodo `default` in `FileSource`, con la dimensione del blocco come metodo da
 implementare. ~8 righe in meno.
 
-### D8 · Raggruppamento degli host per gruppo, scritto due volte
+### D8 · ✅ *fatto* — Raggruppamento degli host per gruppo, scritto due volte
 
 `HostsPane.java:231` e `ConnectionsMenu.java:72` fanno lo stesso
 `computeIfAbsent(host.group().toLowerCase(Locale.ROOT), …)` seguito da `getFirst().group()` per il nome
@@ -195,7 +196,7 @@ Sono involucri intorno a `Fx.call`, e `Fx` è già la classe fatta per questo.
 nei test**, e un comportamento uniforme su timeout e gestione delle eccezioni (oggi ogni copia
 decide da sé se avvolgere in `IllegalStateException`).
 
-### D10 · Opzioni di `jpackage` ripetute in `build.gradle`
+### D10 · ✅ *fatto* — Opzioni di `jpackage` ripetute in `build.gradle`
 
 Per Windows c'è già la chiusura `windowsOptions(type)` (riga 457), ma `packageDeb` (riga 313) e
 `packageMac` (riga 376) ripetono lo stesso blocco: la risoluzione di `runtimeJdk` (tre volte
