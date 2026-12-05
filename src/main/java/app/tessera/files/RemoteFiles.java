@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -38,8 +39,28 @@ public interface RemoteFiles extends AutoCloseable {
     /**
      * Returns which of the names exist in a folder, in the same order, as {@link #find} would. They are
      * checked together, because waiting for one answer at a time takes seconds on a distant server.
+     * An implementation builds the answer with {@link #inGroups}.
      */
     List<String> findExisting(String folder, List<String> names) throws IOException;
+
+    /** Looks for one group of names, and adds the ones that exist to {@code existing}, in order. */
+    @FunctionalInterface
+    interface Group {
+        void find(List<String> names, List<String> existing) throws IOException;
+    }
+
+    /**
+     * Asks about the names in groups of at most {@code together} and collects the answers. Every way
+     * of reaching a server asks about several names at once, but each has its own limit: SFTP counts
+     * the requests it leaves unanswered, a shell the length of the command.
+     */
+    static List<String> inGroups(int together, List<String> names, Group group) throws IOException {
+        var existing = new ArrayList<String>();
+        for (int start = 0; start < names.size(); start += together) {
+            group.find(names.subList(start, Math.min(names.size(), start + together)), existing);
+        }
+        return existing;
+    }
 
     void makeFolder(String path) throws IOException;
 

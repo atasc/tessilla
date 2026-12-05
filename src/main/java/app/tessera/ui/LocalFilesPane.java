@@ -5,6 +5,7 @@ import app.tessera.files.LocalFile;
 import app.tessera.files.LocalFiles;
 import app.tessera.files.OperationLog;
 import app.tessera.files.Places.Favorites;
+import app.tessera.storage.UserDirectories;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -261,14 +262,13 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
     }
 
     private static Path home() {
-        return Path.of(System.getProperty("user.home"));
+        return UserDirectories.home();
     }
 
     private void openTyped() {
         var text = path.getText().strip();
         try {
-            var typed = Path.of(text.equals("~") || text.startsWith("~/")
-                    ? System.getProperty("user.home") + text.substring(1) : text);
+            var typed = Path.of(UserDirectories.expandTilde(text));
             navigate(folder == null ? typed : folder.resolve(typed));
         } catch (InvalidPathException _) {
             onMessage.accept(tr("localFilesPane.badPath"));

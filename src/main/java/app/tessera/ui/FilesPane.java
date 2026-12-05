@@ -13,6 +13,7 @@ import app.tessera.files.Transfer;
 import app.tessera.files.Transfer.Conflict;
 import app.tessera.files.TransferQueue;
 import app.tessera.settings.EditorSettings.Editor;
+import app.tessera.storage.UserDirectories;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -376,7 +377,7 @@ final class FilesPane extends VBox implements AutoCloseable {
 
     /** The local folder used last time with this host, or the home folder. */
     private Path startFolder() {
-        var home = Path.of(System.getProperty("user.home"));
+        var home = UserDirectories.home();
         try {
             return tools.places().lastLocal(host).map(Path::of).filter(Path::isAbsolute).orElse(home);
         } catch (IOException | InvalidPathException e) {

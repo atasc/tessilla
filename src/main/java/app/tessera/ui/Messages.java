@@ -3,6 +3,11 @@ package app.tessera.ui;
 import javafx.scene.control.Label;
 import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
+import org.slf4j.Logger;
+
+import java.io.IOException;
+
+import static app.tessera.i18n.Texts.tr;
 
 /**
  * Messages in a colored box with an icon, so that the outcome of an action is easy to notice.
@@ -27,7 +32,42 @@ final class Messages {
         }
     }
 
+    /** An action that saves, and can fail because of what the user typed or of the file system. */
+    @FunctionalInterface
+    interface Saving {
+        void run() throws IOException;
+    }
+
+    /** Runs a {@link Saving} action and shows what it could not do. See {@link #attempts}. */
+    @FunctionalInterface
+    interface Attempt {
+        void run(Saving action);
+    }
+
     private Messages() {
+    }
+
+    /**
+     * Returns how a pane runs the actions that save: the label shows what went wrong instead of the
+     * failure reaching the handler of the event, which would leave the pane doing nothing without
+     * saying why. What the user typed is reported as it is; a refusal of the file system also goes
+     * in the log, because it is not the user's fault and they cannot correct it.
+     *
+     * @param problem  what the log says when the file system refuses
+     * @param notSaved key of the text for the same case, filled with the message of the failure
+     */
+    static Attempt attempts(Label error, Logger log, String problem, String notSaved) {
+        return action -> {
+            error.setText("");
+            try {
+                action.run();
+            } catch (IllegalArgumentException e) {
+                error.setText(e.getMessage());
+            } catch (IOException e) {
+                log.warn(problem, e);
+                error.setText(tr(notSaved, e.getMessage()));
+            }
+        };
     }
 
     /** Makes the label a message of the given kind. */

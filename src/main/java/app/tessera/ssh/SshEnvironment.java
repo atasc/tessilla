@@ -1,5 +1,6 @@
 package app.tessera.ssh;
 
+import app.tessera.storage.UserDirectories;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +22,7 @@ public record SshEnvironment(KnownHosts knownHosts, Optional<Path> agentSocket, 
 
     /** Uses the same files and agent as OpenSSH. */
     public static SshEnvironment ofUser() {
-        var directory = Path.of(System.getProperty("user.home"), ".ssh");
+        var directory = UserDirectories.home().resolve(".ssh");
         var socket = Optional.ofNullable(System.getenv("SSH_AUTH_SOCK")).filter(path -> !path.isBlank()).map(Path::of);
         return new SshEnvironment(
                 new KnownHosts(directory.resolve("known_hosts"), List.of(Path.of("/etc/ssh/ssh_known_hosts"))),
