@@ -6,9 +6,9 @@ Dimensioni: **33.483 righe** in `src/main/java` (215 file), **21.788 righe** in 
 
 Stato di partenza verificato: `./gradlew compileJava compileTestJava` passa.
 
-> **Fatto il 05/12/2026:** C1, M1, O1, O2, D1, D2, D6, D7, D8, D9 e D10, sul ramo
-> `claude/code-cleanup`. 757 test, 0 fallimenti (2 salti ambientali: `zsh` e `fish` non installati).
-> Restano aperte **D3**, **D4**, **D5** (i tre interventi strutturali) e le due decisioni, **M2** e **M3**.
+> **Fatto il 05/12/2026:** tutte le voci D, C1, M1, O1 e O2, sul ramo `claude/code-cleanup`.
+> 757 test, 0 fallimenti (2 salti ambientali: `zsh` e `fish` non installati).
+> Restano solo le due decisioni, **M2** e **M3**, e la segnalazione **O4**, che non raccomando.
 
 ## Quadro d'insieme
 
@@ -64,7 +64,7 @@ cambiano solo il messaggio di log e la chiave i18n.
 **Proposta.** Spostare in `Forms` (o in `Messages`) come
 `attempt(Label error, String logMessage, String key, Action action)`. ~13 righe in meno.
 
-### D3 · Il modello «file JSON con versione» ripetuto in 8 classi
+### D3 · ✅ *fatto* — Il modello «file JSON con versione» ripetuto in 8 classi
 
 `CollapsedGroups`, `HostShortcuts`, `LastFolder`, `Places`, `PartialFiles`, `QuickUnlock`,
 `LayoutStore` (e in parte `ProfileStore`) hanno tutte la stessa struttura:
@@ -126,7 +126,7 @@ controlli i token in eccesso. Sei di questi `JsonMapper` sono inoltre campi **di
   dimensione, lettura, controllo della versione, log e `PrivateFile.replace`. Toglie circa **100-120
   righe** e rende impossibile dimenticare un controllo in una classe nuova.
 
-### D4 · La coda fra output e schermo, scritta due volte
+### D4 · ✅ *fatto* — La coda fra output e schermo, scritta due volte
 
 `ProgramOutput.Stream` (`ProgramOutput.java:125-200`) e `SudoPasswordOffer.Output`
 (`SudoPasswordOffer.java:175-240`) sono la stessa macchina, scritta due volte: l'interfaccia sealed
@@ -139,7 +139,7 @@ controlli i token in eccesso. Sei di questi `JsonMapper` sono inoltre campi **di
 passaggio. Circa **55 righe in meno**, e soprattutto un solo posto dove sta la logica di terminazione
 e interruzione, che è la parte delicata.
 
-### D5 · Delega di `Terminal` ripetuta
+### D5 · ✅ *fatto* — Delega di `Terminal` ripetuta
 
 `FinalMessage.java:38-55` e `ProgramOutput.java:74-91` ripetono le stesse quattro deleghe
 (`input()`, `resize` nelle due forme, `close()`).
