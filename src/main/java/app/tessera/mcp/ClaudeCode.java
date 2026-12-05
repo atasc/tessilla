@@ -107,7 +107,12 @@ public final class ClaudeCode {
         if (running.isPresent()) {
             var file = panel ? panelConfigFile() : configFile;
             writeConfig(file, running.get().url(), panel ? running.get().panelToken() : running.get().token());
-            command.addAll(List.of("--mcp-config", file.toString(), "--append-system-prompt", CONTEXT));
+            // Only the server of Tessera: without this, Claude Code also starts every MCP server in
+            // the configuration of the user. Each one is a program of its own, and some are heavy:
+            // on the computer of the author they added about 400 MiB to each conversation, one of
+            // them by starting a browser. The panel is here to work on the hosts of Tessera.
+            command.addAll(List.of("--mcp-config", file.toString(), "--strict-mcp-config",
+                    "--append-system-prompt", CONTEXT));
         }
         return command;
     }

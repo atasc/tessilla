@@ -50,7 +50,7 @@ class ClaudeCodeTest {
         var claude = new ClaudeCode(config, () -> Optional.of(SERVER), Optional::empty);
         var command = claude.command(Path.of("/usr/bin/claude"), Optional.of(SERVER));
 
-        assertEquals(List.of("/usr/bin/claude", "--mcp-config", config.toString(),
+        assertEquals(List.of("/usr/bin/claude", "--mcp-config", config.toString(), "--strict-mcp-config",
                 "--append-system-prompt", ClaudeCode.CONTEXT), command);
         assertFalse(String.join(" ", command).contains(TOKEN));
         var written = McpProtocol.JSON.readTree(Files.readString(config)).path("mcpServers").path("tessera");
@@ -84,7 +84,8 @@ class ClaudeCodeTest {
             var output = new ByteArrayOutputStream();
             session.output().transferTo(output);
             var text = output.toString(UTF_8);
-            assertTrue(text.contains("--mcp-config|" + config + "|--append-system-prompt|"), text);
+            assertTrue(text.contains("--mcp-config|" + config + "|--strict-mcp-config|--append-system-prompt|"),
+                    text);
             assertTrue(text.contains("fine"), text);
         }
     }
