@@ -236,6 +236,21 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         }
     }
 
+    /**
+     * Types a command and runs it, where the session is open. Unlike what the user types, it leaves
+     * the keyboard where it is: the same command goes to every terminal, and only one has the focus.
+     *
+     * @return whether the terminal took it
+     */
+    boolean sendCommand(String command) {
+        return acceptsCommand() && run.view.sendText(command + "\r");
+    }
+
+    /** Whether a command typed now would reach the program. */
+    boolean acceptsCommand() {
+        return acceptsInput();
+    }
+
     /** Types a text, which must have no control characters, and shows the terminal. */
     private boolean insert(String text) {
         if (!acceptsInput() || !run.view.sendText(text)) {

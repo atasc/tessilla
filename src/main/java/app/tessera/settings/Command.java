@@ -12,6 +12,7 @@ public enum Command {
     FILE_MANAGER("command.fileManager", "Ctrl+Shift+D"),
     COPY("command.copy", "Ctrl+Shift+C"),
     PASTE("command.paste", "Ctrl+Shift+V"),
+    RUN_ON_ALL("command.runOnAll", "Ctrl+Shift+X"),
     NEW_WINDOW("command.newWindow", "Ctrl+Shift+I"),
     MOVE_TO_NEW_WINDOW("command.moveToNewWindow", "Ctrl+Shift+J"),
     MOVE_TO_NEW_TAB("command.moveToNewTab", "Ctrl+Shift+N"),

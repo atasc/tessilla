@@ -47,6 +47,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -563,6 +564,33 @@ class WorkspaceViewTest {
         sendLine(panes.get(0), "exit 0");
         assertTrue(Fx.waitUntil(() -> get(() -> view.frame(panes.get(0)).lookup(".session-ended") != null), 5_000));
         assertFocused(panes.get(1));
+    }
+
+    @Test
+    void runsOneCommandInEveryTerminal() throws Exception {
+        var pane = focused();
+        // With one terminal only there is nothing to send around.
+        assertTrue(Fx.call(() -> item(view.terminalMenu(pane), "Esegui su tutti i terminali…").isDisable()));
+
+        split(Side.RIGHT);
+        run(view::newTab);
+        awaitSessions(3);
+        var panes = Fx.call(() -> view.workspace().panes().toList());
+        var asked = new ArrayList<String>();
+        run(() -> view.setTextPrompt((_, explanation, _) -> {
+            asked.add(explanation);
+            return Optional.of("echo ovunque");
+        }));
+        var focused = focusedNow();
+
+        run(view::runOnAllTerminals);
+        for (var each : panes) {
+            // The command that was typed, and what it printed.
+            assertTrue(Fx.waitUntil(() -> occurrences(each, "ovunque") >= 2, 5_000), "pane " + each);
+        }
+        assertEquals(List.of("Il comando viene scritto ed eseguito nei 3 terminali aperti in questa "
+                + "finestra, compresi i pannelli degli altri tab."), asked);
+        assertEquals(focused, focusedNow(), "the keyboard must not move");
     }
 
     @Test

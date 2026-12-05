@@ -78,6 +78,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     private FileTools fileTools;
     /** Null if there can be only one window. */
     private Windows windows;
+    private TextPrompt textPrompt;
     private TabId previewed;
     private ContextMenu openMenu;
     /** Whether the current click closed a menu, so nothing else may receive any part of it. */
@@ -240,6 +241,38 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     /** Lets panes and tabs move to other windows. */
     public void setWindows(Windows newWindows) {
         windows = newWindows;
+    }
+
+    /** Asks the user for one line of text, like the command to run in every terminal. */
+    @FunctionalInterface
+    public interface TextPrompt {
+
+        /** @return what the user wrote, or empty if they gave up */
+        Optional<String> ask(String title, String explanation, String initial);
+    }
+
+    /** Without it, the commands that need an answer from the user do nothing. */
+    public void setTextPrompt(TextPrompt prompt) {
+        textPrompt = prompt;
+    }
+
+    /**
+     * Asks for a command and types it in every terminal of this window, the panes of the other tabs
+     * included. The terminals whose session has ended are left alone, and the keyboard does not move.
+     */
+    public void runOnAllTerminals() {
+        var terminals = openTerminals();
+        if (textPrompt == null || terminals.size() < 2) {
+            return;
+        }
+        textPrompt.ask(Command.RUN_ON_ALL.label(), tr("workspaceView.runOnAllHelp", terminals.size()), "")
+                .ifPresent(command -> terminals.forEach(terminal -> terminal.sendCommand(command)));
+    }
+
+    /** The terminals that would take a command now, in the order of the tabs. */
+    private List<TerminalPane> openTerminals() {
+        return workspace.panes().map(frames::get).map(PaneFrame::terminal)
+                .filter(TerminalPane::acceptsCommand).toList();
     }
 
     /** Calls {@code action} after each change of tabs, panes or focus. */
@@ -726,8 +759,11 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
             menu.getItems().addAll(disconnect, item(tr("workspaceView.reconnect"), terminal::reconnect),
                     new SeparatorMenuItem());
         }
+        var everywhere = item(tr("workspaceView.runOnAll"), this::runOnAllTerminals);
+        everywhere.setDisable(textPrompt == null || openTerminals().size() < 2);
         menu.getItems().addAll(
                 item(tr("workspaceView.newTerminal"), this::newTab),
+                everywhere,
                 new SeparatorMenuItem(),
                 item(tr("common.close"), () -> closePane(pane)),
                 split);
@@ -852,6 +888,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
     private void installShortcuts() {
         shortcuts.register(Command.NEW_TAB, this::newTab);
+        shortcuts.register(Command.RUN_ON_ALL, this::runOnAllTerminals);
         shortcuts.register(Command.COPY, () -> onInput(
                 TextInputControl::copy, TerminalPane::copy, TerminalPane::copyFileNames));
         shortcuts.register(Command.PASTE, () -> onInput(
