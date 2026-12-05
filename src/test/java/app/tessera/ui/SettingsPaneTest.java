@@ -26,8 +26,9 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.concurrent.Callable;
 
+import static app.tessera.testing.Fx.get;
+import static app.tessera.testing.Fx.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -217,20 +218,5 @@ class SettingsPaneTest {
 
     private String error() {
         return get(() -> ((Label) pane.lookup("#settings-error")).getText());
-    }
-
-    private static void run(Runnable action) throws Exception {
-        Fx.call(() -> {
-            action.run();
-            return null;
-        });
-    }
-
-    private static <T> T get(Callable<T> action) {
-        try {
-            return Fx.call(action);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

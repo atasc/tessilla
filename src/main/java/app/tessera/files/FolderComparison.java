@@ -147,7 +147,8 @@ public final class FolderComparison {
         var differences = new ArrayList<Difference>();
         int equal = 0;
         for (var path : paths) {
-            if (untouched.contains(path) || parents(path).stream().anyMatch(untouched::contains)) {
+            if (!untouched.isEmpty()
+                    && (untouched.contains(path) || parents(path).stream().anyMatch(untouched::contains))) {
                 continue;
             }
             var from = Optional.ofNullable(source.entries().get(path));

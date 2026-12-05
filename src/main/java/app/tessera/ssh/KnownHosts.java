@@ -85,15 +85,41 @@ public final class KnownHosts {
         }
 
         private static boolean matches(String pattern, String address) {
+            if (pattern.indexOf('*') < 0 && pattern.indexOf('?') < 0) {
+                // Almost every name is like this one, and then no expression is built nor compiled.
+                return equalsAsciiIgnoreCase(pattern, address);
+            }
             var expression = new StringBuilder();
-            for (var character : pattern.split("")) {
-                expression.append(switch (character) {
-                    case "*" -> ".*";
-                    case "?" -> ".";
-                    default -> Pattern.quote(character);
-                });
+            for (int index = 0; index < pattern.length(); index++) {
+                var character = pattern.charAt(index);
+                switch (character) {
+                    case '*' -> expression.append(".*");
+                    case '?' -> expression.append('.');
+                    default -> expression.append(Pattern.quote(String.valueOf(character)));
+                }
             }
             return Pattern.compile(expression.toString(), Pattern.CASE_INSENSITIVE).matcher(address).matches();
+        }
+
+        /**
+         * As the expression above, which folds the case of ASCII letters only, like OpenSSH.
+         * {@link String#equalsIgnoreCase} would also fold others, such as the Kelvin sign and "k",
+         * and would accept a name that the expression refuses.
+         */
+        private static boolean equalsAsciiIgnoreCase(String pattern, String address) {
+            if (pattern.length() != address.length()) {
+                return false;
+            }
+            for (int index = 0; index < pattern.length(); index++) {
+                if (asciiLower(pattern.charAt(index)) != asciiLower(address.charAt(index))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static char asciiLower(char character) {
+            return character >= 'A' && character <= 'Z' ? (char) (character - 'A' + 'a') : character;
         }
     }
 

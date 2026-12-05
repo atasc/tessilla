@@ -33,6 +33,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 import static app.tessera.i18n.Texts.tr;
+import static app.tessera.ui.Forms.button;
 
 /**
  * Compares the two open folders, shows the differences and makes one folder like the other. Use on
@@ -279,13 +280,5 @@ final class SyncPane extends VBox {
                 deletions > 0 ? tr("syncPane.applyAndDelete") : tr("syncPane.apply"))) {
             onApply.accept(comparison, chosen);
         }
-    }
-
-    private static Button button(String text, String id, Runnable action) {
-        var button = new Button(text);
-        button.setId(id);
-        button.setMinWidth(USE_PREF_SIZE);
-        button.setOnAction(_ -> action.run());
-        return button;
     }
 }

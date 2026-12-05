@@ -8,7 +8,6 @@ import app.tessera.vault.Credential.PasswordCredential;
 import app.tessera.vault.Vault;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
-import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
@@ -33,6 +32,9 @@ import java.util.UUID;
 import java.util.function.BiPredicate;
 
 import static app.tessera.i18n.Texts.tr;
+import static app.tessera.ui.Forms.button;
+import static app.tessera.ui.Forms.row;
+import static app.tessera.ui.Forms.wrapped;
 
 /** Sets up the synchronization of the preferences. The rules are in {@link CloudSync}. */
 public final class CloudPane extends BorderPane implements AutoCloseable {
@@ -254,27 +256,5 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
             credential.getItems().setAll(choices);
         }
         credential.setValue(choices.stream().filter(choice -> choice.id().equals(selected)).findFirst().orElse(null));
-    }
-
-    private static void row(GridPane form, String text, Node field) {
-        var label = new Label(text);
-        label.setMinWidth(USE_PREF_SIZE);
-        label.setLabelFor(field);
-        form.addRow(form.getRowCount(), label, field);
-    }
-
-    private static Button button(String text, String id, Runnable action) {
-        var button = new Button(text);
-        button.setId(id);
-        button.setMinWidth(USE_PREF_SIZE);
-        button.setOnAction(_ -> action.run());
-        return button;
-    }
-
-    private static Label wrapped(String text) {
-        var label = new Label(text);
-        label.setWrapText(true);
-        label.setMinHeight(USE_PREF_SIZE);
-        return label;
     }
 }

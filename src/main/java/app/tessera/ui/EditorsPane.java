@@ -5,7 +5,6 @@ import app.tessera.settings.EditorSettings.Editor;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
-import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
@@ -15,11 +14,7 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.ColumnConstraints;
-import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,6 +24,12 @@ import java.util.List;
 import java.util.function.Function;
 
 import static app.tessera.i18n.Texts.tr;
+import static app.tessera.ui.Forms.button;
+import static app.tessera.ui.Forms.form;
+import static app.tessera.ui.Forms.row;
+import static app.tessera.ui.Forms.spacer;
+import static app.tessera.ui.Forms.title;
+import static app.tessera.ui.Forms.wrapped;
 
 /**
  * The editors of remote files, in order of preference, and the options of the internal one. Changes are
@@ -282,50 +283,5 @@ public final class EditorsPane extends BorderPane {
         } catch (NumberFormatException _) {
             throw new IllegalArgumentException(tr("settingsPane.notInteger", name));
         }
-    }
-
-    private static GridPane form() {
-        var form = new GridPane();
-        form.getStyleClass().add("form");
-        var labels = new ColumnConstraints();
-        labels.setMinWidth(USE_PREF_SIZE);
-        var fields = new ColumnConstraints();
-        fields.setHgrow(Priority.ALWAYS);
-        form.getColumnConstraints().addAll(labels, fields);
-        return form;
-    }
-
-    private static void row(GridPane form, String text, Node field) {
-        var label = new Label(text);
-        label.setMinWidth(USE_PREF_SIZE);
-        label.setLabelFor(field);
-        form.addRow(form.getRowCount(), label, field);
-    }
-
-    private static Label title(String text) {
-        var title = new Label(text);
-        title.getStyleClass().add("page-title");
-        return title;
-    }
-
-    private static Label wrapped(String text) {
-        var label = new Label(text);
-        label.setWrapText(true);
-        label.setMinHeight(Region.USE_PREF_SIZE);
-        return label;
-    }
-
-    private static Region spacer() {
-        var spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        return spacer;
-    }
-
-    private static Button button(String text, String id, Runnable action) {
-        var button = new Button(text);
-        button.setId(id);
-        button.setMinWidth(USE_PREF_SIZE);
-        button.setOnAction(_ -> action.run());
-        return button;
     }
 }

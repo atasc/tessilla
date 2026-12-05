@@ -585,10 +585,6 @@ final class FilesPane extends VBox implements AutoCloseable {
         return syncBrowse.isSelected();
     }
 
-    void setSyncBrowsing(boolean on) {
-        syncBrowse.setSelected(on);
-    }
-
     /** The user opened another remote folder: the local list makes the same move. */
     private void followRemote() {
         if (!syncBrowse.isSelected() || folder.equals(syncedRemote)) {

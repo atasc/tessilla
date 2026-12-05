@@ -56,6 +56,8 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static app.tessera.i18n.Texts.tr;
+import static app.tessera.ui.Forms.button;
+import static app.tessera.ui.Forms.spacer;
 
 /** Lists, edits and opens the saved hosts, and connects to hosts that are not saved. */
 public final class HostsPane extends BorderPane {
@@ -482,20 +484,6 @@ public final class HostsPane extends BorderPane {
             LOG.warn("Could not save the hosts", e);
             error.setText(tr("hostsPane.notSaved", e.getMessage()));
         }
-    }
-
-    private static Button button(String text, String id, Runnable action) {
-        var button = new Button(text);
-        button.setId(id);
-        button.setMinWidth(USE_PREF_SIZE);
-        button.setOnAction(_ -> action.run());
-        return button;
-    }
-
-    private static Region spacer() {
-        var spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        return spacer;
     }
 
     private static Button rowButton(Ikon ikon, String style) {

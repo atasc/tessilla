@@ -34,8 +34,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.Callable;
 
+import static app.tessera.testing.Fx.get;
+import static app.tessera.testing.Fx.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -421,20 +422,5 @@ class CredentialsPaneTest {
 
     private String error() {
         return get(() -> ((Label) pane.lookup("#credential-error")).getText());
-    }
-
-    private static void run(Runnable action) throws Exception {
-        Fx.call(() -> {
-            action.run();
-            return null;
-        });
-    }
-
-    private static <T> T get(Callable<T> action) {
-        try {
-            return Fx.call(action);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

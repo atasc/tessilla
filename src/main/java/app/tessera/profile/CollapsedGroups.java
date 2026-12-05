@@ -90,7 +90,7 @@ public final class CollapsedGroups {
     private void save() {
         try {
             PrivateFile.replace(file, json.writeValueAsBytes(new Contents(VERSION, List.copyOf(collapsed))));
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             LOG.warn("Could not save the collapsed groups: {}", e.getClass().getSimpleName());
         }
     }

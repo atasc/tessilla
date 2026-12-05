@@ -18,7 +18,6 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
@@ -34,6 +33,10 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import static app.tessera.i18n.Texts.tr;
+import static app.tessera.ui.Forms.button;
+import static app.tessera.ui.Forms.buttons;
+import static app.tessera.ui.Forms.spacer;
+import static app.tessera.ui.Forms.title;
 
 /** Creates, unlocks and edits the vault. Locking it closes any form and forgets what was typed. */
 public final class CredentialsPane extends BorderPane implements AutoCloseable {
@@ -383,20 +386,6 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
         return field;
     }
 
-    private static Button button(String text, String id, Runnable action) {
-        var button = new Button(text);
-        button.setId(id);
-        button.setMinWidth(USE_PREF_SIZE);
-        button.setOnAction(_ -> action.run());
-        return button;
-    }
-
-    private static Label title(String text) {
-        var title = new Label(text);
-        title.getStyleClass().add("page-title");
-        return title;
-    }
-
     private static Label wrap(Label label) {
         label.setWrapText(true);
         label.setMinHeight(USE_PREF_SIZE);
@@ -405,18 +394,6 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
 
     private static VBox page(Node... nodes) {
         return new VBox(10, nodes);
-    }
-
-    private static HBox buttons(Node... nodes) {
-        var row = new HBox(8, spacer());
-        row.getChildren().addAll(nodes);
-        return row;
-    }
-
-    private static Region spacer() {
-        var spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        return spacer;
     }
 
     private static final class Cell extends ListCell<Credential> {
