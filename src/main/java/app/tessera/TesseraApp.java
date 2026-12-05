@@ -76,6 +76,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.input.InputEvent;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -202,8 +203,8 @@ public final class TesseraApp extends Application {
                 stage::close);
         workspace.setFileTools(fileTools);
         workspace.setWindows(windows);
-        workspace.addCommand(Command.HOSTS, this::showHosts);
-        var lock = workspace.addCommand(Command.LOCK_VAULT, vault::lock);
+        workspace.addIconCommand(Command.HOSTS, FontAwesomeSolid.SERVER, this::showHosts);
+        var lock = workspace.addIconCommand(Command.LOCK_VAULT, FontAwesomeSolid.LOCK_OPEN, vault::lock);
         workspace.addIconCommand(Command.CLAUDE, "✦", () -> toggleClaude(workspace));
         workspace.addIconCommand(Command.SETTINGS, "⋮", () -> showPreferences(current().stage()));
         workspace.addShortcut(Command.CREDENTIALS, () -> showCredentials(current().stage()));
@@ -211,10 +212,10 @@ public final class TesseraApp extends Application {
         workspace.addShortcut(Command.QUIT, this::quit);
         workspace.apply(settings);
         workspace.setSchemes(schemes);
-        lock.setDisable(vault.state() != Vault.State.UNLOCKED);
+        showVault(workspace, lock, vault.state() == Vault.State.UNLOCKED);
         var vaultChanges = vault.onChange(() -> {
             boolean unlocked = vault.state() == Vault.State.UNLOCKED;
-            Platform.runLater(() -> lock.setDisable(!unlocked));
+            Platform.runLater(() -> showVault(workspace, lock, unlocked));
         });
 
         if (!mainWindows.isEmpty()) {
@@ -241,6 +242,13 @@ public final class TesseraApp extends Application {
         stage.setOnHidden(_ -> closed(window));
         stage.show();
         return window;
+    }
+
+    /** An open padlock locks the vault; a closed one, which cannot be used, says that it already is. */
+    private static void showVault(WorkspaceView workspace, Button lock, boolean unlocked) {
+        lock.setDisable(!unlocked);
+        workspace.setCommandIcon(Command.LOCK_VAULT,
+                unlocked ? FontAwesomeSolid.LOCK_OPEN : FontAwesomeSolid.LOCK);
     }
 
     /** The other windows stay open, so only the last one to close keeps its place in the layout. */

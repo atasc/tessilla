@@ -68,6 +68,15 @@
     -fx-text-fill: -tessera-text-strong;
 }
 
+.tab-bar .button .ikonli-font-icon {
+    -fx-icon-color: -tessera-text-muted;
+    -fx-icon-size: 14px;
+}
+
+.tab-bar .button:hover .ikonli-font-icon {
+    -fx-icon-color: -tessera-text-strong;
+}
+
 .layout-area {
     -fx-background-color: -tessera-window;
 }
