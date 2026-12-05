@@ -170,7 +170,7 @@ class MultipleWindowsTest implements Windows {
         type(second, pane, "exit 0");
         assertTrue(Fx.waitUntil(() -> get(() -> second.frame(pane).lookup(".session-ended") != null), 5_000));
         run(() -> second.frame(pane).lookupAll(".session-ended .button").stream()
-                .map(Button.class::cast).filter(button -> button.getText().equals("Chiudi"))
+                .map(Button.class::cast).filter(button -> "Chiudi".equals(button.getAccessibleText()))
                 .findFirst().orElseThrow().fire());
         assertEquals(1, Fx.call(() -> second.workspace().tabs().size()));
     }

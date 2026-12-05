@@ -581,10 +581,11 @@ class SshPaneTest {
         });
     }
 
+    /** By the text of the button, or by what it says for the icons that have no text. */
     private void press(PaneId pane, String text) throws Exception {
         run(() -> view.frame(pane).lookupAll(".button").stream().map(Button.class::cast)
-                .filter(button -> button.getText().equals(text)).findFirst()
-                .orElseThrow(() -> new AssertionError("No button " + text)).fire());
+                .filter(button -> text.equals(button.getText()) || text.equals(button.getAccessibleText()))
+                .findFirst().orElseThrow(() -> new AssertionError("No button " + text)).fire());
     }
 
     private boolean has(PaneId pane, String selector) {

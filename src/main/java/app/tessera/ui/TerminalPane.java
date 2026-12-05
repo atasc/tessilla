@@ -42,6 +42,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.TextAlignment;
 import javafx.util.Duration;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -571,17 +572,16 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         text.setMinHeight(USE_PREF_SIZE);
         text.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(text, Priority.ALWAYS);
-        var hide = new Button(tr("terminalPane.hide"));
-        hide.setMinWidth(USE_PREF_SIZE);
-        hide.setFocusTraversable(false);
-        var bar = new HBox(text, hide);
-        bar.setAlignment(Pos.CENTER_LEFT);
-        bar.getStyleClass().addAll("session-ended", "session-warning", "problem");
-        hide.setOnAction(_ -> {
+        var bar = new HBox(text);
+        var hide = Icons.button(FontAwesomeSolid.TIMES, "ports-hide", tr("terminalPane.hide"), () -> {
             if (getBottom() == bar) {
                 setBottom(null);
             }
         });
+        hide.setFocusTraversable(false);
+        bar.getChildren().add(hide);
+        bar.setAlignment(Pos.CENTER_LEFT);
+        bar.getStyleClass().addAll("session-ended", "session-warning", "problem");
         if (getBottom() == null) {
             setBottom(bar);
         }
@@ -759,12 +759,10 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         message.setMinHeight(USE_PREF_SIZE);
         message.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(message, Priority.ALWAYS);
-        var restart = new Button(factory.restartLabel());
-        restart.setMinWidth(USE_PREF_SIZE);
-        restart.setOnAction(_ -> restart());
-        var close = new Button(tr("common.close"));
-        close.setMinWidth(USE_PREF_SIZE);
-        close.setOnAction(_ -> onCloseRequest.run());
+        var restart = Icons.button(FontAwesomeSolid.REDO, "session-restart", factory.restartLabel(),
+                this::restart);
+        var close = Icons.button(FontAwesomeSolid.TIMES, "session-close", tr("common.close"),
+                () -> onCloseRequest.run());
 
         var bar = new HBox(message, restart, close);
         bar.setAlignment(Pos.CENTER_LEFT);

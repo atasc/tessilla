@@ -14,6 +14,11 @@
     -fx-text-fill: -tessera-text;
 }
 
+.terminal-pane .session-ended .ikonli-font-icon {
+    -fx-icon-color: -tessera-text;
+    -fx-icon-size: 14px;
+}
+
 .terminal-pane .session-ended.problem {
     -fx-border-color: -tessera-problem;
     -fx-border-width: 2 0 0 0;

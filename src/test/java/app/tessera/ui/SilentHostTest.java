@@ -190,9 +190,11 @@ class SilentHostTest {
         return (Button) terminal().lookup("#session-cancel");
     }
 
+    /** By the text of the button, or by what it says for the icons that have no text. */
     private Button button(String text) {
         return terminal().lookupAll(".session-ended .button").stream().map(Button.class::cast)
-                .filter(button -> button.getText().equals(text)).findFirst().orElseThrow();
+                .filter(button -> text.equals(button.getText()) || text.equals(button.getAccessibleText()))
+                .findFirst().orElseThrow();
     }
 
     private static void await(String problem, long millis, Callable<Boolean> condition) throws Exception {
