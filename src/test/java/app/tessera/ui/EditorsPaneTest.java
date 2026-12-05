@@ -66,6 +66,12 @@ class EditorsPaneTest {
         set("editor-name", "Visual Studio Code");
         set("editor-command", "code --wait {file}");
         set("editor-mask", "*.java;*.sh");
+        // The question marks explain the two fields that need it, without a wall of text.
+        var explained = Fx.call(() -> pane.lookupAll(".help-icon").stream()
+                .map(javafx.scene.Node::getAccessibleText).toList());
+        assertEquals(2, explained.size(), () -> explained.toString());
+        assertTrue(explained.stream().anyMatch(text -> text.contains("{file}")), () -> explained.toString());
+        assertTrue(explained.stream().anyMatch(text -> text.contains("*.txt;*.sh")), () -> explained.toString());
         for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
             run(() -> themes.set(theme));
             Fx.save(Fx.snapshot(pane), "editors-form-" + theme);

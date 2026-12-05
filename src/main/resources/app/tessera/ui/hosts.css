@@ -109,6 +109,17 @@
     -fx-vgap: 8;
 }
 
+/* The question mark beside a label or a button: see Forms.help. */
+.help-icon {
+    -fx-icon-color: -tessera-text-muted;
+    -fx-icon-size: 13px;
+    -fx-cursor: hand;
+}
+
+.help-icon:hover {
+    -fx-icon-color: -tessera-accent;
+}
+
 .hosts-pane .check-box {
     -fx-text-fill: -tessera-text;
 }

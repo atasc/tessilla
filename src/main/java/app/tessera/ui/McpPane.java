@@ -68,7 +68,7 @@ public final class McpPane extends BorderPane implements AutoCloseable {
         row(form, "", enabled);
         row(form, tr("mcpPane.port"), port);
         row(form, "", confirm);
-        row(form, "", otherServers);
+        row(form, "", tr("mcpPane.otherServersHelp"), otherServers);
 
         status.setId("mcp-status");
         error.setId("mcp-error");

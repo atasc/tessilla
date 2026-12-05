@@ -79,8 +79,9 @@ final class ImportPane extends BorderPane {
     private void showSources() {
         show(title(tr("importPane.title")),
                 wrapped(tr("importPane.help")),
-                button(tr("importPane.fromSsh"), "import-ssh", () -> perform(
-                        () -> SshConfigReader.read(home.resolve(".ssh/config"), home, localUser), this::showHosts)),
+                Forms.beside(button(tr("importPane.fromSsh"), "import-ssh", () -> perform(
+                        () -> SshConfigReader.read(home.resolve(".ssh/config"), home, localUser),
+                        this::showHosts)), tr("importPane.fromSshHelp")),
                 button(tr("importPane.fromTabby"), "import-tabby", () -> loadTabby(TabbyConfig.defaultFile(home))),
                 button(tr("importPane.fromTabbyFile"), "import-tabby-file", () ->
                         fileChooser.get().ifPresent(this::loadTabby)),

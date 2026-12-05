@@ -16,6 +16,7 @@ import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 
 import java.nio.file.Path;
 import java.util.Optional;
@@ -80,8 +81,10 @@ final class CredentialEditor extends GridPane {
         row(2, tr("common.user"), user);
         var isKey = type.valueProperty().isEqualTo(keyType);
         show(row(3, tr("common.password"), password), isKey.not());
-        show(row(3, tr("credentialEditor.privateKey"), new HBox(8, keyFile, browse)), isKey);
-        show(row(4, tr("credentialEditor.passphrase"), passphrase), isKey);
+        show(row(3, tr("credentialEditor.privateKey"), tr("credentialEditor.privateKeyHelp"),
+                new HBox(8, keyFile, browse)), isKey);
+        show(row(4, tr("credentialEditor.passphrase"), tr("credentialEditor.passphraseHelp"),
+                passphrase), isKey);
         show(row(5, "", withoutPassphrase), isKey);
 
         name.setId("credential-name");
@@ -126,10 +129,16 @@ final class CredentialEditor extends GridPane {
         return field.getText().isEmpty() ? saved : new Secret(field.getText());
     }
 
+    /** Like {@link #row(int, String, Node)}, with a question mark that explains the field. */
+    private Node[] row(int index, String text, String help, Node field) {
+        return row(index, Forms.beside(Forms.label(text, field), help), field);
+    }
+
     private Node[] row(int index, String text, Node field) {
-        var label = new Label(text);
-        label.setMinWidth(USE_PREF_SIZE);
-        label.setLabelFor(field);
+        return row(index, Forms.label(text, field), field);
+    }
+
+    private Node[] row(int index, Region label, Node field) {
         // Unlike addRow(), keeps the columns when two rows share an index.
         add(label, 0, index);
         add(field, 1, index);

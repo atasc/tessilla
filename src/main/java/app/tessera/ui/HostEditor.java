@@ -23,6 +23,7 @@ import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
@@ -160,9 +161,9 @@ final class HostEditor extends GridPane {
         addRow(tr("hostEditor.jump"), jump);
         addRow("", reuse);
         addRow("", sudoPassword);
-        addRow(tr("hostEditor.startCommand"), startCommand);
+        addRow(tr("hostEditor.startCommand"), tr("hostEditor.startCommandHelp"), startCommand);
         addRow(tr("hostEditor.protocol"), protocol);
-        addRow(tr("hostEditor.fileShell"), fileShell);
+        addRow(tr("hostEditor.fileShell"), tr("hostEditor.fileShellHelp"), fileShell);
         addRow(tr("hostEditor.forwards"), forwardEditor());
         startCommand.setId("host-start-command");
         protocol.setId("host-protocol");
@@ -263,10 +264,16 @@ final class HostEditor extends GridPane {
         name.requestFocus();
     }
 
+    /** Like {@link #addRow(String, Node)}, with a question mark that explains the field. */
+    private void addRow(String text, String help, Node field) {
+        addRow(Forms.beside(Forms.label(text, field), help), field);
+    }
+
     private void addRow(String text, Node field) {
-        var label = new Label(text);
-        label.setMinWidth(USE_PREF_SIZE);
-        label.setLabelFor(field);
+        addRow(Forms.label(text, field), field);
+    }
+
+    private void addRow(Region label, Node field) {
         // Beside a tall field, a centered label could be out of sight.
         setValignment(label, field instanceof VBox ? VPos.TOP : VPos.CENTER);
         addRow(getRowCount(), label, field);
