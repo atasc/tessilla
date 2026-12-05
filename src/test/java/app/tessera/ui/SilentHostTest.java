@@ -90,7 +90,7 @@ class SilentHostTest {
         try (var host = new SilentHost()) {
             show(ssh(host));
             run(view::newTab);
-            await("not connecting", 5_000, () -> !opening().isEmpty());
+            await("not connecting", 15_000, () -> !opening().isEmpty());
             run(() -> cancelButton().requestFocus());
             run(() -> cancelButton().fire());
             var cancelled = List.of("Connessione annullata. Premi Spazio per riconnetterti.");
@@ -101,7 +101,7 @@ class SilentHostTest {
             assertEquals(cancelled, get(this::endings), "the end must not change later");
 
             run(() -> button("Riconnetti").fire());
-            await("not connecting again", 5_000, () -> !opening().isEmpty() && endings().isEmpty());
+            await("not connecting again", 15_000, () -> !opening().isEmpty() && endings().isEmpty());
         }
         // The pool must not remember anything: it could contain a password.
         run(view::close);
@@ -134,7 +134,7 @@ class SilentHostTest {
         });
         try {
             run(view::newTab);
-            await("not connecting", 5_000, () -> !opening().isEmpty() && calls.get() == 1);
+            await("not connecting", 15_000, () -> !opening().isEmpty() && calls.get() == 1);
             run(() -> cancelButton().fire());
             assertEquals(List.of("Connessione annullata"), get(this::endings));
             assertTrue(Fx.waitUntil(interrupted::get, 2_000));

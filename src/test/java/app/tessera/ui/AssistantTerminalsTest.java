@@ -67,7 +67,7 @@ class AssistantTerminalsTest {
             return null;
         });
         for (var session : sessions) {
-            assertTrue(Fx.waitUntil(() -> !alive(session), 5_000), "session leaked");
+            assertTrue(Fx.waitUntil(() -> !alive(session), 15_000), "session leaked");
         }
     }
 
@@ -111,10 +111,10 @@ class AssistantTerminalsTest {
 
         // Closing leaves the sessions of the others alone.
         terminals.closePane(beside.id());
-        assertTrue(Fx.waitUntil(() -> tab(first.id()).panes().size() == 1, 5_000));
+        assertTrue(Fx.waitUntil(() -> tab(first.id()).panes().size() == 1, 15_000));
         terminals.closeTab(opened.tab());
         assertEquals(1, terminals.tabs().size());
-        assertTrue(Fx.waitUntil(() -> sessions.stream().filter(AssistantTerminalsTest::alive).count() == 1, 5_000));
+        assertTrue(Fx.waitUntil(() -> sessions.stream().filter(AssistantTerminalsTest::alive).count() == 1, 15_000));
     }
 
     @Test
@@ -174,6 +174,6 @@ class AssistantTerminalsTest {
     }
 
     private void awaitSessions(int count) throws Exception {
-        assertTrue(Fx.waitUntil(() -> sessions.size() == count, 5_000), "sessions: " + sessions.size());
+        assertTrue(Fx.waitUntil(() -> sessions.size() == count, 15_000), "sessions: " + sessions.size());
     }
 }

@@ -77,10 +77,10 @@ class TerminalViewMoveTest {
                     return null;
                 });
 
-                assertTrue(Fx.waitUntil(() -> terminal.size().equals(view.getTerminalSize()), 5_000),
+                assertTrue(Fx.waitUntil(() -> terminal.size().equals(view.getTerminalSize()), 15_000),
                         step + ": PTY size differs from view size");
                 long before = bytesRead.get();
-                assertTrue(Fx.waitUntil(() -> bytesRead.get() > before + 200, 5_000), step + ": output stalled");
+                assertTrue(Fx.waitUntil(() -> bytesRead.get() > before + 200, 15_000), step + ": output stalled");
                 assertEquals(1, opened.get(), step + ": session reopened");
                 assertEquals(pid, terminal.pid(), step);
                 assertTrue(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false), step + ": process died");

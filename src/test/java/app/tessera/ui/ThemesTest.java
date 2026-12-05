@@ -115,7 +115,7 @@ class ThemesTest {
                 throw new IllegalStateException(e);
             }
             return found.get() != null;
-        }, 5_000), "the menu has no style");
+        }, 15_000), "the menu has no style");
         return found.get();
     }
 

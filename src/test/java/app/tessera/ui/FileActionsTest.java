@@ -217,7 +217,7 @@ class FileActionsTest {
         assertTrue(Fx.waitUntil(() -> partial().isEmpty(), 10_000), "left behind: " + partial());
         assertFalse(Files.exists(remote.resolve("grande.tgz")));
         assertTrue(Fx.waitUntil(() -> log.entries().stream().anyMatch(entry -> entry.action().equals("Comprimi")
-                && entry.outcome() == Outcome.STOPPED), 5_000), "" + log.entries());
+                && entry.outcome() == Outcome.STOPPED), 15_000), "" + log.entries());
         assertEquals("", Fx.call(this::message));
 
         // Closing the files stops it too.

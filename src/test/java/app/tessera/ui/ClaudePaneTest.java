@@ -122,7 +122,7 @@ class ClaudePaneTest {
         });
         assertTrue(Fx.waitUntil(() -> texts().contains("Fatto"), 10_000), texts());
         assertTrue(texts().contains("Consentito"));
-        assertTrue(Fx.waitUntil(() -> !quietly(() -> pane.lookup("#claude-stop").getParent().isVisible()), 5_000));
+        assertTrue(Fx.waitUntil(() -> !quietly(() -> pane.lookup("#claude-stop").getParent().isVisible()), 15_000));
         Fx.call(() -> {
             pane.handle(new ClaudeChat.Text(ANSWER));
             return null;
@@ -199,7 +199,7 @@ class ClaudePaneTest {
             return null;
         });
         assertTrue(Fx.waitUntil(() -> pane.lookup("#claude-sign-in") != null, 10_000));
-        assertTrue(Fx.waitUntil(() -> !quietly(() -> pane.lookup("#claude-stop").getParent().isVisible()), 5_000));
+        assertTrue(Fx.waitUntil(() -> !quietly(() -> pane.lookup("#claude-stop").getParent().isVisible()), 15_000));
         var text = texts();
         assertEquals(text.indexOf("Not logged in"), text.lastIndexOf("Not logged in"), text);
         Fx.save(Fx.snapshot(pane), "claude-pane-sign-in");

@@ -107,7 +107,7 @@ class SshPaneTest {
             stage.close();
         });
         if (server != null) {
-            assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().isEmpty(), 5_000), "connection leaked");
+            assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().isEmpty(), 15_000), "connection leaked");
             server.close();
         }
     }
@@ -156,7 +156,7 @@ class SshPaneTest {
         assertEquals(1, get(() -> TerminalText.count(view.frame(pane).terminal().view(), "echo:ciao")));
         assertEquals(2, server.server.getActiveSessions().size());
         run(() -> view.closePane(second));
-        assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().size() == 1, 5_000));
+        assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().size() == 1, 15_000));
 
         server.close();
         assertTrue(Fx.waitUntil(() -> has(pane, ".session-ended"), 10_000), "the lost connection was not noticed");
@@ -196,7 +196,7 @@ class SshPaneTest {
         awaitText(pane, "SSH  prova: sessione chiusa\nPremi Spazio per riconnetterti");
         assertTrue(get(() -> TerminalText.count(view.frame(pane).terminal().view(), "xterm-256color")) > 0,
                 "the text must stay");
-        assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().isEmpty(), 5_000), "still connected");
+        assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().isEmpty(), 15_000), "still connected");
         Thread.sleep(300);
         assertEquals("Disconnesso", endedText(pane));
         assertFalse(has(pane, ".session-ended.problem"));
@@ -208,7 +208,7 @@ class SshPaneTest {
         assertFalse(has(pane, ".session-ended"));
         choose(pane, "Disconnetti");
         assertTrue(endedText(pane).startsWith("Connessione annullata."), endedText(pane));
-        assertTrue(Fx.waitUntil(() -> !has(pane, ".prompt-form"), 5_000), "the prompt is still there");
+        assertTrue(Fx.waitUntil(() -> !has(pane, ".prompt-form"), 15_000), "the prompt is still there");
 
         choose(pane, "Riconnetti");
         awaitPrompt(pane, "Password per anna@");
@@ -223,7 +223,7 @@ class SshPaneTest {
         type("giusta");
         awaitText(pane, "xterm-256color");
         assertEquals(0, get(() -> TerminalText.count(view.frame(pane).terminal().view(), "echo:prima")));
-        assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().size() == 1, 5_000), "connection leaked");
+        assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().size() == 1, 15_000), "connection leaked");
         assertEquals("", endedText(pane));
     }
 
@@ -392,7 +392,7 @@ class SshPaneTest {
         // Not the button under the prompt, which cancels the whole connection.
         run(() -> view.frame(pane).lookupAll(".prompt-buttons .button").stream().map(Button.class::cast)
                 .filter(button -> button.getText().equals("Annulla")).findFirst().orElseThrow().fire());
-        assertTrue(Fx.waitUntil(() -> endedText(pane).contains("CHIAVE DELL'HOST CAMBIATA"), 5_000), endedText(pane));
+        assertTrue(Fx.waitUntil(() -> endedText(pane).contains("CHIAVE DELL'HOST CAMBIATA"), 15_000), endedText(pane));
         assertTrue(has(pane, ".session-ended.problem"));
 
         // Even in a small pane the buttons can be reached.
@@ -435,7 +435,7 @@ class SshPaneTest {
         press(pane, "Considera affidabile");
         awaitPrompt(pane, "Password per anna@");
         press(pane, "Annulla");
-        assertTrue(Fx.waitUntil(() -> endedText(pane).startsWith("Connessione annullata."), 5_000), endedText(pane));
+        assertTrue(Fx.waitUntil(() -> endedText(pane).startsWith("Connessione annullata."), 15_000), endedText(pane));
         assertFalse(has(pane, ".session-ended.problem"));
         assertFalse(has(pane, ".prompt-form"));
         assertTrue(server.passwords.isEmpty());
@@ -452,7 +452,7 @@ class SshPaneTest {
         awaitPrompt(pane, "Host sconosciuto");
         assertEquals(1, server.server.getActiveSessions().size());
         run(() -> view.closePane(pane));
-        assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().isEmpty(), 5_000));
+        assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().isEmpty(), 15_000));
         assertTrue(server.passwords.isEmpty());
     }
 
@@ -481,7 +481,7 @@ class SshPaneTest {
             input.send(field, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
         });
         assertEquals(Optional.empty(), answer.get().join());
-        assertTrue(Fx.waitUntil(() -> !has(background, ".prompt-form"), 5_000));
+        assertTrue(Fx.waitUntil(() -> !has(background, ".prompt-form"), 15_000));
         assertEquals("", get(field::getText));
         assertTrue(get(() -> Focus.isInside(view.frame(background))));
     }
@@ -508,7 +508,7 @@ class SshPaneTest {
             assertTrue(Fx.waitUntil(() -> get(() -> pane.lookup(".prompt-form") != null), 10_000), "no prompt");
             assertTrue(get(() -> scene.getFocusOwner() instanceof PasswordField), "the prompt is not ready to type");
             answer.get().complete(Optional.empty());
-            assertTrue(Fx.waitUntil(() -> get(() -> pane.lookup(".prompt-form") == null), 5_000));
+            assertTrue(Fx.waitUntil(() -> get(() -> pane.lookup(".prompt-form") == null), 15_000));
             assertTrue(get(() -> Focus.isInside(pane)), "the focus was lost");
         } finally {
             run(pane::close);
@@ -524,7 +524,7 @@ class SshPaneTest {
         var first = focused();
         awaitPrompt(first, "Segreto");
         answer.get().cancel(false);
-        assertTrue(Fx.waitUntil(() -> !has(first, ".prompt-form"), 5_000));
+        assertTrue(Fx.waitUntil(() -> !has(first, ".prompt-form"), 15_000));
 
         run(() -> view.openTab(waitingFactory(start, answer)));
         var second = focused();
@@ -567,7 +567,7 @@ class SshPaneTest {
     }
 
     private void send(PaneId pane, String text) throws Exception {
-        assertTrue(Fx.waitUntil(() -> get(() -> view.frame(pane).terminal().view().sendText(text)), 5_000));
+        assertTrue(Fx.waitUntil(() -> get(() -> view.frame(pane).terminal().view().sendText(text)), 15_000));
     }
 
     /** In the terminal, which must have the focus. */

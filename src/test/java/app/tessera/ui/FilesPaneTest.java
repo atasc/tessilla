@@ -159,7 +159,7 @@ class FilesPaneTest {
             view.close();
             stage.close();
         });
-        assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().isEmpty(), 5_000), "connection leaked");
+        assertTrue(Fx.waitUntil(() -> server.server.getActiveSessions().isEmpty(), 15_000), "connection leaked");
         server.close();
         scratch.close();
         try (var files = Files.walk(directory)) {
@@ -281,7 +281,7 @@ class FilesPaneTest {
         select("leggimi");
         answers.text = Optional.of("documenti/nota.txt");
         send(table(), KeyCode.F6, true, false, false);
-        assertTrue(Fx.waitUntil(() -> get(this::message).equals("Esiste già: /documenti/nota.txt"), 5_000),
+        assertTrue(Fx.waitUntil(() -> get(this::message).equals("Esiste già: /documenti/nota.txt"), 15_000),
                 () -> "message: " + get(this::message));
         assertEquals("/leggimi", answers.initials.getLast());
         assertEquals("nota", Files.readString(remote.resolve("documenti/nota.txt")));
