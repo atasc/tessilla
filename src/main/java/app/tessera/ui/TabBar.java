@@ -33,6 +33,7 @@ final class TabBar extends HBox {
 
     private final Map<TabId, Header> headers = new HashMap<>();
     private final HBox list = new HBox();
+    private final Button add = new Button("+");
     private final Consumer<Header> onHeaderCreated;
     private final BiConsumer<TabId, String> onRename;
     private final Runnable onEditEnd;
@@ -45,7 +46,6 @@ final class TabBar extends HBox {
         this.onHeaderCreated = onHeaderCreated;
         this.onRename = onRename;
         this.onEditEnd = onEditEnd;
-        var add = new Button("+");
         add.setFocusTraversable(false);
         add.setAccessibleText(tr("tabBar.newTab"));
         add.setMinWidth(USE_PREF_SIZE);
@@ -77,6 +77,13 @@ final class TabBar extends HBox {
         if (!list.getChildren().equals(nodes)) {
             list.getChildren().setAll(nodes);
         }
+    }
+
+    /** Adds a button next to the one that opens a new tab, where the tabs are. */
+    void addBesideTabs(Button button) {
+        button.setFocusTraversable(false);
+        button.setMinWidth(USE_PREF_SIZE);
+        getChildren().add(getChildren().indexOf(add) + 1, button);
     }
 
     /** Adds a button on the right. */

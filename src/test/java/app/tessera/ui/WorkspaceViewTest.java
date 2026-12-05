@@ -34,6 +34,7 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -325,6 +326,39 @@ class WorkspaceViewTest {
         assertEquals(start, Fx.call(() -> hosts.localToScene(0, 0).getX()), 1);
         assertEquals(end, Fx.call(() -> last.localToScene(last.getWidth(), 0).getX()), 1);
         save("commands-many-tabs");
+    }
+
+    @Test
+    void theMenuButtonStaysBesideTheTabsAndAsksForItsItems() throws Exception {
+        var asked = new int[1];
+        var connections = Fx.call(() -> view.addMenuButton(FontAwesomeSolid.PLUG, "Connessioni", () -> {
+            asked[0]++;
+            return List.of(new MenuItem("alfa"));
+        }));
+        var command = Fx.call(() -> view.addCommand(Command.HOSTS, () -> { }));
+        layout();
+        double beside = Fx.call(() -> connections.localToScene(0, 0).getX());
+        assertTrue(beside < 300, "it must be next to the tabs, not with the commands: " + beside);
+        assertTrue(beside < Fx.call(() -> command.localToScene(0, 0).getX()));
+        assertEquals("Connessioni", Fx.call(() -> connections.getTooltip().getText()));
+        save("connections-button");
+
+        run(connections::fire);
+        assertEquals(1, asked[0]);
+        var menu = openMenus();
+        assertEquals(List.of("alfa"), Fx.call(() -> menu.getFirst().getItems().stream()
+                .map(MenuItem::getText).toList()));
+        // Every time it opens, the items are asked for again: the hosts may have changed.
+        run(connections::fire);
+        assertEquals(2, asked[0]);
+        assertEquals(1, openMenus().size(), "the menu opened before must have closed");
+        openMenus().forEach(open -> Platform.runLater(open::hide));
+    }
+
+    /** A menu is a window of its own. */
+    private static List<ContextMenu> openMenus() throws Exception {
+        return Fx.call(() -> Window.getWindows().stream()
+                .filter(ContextMenu.class::isInstance).map(ContextMenu.class::cast).toList());
     }
 
     @Test

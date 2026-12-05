@@ -39,6 +39,7 @@ import app.tessera.ui.AppVersion;
 import app.tessera.ui.BackupPane;
 import app.tessera.ui.CloudPane;
 import app.tessera.ui.ColorsPane;
+import app.tessera.ui.ConnectionsMenu;
 import app.tessera.ui.CredentialsPane;
 import app.tessera.ui.EditorsPane;
 import app.tessera.ui.FileTools;
@@ -203,6 +204,8 @@ public final class TesseraApp extends Application {
                 stage::close);
         workspace.setFileTools(fileTools);
         workspace.setWindows(windows);
+        workspace.addMenuButton(FontAwesomeSolid.PLUG, tr("connectionsMenu.open"),
+                connections(workspace)::items);
         workspace.addIconCommand(Command.HOSTS, FontAwesomeSolid.SERVER, this::showHosts);
         var lock = workspace.addIconCommand(Command.LOCK_VAULT, FontAwesomeSolid.LOCK_OPEN, vault::lock);
         workspace.addIconCommand(Command.CLAUDE, "✦", () -> toggleClaude(workspace));
@@ -242,6 +245,14 @@ public final class TesseraApp extends Application {
         stage.setOnHidden(_ -> closed(window));
         stage.show();
         return window;
+    }
+
+    /** The saved hosts beside the tabs, which connect in this window without opening the list. */
+    private ConnectionsMenu connections(WorkspaceView workspace) {
+        return new ConnectionsMenu(sessions::hosts, hostShortcuts,
+                profile -> workspace.openTab(sessions.saved(profile)), this::showHosts,
+                problem -> showError(current().stage(), tr("app.hostsUnreadable"),
+                        tr("app.fileUnchanged", problem)));
     }
 
     /** An open padlock locks the vault; a closed one, which cannot be used, says that it already is. */
