@@ -22,9 +22,14 @@ import static app.tessera.i18n.Texts.tr;
  * @param enabled            whether the server runs
  * @param port               port on the loopback interface
  * @param confirmConnections whether the user must allow each connection that an assistant opens
+ * @param otherServers       whether Claude, started by Tessera, also reaches the MCP servers in the
+ *                           configuration of the user, besides the one of Tessera. Off by default:
+ *                           each of them is a program of its own, started again for every
+ *                           conversation, and the panel is here to work on the hosts of Tessera
  * @param token              what clients must send to be served
  */
-public record McpSettings(boolean enabled, int port, boolean confirmConnections, String token) {
+public record McpSettings(boolean enabled, int port, boolean confirmConnections, boolean otherServers,
+                          String token) {
 
     public static final int DEFAULT_PORT = 47_821;
 
@@ -44,11 +49,11 @@ public record McpSettings(boolean enabled, int port, boolean confirmConnections,
 
     /** Disabled, with a new token. */
     public static McpSettings defaults() {
-        return new McpSettings(false, DEFAULT_PORT, true, newToken());
+        return new McpSettings(false, DEFAULT_PORT, true, false, newToken());
     }
 
     public McpSettings withToken(String newToken) {
-        return new McpSettings(enabled, port, confirmConnections, newToken);
+        return new McpSettings(enabled, port, confirmConnections, otherServers, newToken);
     }
 
     public static String newToken() {

@@ -583,7 +583,7 @@ public final class TesseraApp extends Application {
         if (!current.enabled() && confirm(owner, tr("claudeCode.enableServer"), tr("claudeCode.enable"))) {
             try {
                 assistants.apply(new McpSettings(true, current.port(), current.confirmConnections(),
-                        current.token()));
+                        current.otherServers(), current.token()));
             } catch (IOException e) {
                 LOG.warn("Could not save the settings of the MCP server", e);
             }

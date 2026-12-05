@@ -71,7 +71,7 @@ public final class McpService implements AutoCloseable {
     /** Where clients reach the server, while it runs. Can be called on any thread. */
     public Optional<ClaudeCode.Server> running() {
         var current = server;
-        return current == null ? Optional.empty() : Optional.of(new ClaudeCode.Server(current.url(), settings.token(), panelToken));
+        return current == null ? Optional.empty() : Optional.of(new ClaudeCode.Server(current.url(), settings.token(), panelToken, settings.otherServers()));
     }
 
     /** Why the server is not running although it is enabled, or an empty string. */
