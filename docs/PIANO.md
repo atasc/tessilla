@@ -337,6 +337,12 @@ processi attivi.
 - **Copia chiesta dal programma** (OSC 52), per esempio il tasto `c` del login di Claude Code: il testo va
   negli appunti, al massimo 1 MiB. Le richieste di leggere gli appunti non ricevono risposta, e una
   richiesta vuota non li svuota.
+- **Stesso comando su più terminali** (menu del terminale o `Ctrl+Shift+X`): una finestrella chiede il
+  comando e lo scrive in tutti i terminali **del tab che si sta guardando**, dicendo quanti sono; gli
+  altri tab restano come sono e i terminali con la sessione finita vengono saltati. Le frecce `↑` e `↓`
+  ripropongono i comandi già eseguiti (`~/.local/state/tessera/command-history.json`, `TextHistory`),
+  `Esc` torna a quello che si stava scrivendo. La tastiera non si sposta dal pannello in uso. Con un
+  solo terminale la voce di menu è disattivata.
 - **Nome del tab:** quello scelto rinominandolo; altrimenti il nome della connessione, per gli host
   salvati e per quelli rapidi, e il titolo scritto dal programma per i terminali locali, che un nome
   non ce l'hanno. Con più pannelli, il nome è seguito dal loro numero.
@@ -358,6 +364,7 @@ processi attivi.
 | `Ctrl+Shift+PagSu` / `Ctrl+Shift+PagGiù` | Sposta il tab a sinistra / a destra |
 | `Ctrl+Shift+R` | Rinomina il tab |
 | `Ctrl+Shift+C` / `Ctrl+Shift+V` | Copia / incolla, nel terminale o nel campo di testo in uso |
+| `Ctrl+Shift+X` | Esegui un comando in tutti i terminali del tab |
 | `Ctrl+Shift+D` | Apre o chiude il gestore file (locale e remoto) |
 | `Ctrl+Shift+S` / `Ctrl+Shift+G` | Mostra o nasconde i file remoti / le porte inoltrate |
 | `Ctrl+Shift+I` | Nuova finestra |

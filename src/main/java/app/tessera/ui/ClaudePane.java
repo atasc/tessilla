@@ -1,6 +1,6 @@
 package app.tessera.ui;
 
-import app.tessera.mcp.ChatHistory;
+import app.tessera.storage.TextHistory;
 import app.tessera.mcp.ClaudeChat;
 import app.tessera.mcp.ClaudeChat.Decision;
 import app.tessera.mcp.ClaudeChat.Event;
@@ -66,7 +66,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     private Label writing;
     private final StringBuilder written = new StringBuilder();
     private boolean busy;
-    private final ChatHistory history;
+    private final TextHistory history;
     private final Runnable signIn;
     private final Function<String, Optional<String>> hostNames;
     /** The last message sent to Claude, as Claude received it. */
@@ -90,7 +90,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
      * @param hostNames the name of the saved host with an id, which Claude uses and the user does not know
      * @param showActivity shows what the assistants have done, in its own window
      */
-    public ClaudePane(Function<Consumer<Event>, ClaudeChat> chats, ChatHistory history,
+    public ClaudePane(Function<Consumer<Event>, ClaudeChat> chats, TextHistory history,
                       Supplier<Optional<String>> activeTab, Runnable openInTab, Runnable signIn,
                       Function<String, Optional<String>> hostNames, Runnable showActivity, Runnable onClose) {
         this.hostNames = hostNames;
