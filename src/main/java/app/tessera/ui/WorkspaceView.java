@@ -151,6 +151,20 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         return button;
     }
 
+    /**
+     * Adds a button beside the tabs that shows a menu, like the list of the connections. The items
+     * are asked for again every time it opens.
+     */
+    public Button addMenuButton(Ikon ikon, String text, Supplier<List<MenuItem>> items) {
+        var button = new Button();
+        button.setGraphic(Icons.icon(ikon));
+        button.setTooltip(new Tooltip(text));
+        button.setAccessibleText(text);
+        button.setOnAction(_ -> showMenu(new ContextMenu(items.get().toArray(MenuItem[]::new)), button));
+        tabBar.addBesideTabs(button);
+        return button;
+    }
+
     /** Changes the icon of a command, like the vault that becomes locked or unlocked. */
     public void setCommandIcon(Command command, Ikon ikon) {
         var button = buttons.get(command);

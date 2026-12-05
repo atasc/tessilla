@@ -105,6 +105,12 @@
     -fx-background: -fx-control-inner-background;
 }
 
+/* Menus are in their own window: the icons of the panes do not reach the items. */
+.context-menu .ikonli-font-icon {
+    -fx-icon-color: -tessera-text;
+    -fx-icon-size: 13px;
+}
+
 /* Outcome of an action: see Messages. Specific enough to win over the colors of each pane. */
 .label.message {
     -fx-background-radius: 6;
