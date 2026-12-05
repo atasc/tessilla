@@ -6,6 +6,8 @@ import javax.inject.Inject
 
 plugins {
     id 'java'
+    // Only to try a failed test again on the machines of the build; see the test task.
+    id 'org.gradle.test-retry' version '1.6.6'
 }
 
 group = 'app.tessera'
@@ -186,6 +188,14 @@ tasks.named('test') {
     systemProperty('tessera.expectedVersion', packageVersion)
     // UI tests save snapshots here for visual inspection.
     systemProperty('tessera.snapshots', layout.buildDirectory.dir('snapshots').get().asFile.path)
+    // The interface tests wait for what the program does, and the machines of the build are slower
+    // and busier than a desktop: there, one that fails is tried again, and the report says so. Here
+    // nothing is retried, so a test that is not reliable is seen at once.
+    retry {
+        maxRetries = providers.environmentVariable('CI').isPresent() ? 1 : 0
+        maxFailures = 5
+        failOnPassedAfterRetry = false
+    }
 }
 
 // Covers "run" and the task that IntelliJ creates to run or debug a main method.

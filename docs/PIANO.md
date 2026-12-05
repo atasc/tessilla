@@ -798,6 +798,11 @@ Secret Service, trascinamento fra finestre, Windows e macOS.
 ## 8. Verifiche già fatte
 
 - `./gradlew build` riesce con JDK 27, Gradle 9.9.3 e le preview attive.
+- **Build su GitHub** (`.github/workflows/build.yml`): a ogni push e pull request, su Ubuntu con JDK 27
+  e Xvfb, con report e immagini dei test conservati come artifact. Lì i test dell'interfaccia girano su
+  una macchina più lenta e carica: un test che fallisce viene **riprovato una volta**
+  (plugin `org.gradle.test-retry`, attivo solo quando c'è la variabile `CI`) e il report dice quali
+  sono stati riprovati. In locale non si riprova niente, così un test poco affidabile si vede subito.
 - Il test esegue un comando su un PTY reale e ne controlla dimensioni e output UTF-8.
 - `./gradlew run` apre l'app e mostra il prompt della shell, senza avvisi sulla configurazione di
   JavaFX.
