@@ -206,8 +206,10 @@ record Child(LayoutNode node, double weight) {}
 - Salvataggio in un solo passaggio (`PrivateFile`), con permessi `0600`; le cartelle create hanno
   `0700`. Se un altro programma ha cambiato il file, Tessera non lo sovrascrive. Il controllo non usa
   un blocco del file: due salvataggi nello stesso istante potrebbero sfuggirgli.
-- Blocco manuale (`Ctrl+Shift+L`), dopo 15 minuti senza usare Tessera (modificabili) e alla chiusura. Si usa l'ora del
-  sistema, che avanza anche in sospensione. Le sessioni aperte restano attive.
+- Blocco manuale (pulsante con il lucchetto in alto a destra o `Ctrl+Shift+L`), dopo 15 minuti senza
+  usare Tessera (modificabili) e alla chiusura. Si usa l'ora del sistema, che avanza anche in
+  sospensione. Le sessioni aperte restano attive. Il lucchetto è aperto finché il vault si può
+  bloccare, chiuso e inattivo quando lo è già o quando non c'è un vault.
 - La password principale ha almeno 10 caratteri e **non si può recuperare**.
 - `Secret` nasconde il valore in `toString()`, e gli errori non riportano il testo decifrato. La chiave
   viene azzerata al blocco, ma JVM e librerie possono tenere copie dei segreti. Il vault protegge i
@@ -284,7 +286,10 @@ Progetto, build e terminale locale in una finestra. Vedi la sezione 8.
 
 ### M1 · Terminale solido e prova di spostamento (codice e test automatici fatti)
 - **Decisione:** le viste si spostano direttamente da un contenitore all'altro. Il piano B non serve.
-- `TerminalPane` contiene vista e sessione, mostra uscita ed errori e permette di riavviare.
+- `TerminalPane` contiene vista e sessione, mostra uscita ed errori e permette di riavviare. Quando la
+  sessione finisce, la barra sotto il terminale ha due icone: la freccia circolare la riapre (per SSH,
+  riconnette), la croce chiude il pannello. Anche la croce che nasconde l'avviso delle porte non
+  aperte è un'icona; ognuna dice in un suggerimento cosa fa.
 - `TerminalSession` è l'interfaccia comune: la userà anche `SshTerminal` in M3.
 - Chiusura locale: `SIGHUP`, poi `SIGKILL` alla shell se dopo un secondo è ancora attiva. I processi
   staccati apposta (per esempio con `nohup` o `setsid`) non vengono cercati né terminati.
@@ -332,9 +337,15 @@ processi attivi.
 - **Copia chiesta dal programma** (OSC 52), per esempio il tasto `c` del login di Claude Code: il testo va
   negli appunti, al massimo 1 MiB. Le richieste di leggere gli appunti non ricevono risposta, e una
   richiesta vuota non li svuota.
+- **Nome del tab:** quello scelto rinominandolo; altrimenti il nome della connessione, per gli host
+  salvati e per quelli rapidi, e il titolo scritto dal programma per i terminali locali, che un nome
+  non ce l'hanno. Con più pannelli, il nome è seguito dal loro numero.
 - Conferma prima di chiudere un pannello, un tab o la finestra con programmi in esecuzione. Il
   controllo cerca processi figli della shell, anche in background. Non rileva i programmi avviati
   con `exec`, che sostituiscono la shell.
+- Chiudendo l'ultimo tab, l'ultimo pannello o tutti i tab la finestra non si chiude: resta un nuovo
+  terminale locale, così non si perde la finestra chiudendo quello che contiene. La finestra si chiude
+  con il suo pulsante, con `Ctrl+Shift+Q` e quando il suo ultimo tab passa a un'altra finestra.
 
 | Scorciatoia | Azione |
 |---|---|
@@ -366,8 +377,13 @@ molti tab (oltre la larghezza della finestra non c'è ancora lo scorrimento).
 ### M3 · SSH (codice e test automatici fatti)
 - Terminali SSH con agent, chiavi, accesso interattivo (MFA) e password; `known_hosts`; un jump host;
   riconnessione.
-- Host salvati con gruppi e ricerca, e connessione rapida (`utente@host:porta`). Si aprono con **Host
-  SSH** o `Ctrl+Shift+H`.
+- Host salvati con gruppi e ricerca, e connessione rapida (`utente@host:porta`). L'elenco si apre con
+  il pulsante con il server, in alto a destra, o con `Ctrl+Shift+H`.
+- **Menu delle connessioni** (pulsante con la spina, accanto a quello che apre un nuovo tab): i
+  recenti, i preferiti e poi tutti gli host, con i gruppi come sottomenu. Scegliendone uno la
+  connessione si apre in un tab nuovo di quella finestra e l'host passa tra i recenti, come
+  nell'elenco; l'ultima voce apre l'elenco completo. Gli host si rileggono ogni volta che il menu si
+  apre, quindi una modifica c'è subito.
 - `profiles.json` non contiene password e si salva in un solo passaggio. Se non è leggibile, l'app non
   lo sovrascrive.
 - Le credenziali si inseriscono al momento e **non vengono salvate**.
