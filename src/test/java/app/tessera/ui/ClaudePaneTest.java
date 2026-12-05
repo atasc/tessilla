@@ -70,6 +70,7 @@ class ClaudePaneTest {
     private Stage stage;
     private boolean closed;
     private int signIns;
+    private int activities;
 
     @BeforeAll
     static void startToolkit() throws Exception {
@@ -82,7 +83,8 @@ class ClaudePaneTest {
         Fx.call(() -> {
             pane = new ClaudePane(listener -> new ClaudeChat(fake.launcher(), listener), history,
                     () -> Optional.of("anna@dev-5"), () -> { }, () -> signIns++,
-                    id -> id.equals(DEV_6) ? Optional.of("dev-6") : Optional.empty(), () -> closed = true);
+                    id -> id.equals(DEV_6) ? Optional.of("dev-6") : Optional.empty(), () -> activities++,
+                    () -> closed = true);
             stage = new Stage();
             stage.setScene(themes.install(new Scene(pane, 460, 760)));
             stage.show();
@@ -173,9 +175,12 @@ class ClaudePaneTest {
             Fx.save(Fx.snapshot(pane), "claude-pane-" + theme);
         }
         Fx.call(() -> {
+            // Beside the conversation there is also what the assistants have done.
+            ((Button) pane.lookup("#claude-activity")).fire();
             ((Button) pane.lookup("#claude-close")).fire();
             return null;
         });
+        assertEquals(1, activities);
         assertTrue(closed);
     }
 
@@ -186,7 +191,7 @@ class ClaudePaneTest {
         Fx.call(() -> {
             pane.close();
             pane = new ClaudePane(listener -> new ClaudeChat(fake.launcher(), listener), history,
-                    Optional::empty, () -> { }, () -> signIns++, _ -> Optional.empty(),
+                    Optional::empty, () -> { }, () -> signIns++, _ -> Optional.empty(), () -> activities++,
                     () -> closed = true);
             stage.getScene().setRoot(pane);
             ((TextArea) pane.lookup("#claude-input")).setText("accedi");

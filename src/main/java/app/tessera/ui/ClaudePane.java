@@ -88,10 +88,11 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
      * @param openInTab opens Claude Code in a terminal instead
      * @param signIn    opens a terminal where the user signs in to Claude
      * @param hostNames the name of the saved host with an id, which Claude uses and the user does not know
+     * @param showActivity shows what the assistants have done, in its own window
      */
     public ClaudePane(Function<Consumer<Event>, ClaudeChat> chats, ChatHistory history,
                       Supplier<Optional<String>> activeTab, Runnable openInTab, Runnable signIn,
-                      Function<String, Optional<String>> hostNames, Runnable onClose) {
+                      Function<String, Optional<String>> hostNames, Runnable showActivity, Runnable onClose) {
         this.hostNames = hostNames;
         this.chat = chats.apply(event -> Platform.runLater(() -> handle(event)));
         this.history = history;
@@ -107,6 +108,8 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
         var spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         var header = new HBox(6, title, model, spacer,
+                Icons.button(FontAwesomeSolid.CLIPBOARD_LIST, "claude-activity", tr("claudePane.activity"),
+                        showActivity),
                 Icons.button(FontAwesomeSolid.PLUS, "claude-new", tr("claudePane.new"), this::newConversation),
                 Icons.button(FontAwesomeSolid.TERMINAL, "claude-tab", tr("claudePane.openInTab"), openInTab),
                 Icons.button(FontAwesomeSolid.TIMES, "claude-close", tr("claudePane.close"), onClose));
