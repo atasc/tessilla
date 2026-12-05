@@ -175,7 +175,8 @@ public final class TerminalTools {
 
     private String openTab(McpProtocol.Arguments arguments) throws Exception {
         var pane = workspaces.openTab(sessions.of(arguments.text("host")));
-        return "Opened terminal " + pane.id() + " in the new tab " + pane.tab() + ".";
+        return "Opened terminal " + pane.id() + " in the new tab " + pane.tab() + ". The connection "
+                + "starts there and can still fail: read_terminal says what happened.";
     }
 
     private String split(McpProtocol.Arguments arguments) throws Exception {
@@ -185,7 +186,8 @@ public final class TerminalTools {
         }
         var pane = workspaces.split(arguments.text("terminal"), side, sessions.of(arguments.text("host")));
         return "Opened terminal " + pane.id() + " " + side + " of " + arguments.text("terminal")
-                + ", in the tab " + pane.tab() + ".";
+                + ", in the tab " + pane.tab() + ". The connection starts there and can still fail: "
+                + "read_terminal says what happened.";
     }
 
     private String focus(McpProtocol.Arguments arguments) throws ToolException {

@@ -355,6 +355,20 @@ class TesseraToolsTest {
     }
 
     @Test
+    void takesTheBeginningOfTheNameOfASavedHost() throws Exception {
+        // "Server" is not a machine to look up: it is the host that the user saved with a longer name.
+        call("open_terminal", "host", "Server");
+        assertEquals("Server di prova", tabs.getLast().title());
+        hosts.add(new HostProfile(UUID.randomUUID(), "Server di scorta", "Test", "127.0.0.1", 22, "anna",
+                AuthMethod.PASSWORD, "", null, null));
+        var ambiguous = fail("open_terminal", "host", "Server");
+        assertTrue(ambiguous.contains("Server di prova") && ambiguous.contains("Server di scorta"), ambiguous);
+        // An address stays an address, even when a saved host starts with the same letters.
+        call("open_terminal", "host", "anna@127.0.0.1:22");
+        assertEquals("anna@127.0.0.1", tabs.getLast().title(), "the default port is not shown");
+    }
+
+    @Test
     void doesWithTabsAndTerminalsWhatTheUserDoes() throws Exception {
         var list = call("list_terminals");
         assertTrue(list.contains("tab 1") && list.contains("terminal 2  andrea@dev"), list);

@@ -318,6 +318,22 @@ public final class TesseraTools implements AutoCloseable {
                     + named.stream().map(host -> host.id() + " (" + host.label() + ")")
                     .collect(Collectors.joining(", ")));
         }
+        // A short name like "dev-6" is a saved host called "dev-6.heltyca.net" much more often than
+        // a machine to look up in the DNS: an address of its own has a user, a port or a dot.
+        if (!wanted.contains("@") && !wanted.contains(":")) {
+            var starting = hosts.stream()
+                    .filter(host -> host.name().toLowerCase(Locale.ROOT)
+                            .startsWith(wanted.toLowerCase(Locale.ROOT)))
+                    .toList();
+            if (starting.size() == 1) {
+                return new Saved(starting.getFirst());
+            }
+            if (starting.size() > 1) {
+                throw new ToolException("The name " + wanted + " is the beginning of more saved hosts: "
+                        + starting.stream().map(HostProfile::name).collect(Collectors.joining(", "))
+                        + ". Use the whole name, or its id.");
+            }
+        }
         try {
             return new Address(SshHost.parse(wanted, System.getProperty("user.name")));
         } catch (IllegalArgumentException e) {
