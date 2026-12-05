@@ -1027,9 +1027,28 @@ riusata dai terminali successivi (il totale si ferma, non cresce all'infinito). 
 strumenti nativi e riguarda una libreria di terze parti. Lo scrollback di Ghostty è limitato a 10 MB
 per terminale e le immagini Kitty a 128 MB, quindi non sono loro.
 
-**Non è Tessera:** il pannello AI e il tab AI avviano Claude Code, che è un processo Node a sé. Su
-questo computer ne pesa 260-330 MiB per istanza, e non compare nella memoria di Tessera ma in quella
-del sistema.
+### Quello che Tessera avvia
+
+Il monitor di GNOME somma l'applicazione con i suoi figli, quindi la riga «Tessera» non è la JVM.
+Misurato il 05/12/2026 su un albero da 2621 MiB, con il pannello AI e un tab AI aperti:
+
+| | |
+|---|---|
+| Tessera, la JVM | **765 MiB** |
+| 2 × `claude` | 606 MiB |
+| 2 × MCP `chrome-devtools` | 311 MiB |
+| 2 × `MainThread` | 300 MiB |
+| 3 × `npm exec chrome` | 278 MiB |
+| il resto (shell, `htop`, ssh) | ~360 MiB |
+
+Il 71% sono processi figli, e quasi tutti non servivano: Claude Code univa la configurazione MCP di
+Tessera, che contiene solo il suo server, a **quella globale dell'utente**, e avviava anche i server
+che non c'entrano nulla con una sessione SSH — uno dei quali apre un browser. Tessera passa ora
+`--strict-mcp-config`, quindi ogni conversazione avvia solo il server di Tessera. Sul computer
+dell'autore erano circa 400 MiB per conversazione.
+
+In `htop` la JVM compare come molte righe con lo stesso `RES`: sono i suoi 121 thread, non processi
+distinti. Sommarle non ha senso.
 
 ## 10. Decisioni confermate il 30/11/2026
 
