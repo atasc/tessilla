@@ -204,6 +204,7 @@ public final class TesseraApp extends Application {
                 question -> !settings.confirmClose() || confirm(stage, question, tr("common.close")),
                 stage::close);
         workspace.setFileTools(fileTools);
+        workspace.setTextPrompt(fileTools.dialogs()::askText);
         workspace.setWindows(windows);
         workspace.addMenuButton(FontAwesomeSolid.PLUG, tr("connectionsMenu.open"),
                 connections(workspace)::items);
