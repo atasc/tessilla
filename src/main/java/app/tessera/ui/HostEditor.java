@@ -132,7 +132,7 @@ final class HostEditor extends GridPane {
         jump.setValue(null);
         reuse.setSelected(true);
         sudoPassword.setSelected(true);
-        sudoPassword.setTooltip(new Tooltip(tr("hostEditor.sudoPasswordHelp")));
+        sudoPassword.setTooltip(Forms.tip(tr("hostEditor.sudoPasswordHelp")));
         if (existing != null) {
             name.setText(existing.name());
             group.getEditor().setText(existing.group());

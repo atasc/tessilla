@@ -32,7 +32,7 @@ final class Icons {
         var button = new Button();
         button.setGraphic(icon(ikon));
         button.setId(id);
-        button.setTooltip(new Tooltip(text));
+        button.setTooltip(Forms.tip(text));
         button.setAccessibleText(text);
         button.setMinWidth(Button.USE_PREF_SIZE);
         button.getStyleClass().add("icon-button");

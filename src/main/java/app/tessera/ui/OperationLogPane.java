@@ -68,7 +68,7 @@ final class OperationLogPane extends VBox {
         HBox.setHgrow(spacer, Priority.ALWAYS);
         var copy = new Button(tr("operationLogPane.copy"));
         copy.setId("log-copy");
-        copy.setTooltip(new Tooltip(tr("operationLogPane.copyHelp")));
+        copy.setTooltip(Forms.tip(tr("operationLogPane.copyHelp")));
         copy.setOnAction(_ -> copy());
         var clear = new Button(tr("operationLogPane.clear"));
         clear.setId("log-clear");
@@ -215,7 +215,7 @@ final class OperationLogPane extends VBox {
     /** Shows the whole text, which may not fit in the columns. */
     private static final class Row extends TableRow<Entry> {
 
-        private final Tooltip tooltip = new Tooltip();
+        private final Tooltip tooltip = Forms.tip("");
 
         private Row() {
             tooltip.setWrapText(true);

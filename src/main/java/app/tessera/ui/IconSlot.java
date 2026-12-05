@@ -13,7 +13,7 @@ final class IconSlot extends StackPane {
 
     IconSlot(ButtonBase button) {
         super(button);
-        var tooltip = new Tooltip();
+        var tooltip = Forms.tip("");
         tooltip.textProperty().bind(button.accessibleTextProperty());
         button.setTooltip(tooltip);
         button.mouseTransparentProperty().bind(button.disabledProperty());
