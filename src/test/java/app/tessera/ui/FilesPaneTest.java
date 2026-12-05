@@ -1598,6 +1598,9 @@ class FilesPaneTest {
         Files.createDirectories(local.resolve("uno/due"));
         typePath("local-path", local.resolve("uno/due").toString());
         awaitLocal();
+        // The empty listing comes before the folder: on a slow machine the menu still named the one
+        // we came from.
+        await("not in uno/due", () -> local.resolve("uno/due").equals(files().local().folder()));
         assertEquals("due", get(() -> folderMenu("local").getText()));
         assertEquals("/", get(() -> folderMenu("local").getItems().getFirst().getText()));
         press("local-up");
