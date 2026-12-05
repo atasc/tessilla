@@ -55,7 +55,7 @@ final class PlacesButton extends MenuButton {
         setId(id);
         setMinWidth(USE_PREF_SIZE);
         setAccessibleText(tr("placesButton.open"));
-        setTooltip(new Tooltip(tr("placesButton.open")));
+        setTooltip(Forms.tip(tr("placesButton.open")));
         // The menu opens only if it is not empty.
         getItems().setAll(new MenuItem());
         setOnShowing(_ -> refresh());

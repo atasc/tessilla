@@ -159,7 +159,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     public Button addMenuButton(Ikon ikon, String text, Supplier<List<MenuItem>> items) {
         var button = new Button();
         button.setGraphic(Icons.icon(ikon));
-        button.setTooltip(new Tooltip(text));
+        button.setTooltip(Forms.tip(text));
         button.setAccessibleText(text);
         button.setOnAction(_ -> showMenu(new ContextMenu(items.get().toArray(MenuItem[]::new)), button));
         tabBar.addBesideTabs(button);
@@ -190,7 +190,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
             boolean symbol = !button.getText().equals(command.label());
             var tooltip = Stream.of(symbol ? command.label() : "", shortcut == null ? "" : shortcut.label())
                     .filter(text -> !text.isEmpty()).collect(Collectors.joining(" - "));
-            button.setTooltip(tooltip.isEmpty() ? null : new Tooltip(tooltip));
+            button.setTooltip(tooltip.isEmpty() ? null : Forms.tip(tooltip));
         });
     }
 

@@ -108,7 +108,7 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
     /** Shows the choice only if there is a reader with a finger, or if it is already on. */
     private void offerQuickUnlock() {
         quickChoice.setId("quick-unlock");
-        quickChoice.setTooltip(new Tooltip(tr("credentialsPane.quickUnlockHelp")));
+        quickChoice.setTooltip(Forms.tip(tr("credentialsPane.quickUnlockHelp")));
         quickChoice.setWrapText(true);
         quickChoice.setVisible(false);
         quickChoice.setManaged(false);
