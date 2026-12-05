@@ -136,7 +136,11 @@ public final class ProgramOutput implements DelegatingTerminal {
                     flushSignals();
                 }
             }
-            if (start < bytes.length) {
+            if (start == 0) {
+                // Nothing was slipped in, which is almost always the case: the block passes as it is,
+                // instead of being copied again. A terminal that writes a lot copies enough already.
+                add(bytes);
+            } else if (start < bytes.length) {
                 add(Arrays.copyOfRange(bytes, start, bytes.length));
             }
         }
