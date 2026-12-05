@@ -575,6 +575,32 @@ class HostsPaneTest {
                 directory.resolve("favorite-hosts.json")).favorites(store.hosts()));
     }
 
+    @Test
+    void addsAHostWithoutAGroupToTheFavorites() throws Exception {
+        // Hosts saved without a group are listed flat, with no group row above them.
+        for (int number = 1; number <= 21; number++) {
+            store.save(new HostProfile(UUID.randomUUID(), "dev-" + number, "", "dev-" + number + ".test",
+                    22, "anna", AuthMethod.AUTO, "", null, null));
+        }
+        run(pane::reload);
+        assertEquals(21, rows());
+        // No group row: the hosts are listed one after the other. This also lays the cells out.
+        assertEquals(List.of("dev-1", "dev-10", "dev-11"), rowTexts().subList(0, 3));
+
+        int row = hostRow("dev-1");
+        assertEquals("Aggiungi dev-1 ai preferiti", starText(row));
+        clickStar(row);
+        assertEquals("Preferiti (1)", rowTexts().getFirst());
+        assertEquals("Togli dev-1 dai preferiti", starText(hostRow("dev-1")));
+        assertEquals(List.of("dev-1"), new HostShortcuts(directory.resolve("recent-hosts.json"),
+                directory.resolve("favorite-hosts.json")).favorites(store.hosts())
+                .stream().map(HostProfile::name).toList());
+
+        clickStar(hostRow("dev-1"));
+        assertEquals(List.of(), new HostShortcuts(directory.resolve("recent-hosts.json"),
+                directory.resolve("favorite-hosts.json")).favorites(store.hosts()));
+    }
+
     private Button starOf(int row) {
         return (Button) pane.lookupAll(".list-cell").stream().map(ListCell.class::cast)
                 .filter(cell -> cell.getIndex() == row && cell.isVisible())
