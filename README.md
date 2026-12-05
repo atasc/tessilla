@@ -1,5 +1,7 @@
 # Tessera
 
+[![Build](https://github.com/atasc/tessera/actions/workflows/build.yml/badge.svg)](https://github.com/atasc/tessera/actions/workflows/build.yml)
+
 A terminal and SSH manager for the desktop, written in Java 27 with JavaFX.
 
 Tessera keeps local shells and SSH sessions in tabs and splits that you rearrange by dragging them,
@@ -117,6 +119,12 @@ is made for Ubuntu 24.04 and Linux Mint 22; M5 in the plan lists what is still o
 
 [`docs/PIANO.md`](docs/PIANO.md) is the development plan: decisions, architecture, what each milestone
 covers, the shortcuts and what is still open. It is written in Italian.
+
+## Contributing
+
+Issues and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says how the code is
+written, what the tests expect and what to put in a report. Security problems go through
+[SECURITY.md](SECURITY.md), privately, not in a public issue.
 
 ## License
 

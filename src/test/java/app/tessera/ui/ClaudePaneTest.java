@@ -81,7 +81,7 @@ class ClaudePaneTest {
         var fake = new FakeClaude(directory);
         Fx.call(() -> {
             pane = new ClaudePane(listener -> new ClaudeChat(fake.launcher(), listener), history,
-                    () -> Optional.of("andreat@dev-5"), () -> { }, () -> signIns++,
+                    () -> Optional.of("anna@dev-5"), () -> { }, () -> signIns++,
                     id -> id.equals(DEV_6) ? Optional.of("dev-6") : Optional.empty(), () -> closed = true);
             stage = new Stage();
             stage.setScene(themes.install(new Scene(pane, 460, 760)));
@@ -102,7 +102,7 @@ class ClaudePaneTest {
     @Test
     void asksBeforeClaudeUsesATool() throws Exception {
         var context = (CheckBox) lookup("#claude-context");
-        assertEquals("Indica la scheda attiva: andreat@dev-5", Fx.call(context::getText));
+        assertEquals("Indica la scheda attiva: anna@dev-5", Fx.call(context::getText));
         Fx.call(() -> {
             ((TextArea) pane.lookup("#claude-input")).setText("quanto spazio c'è?");
             ((Button) pane.lookup("#claude-send")).fire();
