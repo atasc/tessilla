@@ -91,7 +91,8 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
     /**
      * @param confirmation asks the user a question and returns whether to go on
-     * @param onEmpty      called after the last tab is closed
+     * @param onEmpty      called when no tab is left, which happens when the last one moves to
+     *                     another window: closing it leaves a new terminal instead
      */
     public WorkspaceView(TerminalSession.Factory defaultFactory, Appearance appearance,
                          Predicate<String> confirmation, Runnable onEmpty) {
@@ -322,15 +323,23 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     public void closePane(PaneId pane) {
         if (!frames.get(pane).terminal().busy()
                 || confirmation.test(tr("workspaceView.confirmClosePane"))) {
-            apply(workspace.closePane(pane));
+            apply(withTerminal(workspace.closePane(pane)));
         }
     }
 
     public void closeTab(TabId tab) {
         long busy = countBusy(workspace.tab(tab).root().panes());
         if (busy == 0 || confirmation.test(tr("workspaceView.confirmCloseTab", busy))) {
-            apply(workspace.closeTab(tab));
+            apply(withTerminal(workspace.closeTab(tab)));
         }
+    }
+
+    /**
+     * Keeps the window open: closing the last tab leaves a new local terminal, so the user does not
+     * lose the window by closing what is in it.
+     */
+    private Workspace withTerminal(Workspace next) {
+        return next.tabs().isEmpty() ? next.addTab(new TabId(++lastId), createPane(defaultFactory)) : next;
     }
 
     /**
@@ -352,7 +361,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         if (kept != null && changed.tabs().stream().anyMatch(state -> state.id().equals(kept))) {
             changed = changed.select(kept);
         }
-        apply(changed);
+        apply(withTerminal(changed));
     }
 
     /** Asks for confirmation if closing the window would interrupt a program. */
