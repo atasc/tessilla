@@ -13,6 +13,7 @@ import app.tessera.files.Transfer;
 import app.tessera.files.Transfer.Conflict;
 import app.tessera.files.TransferQueue;
 import app.tessera.settings.EditorSettings.Editor;
+import app.tessera.storage.UserDirectories;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -376,7 +377,7 @@ final class FilesPane extends VBox implements AutoCloseable {
 
     /** The local folder used last time with this host, or the home folder. */
     private Path startFolder() {
-        var home = Path.of(System.getProperty("user.home"));
+        var home = UserDirectories.home();
         try {
             return tools.places().lastLocal(host).map(Path::of).filter(Path::isAbsolute).orElse(home);
         } catch (IOException | InvalidPathException e) {
@@ -583,10 +584,6 @@ final class FilesPane extends VBox implements AutoCloseable {
     /** Whether a change of folder in one list is repeated in the other one. */
     boolean isSyncBrowsing() {
         return syncBrowse.isSelected();
-    }
-
-    void setSyncBrowsing(boolean on) {
-        syncBrowse.setSelected(on);
     }
 
     /** The user opened another remote folder: the local list makes the same move. */

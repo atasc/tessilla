@@ -215,6 +215,35 @@ tasks.register('ideArguments') {
 def licensesDirectory = layout.buildDirectory.dir('package/licenses')
 def packageInput = layout.buildDirectory.dir('package/input')
 
+/** The JDK whose jpackage builds a package, and whose runtime goes inside it. */
+def runtimeJdk = {
+    providers.gradleProperty('runtimeJdk')
+        .orElse(javaToolchains.launcherFor(java.toolchain).map { it.metadata.installationPath.asFile.path }).get()
+}
+
+/** Options of jpackage shared by every package. The caller adds its own and --dest. */
+def jpackageOptions = { String type, String name, String icon ->
+    [
+        "${runtimeJdk()}/bin/jpackage", '--type', type, '--name', name, '--app-version', packageVersion,
+        '--description', 'Gestore di terminali locali e SSH', '--vendor', 'Tessera',
+        '--copyright', 'Copyright 2026 Andrea Tasca',
+        '--icon', icon,
+        '--input', packageInput.get().asFile.path,
+        '--main-jar', tasks.named('jar').flatMap { it.archiveFileName }.get(),
+        '--main-class', 'app.tessera.TesseraApp',
+        // Java modules used by Tessera and its libraries. JavaFX is loaded from its own folder.
+        '--add-modules', providers.gradleProperty('runtimeModules').get(),
+        // Keeps the license files of the runtime, which the defaults of jpackage also do.
+        '--jlink-options', '--strip-native-commands --strip-debug --no-man-pages --no-header-files',
+        '--java-options', '-Xmx' + providers.gradleProperty('maxHeap').get(),
+        '--java-options', '--enable-preview',
+        // Single quotes, because the launcher replaces $APPDIR, not Groovy.
+        '--java-options', '--module-path=$APPDIR/javafx',
+        '--java-options', '--add-modules=javafx.controls',
+        '--java-options', '--enable-native-access=ALL-UNNAMED,javafx.graphics',
+    ]
+}
+
 /** Collects the license of every bundled library, and fails if one is missing. */
 abstract class CollectLicenses extends DefaultTask {
 
@@ -315,33 +344,15 @@ tasks.register('packageDeb', Exec) {
     description = 'Builds the Debian package. Use -PruntimeJdk=/path to choose the JDK 27 to bundle.'
     dependsOn(preparePackage)
     def destination = layout.buildDirectory.dir('distributions').get().asFile
-    def jdk = providers.gradleProperty('runtimeJdk')
-        .orElse(javaToolchains.launcherFor(java.toolchain).map { it.metadata.installationPath.asFile.path }).get()
-    def input = packageInput.get().asFile.path
-    def jarName = tasks.named('jar').flatMap { it.archiveFileName }.get()
     doFirst { destination.mkdirs() }
-    commandLine([
-        "$jdk/bin/jpackage", '--type', 'deb', '--name', 'tessera', '--app-version', packageVersion,
-        '--description', 'Gestore di terminali locali e SSH', '--vendor', 'Tessera',
-        '--copyright', 'Copyright 2026 Andrea Tasca', '--license-file', file('LICENSE').path,
+    commandLine(jpackageOptions('deb', 'tessera', file('packaging/tessera.png').path) + [
+        '--license-file', file('LICENSE').path,
         '--about-url', 'https://github.com/atasc/tessera',
         '--linux-deb-maintainer', 'atasc@users.noreply.github.com',
         '--linux-app-category', 'utils', '--linux-menu-group', 'System;TerminalEmulator;', '--linux-shortcut',
-        '--icon', file('packaging/tessera.png').path,
         '--resource-dir', file('packaging/jpackage').path,
         // jpackage cannot see what the native libraries inside the JARs need. GTK brings the others.
         '--linux-package-deps', 'libgtk-3-0t64 | libgtk-3-0, libgl1, libxxf86vm1, libfontconfig1',
-        '--input', input, '--main-jar', jarName, '--main-class', 'app.tessera.TesseraApp',
-        // Java modules used by Tessera and its libraries. JavaFX is loaded from its own folder.
-        '--add-modules', providers.gradleProperty('runtimeModules').get(),
-        // Keeps the license files of the runtime, which the defaults of jpackage also do.
-        '--jlink-options', '--strip-native-commands --strip-debug --no-man-pages --no-header-files',
-        '--java-options', '-Xmx' + providers.gradleProperty('maxHeap').get(),
-        '--java-options', '--enable-preview',
-        // Single quotes, because the launcher replaces $APPDIR, not Groovy.
-        '--java-options', '--module-path=$APPDIR/javafx',
-        '--java-options', '--add-modules=javafx.controls',
-        '--java-options', '--enable-native-access=ALL-UNNAMED,javafx.graphics',
         '--dest', destination.path,
     ])
 }
@@ -379,29 +390,14 @@ tasks.register('packageMac', Exec) {
     onlyIf('macOS only') { org.gradle.internal.os.OperatingSystem.current().macOsX }
     dependsOn(preparePackage, makeMacIcon)
     def destination = layout.buildDirectory.dir('distributions').get().asFile
-    def jdk = providers.gradleProperty('runtimeJdk')
-        .orElse(javaToolchains.launcherFor(java.toolchain).map { it.metadata.installationPath.asFile.path }).get()
-    def input = packageInput.get().asFile.path
-    def jarName = tasks.named('jar').flatMap { it.archiveFileName }.get()
     def app = new File(destination, 'Tessera.app')
     // jpackage refuses to overwrite an existing app.
     doFirst {
         app.deleteDir()
         destination.mkdirs()
     }
-    commandLine([
-        "$jdk/bin/jpackage", '--type', 'app-image', '--name', 'Tessera', '--app-version', packageVersion,
-        '--vendor', 'Tessera', '--copyright', 'Copyright 2026 Andrea Tasca',
+    commandLine(jpackageOptions('app-image', 'Tessera', macIcon.get().asFile.path) + [
         '--mac-package-identifier', 'app.tessera', '--mac-package-name', 'Tessera',
-        '--icon', macIcon.get().asFile.path,
-        '--input', input, '--main-jar', jarName, '--main-class', 'app.tessera.TesseraApp',
-        '--add-modules', providers.gradleProperty('runtimeModules').get(),
-        '--jlink-options', '--strip-native-commands --strip-debug --no-man-pages --no-header-files',
-        '--java-options', '-Xmx' + providers.gradleProperty('maxHeap').get(),
-        '--java-options', '--enable-preview',
-        '--java-options', '--module-path=$APPDIR/javafx',
-        '--java-options', '--add-modules=javafx.controls',
-        '--java-options', '--enable-native-access=ALL-UNNAMED,javafx.graphics',
         '--dest', destination.path,
     ])
 }
@@ -453,28 +449,6 @@ def makeWindowsIcon = tasks.register('makeWindowsIcon', MakeIcon) {
     output = windowsIcon
 }
 
-/** Options of jpackage shared by the Windows app and its installer. */
-def windowsOptions = { String type ->
-    def jdk = providers.gradleProperty('runtimeJdk')
-        .orElse(javaToolchains.launcherFor(java.toolchain).map { it.metadata.installationPath.asFile.path }).get()
-    [
-        "$jdk/bin/jpackage", '--type', type, '--name', 'Tessera', '--app-version', packageVersion,
-        '--description', 'Gestore di terminali locali e SSH', '--vendor', 'Tessera',
-        '--copyright', 'Copyright 2026 Andrea Tasca',
-        '--icon', windowsIcon.get().asFile.path,
-        '--input', packageInput.get().asFile.path,
-        '--main-jar', tasks.named('jar').flatMap { it.archiveFileName }.get(),
-        '--main-class', 'app.tessera.TesseraApp',
-        '--add-modules', providers.gradleProperty('runtimeModules').get(),
-        '--jlink-options', '--strip-native-commands --strip-debug --no-man-pages --no-header-files',
-        '--java-options', '-Xmx' + providers.gradleProperty('maxHeap').get(),
-        '--java-options', '--enable-preview',
-        '--java-options', '--module-path=$APPDIR/javafx',
-        '--java-options', '--add-modules=javafx.controls',
-        '--java-options', '--enable-native-access=ALL-UNNAMED,javafx.graphics',
-    ]
-}
-
 tasks.register('packageWindowsApp', Exec) {
     group = 'distribution'
     description = 'Builds the Tessera folder with Tessera.exe, which runs without installing. Use -PruntimeJdk=C:\\path to choose the JDK 27 to bundle.'
@@ -487,7 +461,8 @@ tasks.register('packageWindowsApp', Exec) {
         app.deleteDir()
         destination.mkdirs()
     }
-    commandLine(windowsOptions('app-image') + ['--dest', destination.path])
+    commandLine(jpackageOptions('app-image', 'Tessera', windowsIcon.get().asFile.path)
+        + ['--dest', destination.path])
 }
 
 tasks.register('packageExe', Exec) {
@@ -519,7 +494,7 @@ tasks.register('packageExe', Exec) {
         installer.delete()
         destination.mkdirs()
     }
-    commandLine(windowsOptions('exe') + [
+    commandLine(jpackageOptions('exe', 'Tessera', windowsIcon.get().asFile.path) + [
         '--license-file', file('LICENSE').path,
         '--about-url', 'https://github.com/atasc/tessera',
         // Installs for the user alone, without asking for an administrator, and lets them choose the folder.

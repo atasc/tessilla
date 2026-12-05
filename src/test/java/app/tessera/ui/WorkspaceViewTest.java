@@ -50,11 +50,13 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import static app.tessera.testing.Fx.get;
+import static app.tessera.testing.Fx.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Drives the real interface with real shells. Events are sent to the test window only. */
@@ -1347,21 +1349,6 @@ class WorkspaceViewTest {
     private void save(String name) throws Exception {
         Thread.sleep(300);
         Fx.save(Fx.snapshot(view), "workspace-" + name);
-    }
-
-    private static void run(Runnable action) throws Exception {
-        Fx.call(() -> {
-            action.run();
-            return null;
-        });
-    }
-
-    private static <T> T get(Callable<T> action) {
-        try {
-            return Fx.call(action);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private static boolean alive(LocalTerminal session) {

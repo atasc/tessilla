@@ -3,7 +3,6 @@ package app.tessera.terminal;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -94,26 +93,6 @@ public final class SudoPasswordOffer {
         return input;
     }
 
-    private void copy() {
-        var buffer = new byte[16 * 1024];
-        try {
-            while (true) {
-                int count = source.read(buffer);
-                if (count < 0) {
-                    break;
-                }
-                if (count > 0) {
-                    received(Arrays.copyOf(buffer, count));
-                }
-            }
-            items.add(End.INSTANCE);
-        } catch (InterruptedIOException _) {
-            items.add(End.INSTANCE);
-        } catch (IOException e) {
-            items.add(new Failure(e));
-        }
-    }
-
     private void received(byte[] bytes) {
         boolean prompt = isPromptAfter(bytes);
         synchronized (lock) {
@@ -173,72 +152,43 @@ public final class SudoPasswordOffer {
         return -1;
     }
 
-    private final class Output extends InputStream {
+    private final class Output extends BlockStream {
 
         private boolean started;
-        private byte[] current = new byte[0];
-        private int position;
-        private boolean ended;
-        private IOException failure;
 
+        /** The thread that reads the session starts with the first read, and not before. */
         @Override
-        public int read() throws IOException {
-            var one = new byte[1];
-            int count = read(one, 0, 1);
-            return count < 0 ? -1 : one[0] & 0xff;
-        }
-
-        @Override
-        public int read(byte[] buffer, int offset, int length) throws IOException {
-            if (length == 0) {
-                return 0;
-            }
+        protected void fetch() throws IOException {
             if (!started) {
                 started = true;
-                Thread.ofPlatform().daemon().name("tessera-sudo-password").start(SudoPasswordOffer.this::copy);
-            }
-            while (position >= current.length) {
-                if (failure != null) {
-                    throw failure;
-                }
-                if (ended) {
-                    return -1;
-                }
-                take();
-            }
-            int count = Math.min(length, current.length - position);
-            System.arraycopy(current, position, buffer, offset, count);
-            position += count;
-            return count;
-        }
+                copyInto(source, "tessera-sudo-password", new Blocks() {
+                    @Override
+                    public void arrived(byte[] block) {
+                        received(block);
+                    }
 
-        @Override
-        public int available() {
-            return current.length - position;
+                    @Override
+                    public void end() {
+                        items.add(End.INSTANCE);
+                    }
+
+                    @Override
+                    public void failure(IOException problem) {
+                        items.add(new Failure(problem));
+                    }
+                });
+            }
+            switch (take(items)) {
+                case Data(var bytes) -> add(bytes);
+                case Failure(var problem) -> failed(problem);
+                case End _ -> ended();
+            }
         }
 
         @Override
         public void close() throws IOException {
-            ended = true;
+            super.close();
             source.close();
-        }
-
-        private void take() throws IOException {
-            Item item;
-            try {
-                item = items.take();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new InterruptedIOException("Closed");
-            }
-            switch (item) {
-                case Data(var bytes) -> {
-                    current = bytes;
-                    position = 0;
-                }
-                case Failure(var problem) -> failure = problem;
-                case End _ -> ended = true;
-            }
         }
     }
 

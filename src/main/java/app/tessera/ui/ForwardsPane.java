@@ -4,7 +4,6 @@ import app.tessera.ssh.PortForward;
 import app.tessera.ssh.PortForwards;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
-import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.HBox;
@@ -16,6 +15,8 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 
 import static app.tessera.i18n.Texts.tr;
+import static app.tessera.ui.Forms.button;
+import static app.tessera.ui.Forms.wrapped;
 
 /**
  * Shows and changes the ports of an open connection, without changing the saved host. Use on the
@@ -134,20 +135,5 @@ final class ForwardsPane extends VBox {
                 showForwards();
             });
         });
-    }
-
-    private static Button button(String text, String id, Runnable action) {
-        var button = new Button(text);
-        button.setId(id);
-        button.setMinWidth(USE_PREF_SIZE);
-        button.setOnAction(_ -> action.run());
-        return button;
-    }
-
-    private static Label wrapped(String text) {
-        var label = new Label(text);
-        label.setWrapText(true);
-        label.setMinHeight(USE_PREF_SIZE);
-        return label;
     }
 }

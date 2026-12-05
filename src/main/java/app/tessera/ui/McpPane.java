@@ -3,8 +3,6 @@ package app.tessera.ui;
 import app.tessera.mcp.McpService;
 import app.tessera.mcp.McpSettings;
 import javafx.geometry.Pos;
-import javafx.scene.Node;
-import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -26,6 +24,9 @@ import java.io.IOException;
 import java.util.function.BiPredicate;
 
 import static app.tessera.i18n.Texts.tr;
+import static app.tessera.ui.Forms.button;
+import static app.tessera.ui.Forms.row;
+import static app.tessera.ui.Forms.wrapped;
 
 /** Lets assistants like Claude use Tessera through the Model Context Protocol. */
 public final class McpPane extends BorderPane implements AutoCloseable {
@@ -156,27 +157,5 @@ public final class McpPane extends BorderPane implements AutoCloseable {
     @Override
     public void close() {
         service.setOnChange(() -> { });
-    }
-
-    private static void row(GridPane form, String text, Node field) {
-        var label = new Label(text);
-        label.setMinWidth(USE_PREF_SIZE);
-        label.setLabelFor(field);
-        form.addRow(form.getRowCount(), label, field);
-    }
-
-    private static Button button(String text, String id, Runnable action) {
-        var button = new Button(text);
-        button.setId(id);
-        button.setMinWidth(USE_PREF_SIZE);
-        button.setOnAction(_ -> action.run());
-        return button;
-    }
-
-    private static Label wrapped(String text) {
-        var label = new Label(text);
-        label.setWrapText(true);
-        label.setMinHeight(USE_PREF_SIZE);
-        return label;
     }
 }

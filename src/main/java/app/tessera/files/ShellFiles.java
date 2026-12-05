@@ -272,11 +272,8 @@ final class ShellFiles implements RemoteFiles {
 
     @Override
     public List<String> findExisting(String folder, List<String> names) throws IOException {
-        var existing = new ArrayList<String>();
-        for (int start = 0; start < names.size(); start += MAX_NAMES) {
-            findTogether(folder, names.subList(start, Math.min(names.size(), start + MAX_NAMES)), existing);
-        }
-        return existing;
+        return RemoteFiles.inGroups(MAX_NAMES, names,
+                (group, existing) -> findTogether(folder, group, existing));
     }
 
     private void findTogether(String folder, List<String> names, List<String> existing) throws IOException {

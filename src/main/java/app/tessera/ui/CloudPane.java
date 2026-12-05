@@ -8,7 +8,6 @@ import app.tessera.vault.Credential.PasswordCredential;
 import app.tessera.vault.Vault;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
-import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
@@ -26,13 +25,15 @@ import javafx.util.StringConverter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 
 import static app.tessera.i18n.Texts.tr;
+import static app.tessera.ui.Forms.button;
+import static app.tessera.ui.Forms.row;
+import static app.tessera.ui.Forms.wrapped;
 
 /** Sets up the synchronization of the preferences. The rules are in {@link CloudSync}. */
 public final class CloudPane extends BorderPane implements AutoCloseable {
@@ -55,6 +56,8 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
     private final TextField interval = new TextField();
     private final Label status = wrapped("");
     private final Label error = wrapped("");
+    private final Messages.Attempt attempt =
+            Messages.attempts(error, LOG, "Could not save the synchronization settings", "cloudPane.notSaved");
     private final Button now = button(tr("cloudPane.now"), "sync-now", this::syncNow);
     private final Button keepLocal = button(tr("cloudPane.keepLocal"), "sync-keep-local", this::keepLocal);
     private final Button useRemote = button(tr("cloudPane.useRemote"), "sync-use-remote", this::useRemote);
@@ -170,7 +173,7 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
     }
 
     private void save() {
-        attempt(() -> {
+        attempt.run(() -> {
             int seconds;
             try {
                 seconds = Integer.parseInt(interval.getText().strip());
@@ -203,27 +206,11 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
 
     private void remove() {
         if (confirmation.test(tr("cloudPane.confirmRemove"), tr("cloudPane.remove"))) {
-            attempt(() -> {
+            attempt.run(() -> {
                 sync.remove();
                 showConfig();
                 showStatus();
             });
-        }
-    }
-
-    private interface Action {
-        void run() throws IOException;
-    }
-
-    private void attempt(Action action) {
-        error.setText("");
-        try {
-            action.run();
-        } catch (IllegalArgumentException e) {
-            error.setText(e.getMessage());
-        } catch (IOException e) {
-            LOG.warn("Could not save the synchronization settings", e);
-            error.setText(tr("cloudPane.notSaved", e.getMessage()));
         }
     }
 
@@ -254,27 +241,5 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
             credential.getItems().setAll(choices);
         }
         credential.setValue(choices.stream().filter(choice -> choice.id().equals(selected)).findFirst().orElse(null));
-    }
-
-    private static void row(GridPane form, String text, Node field) {
-        var label = new Label(text);
-        label.setMinWidth(USE_PREF_SIZE);
-        label.setLabelFor(field);
-        form.addRow(form.getRowCount(), label, field);
-    }
-
-    private static Button button(String text, String id, Runnable action) {
-        var button = new Button(text);
-        button.setId(id);
-        button.setMinWidth(USE_PREF_SIZE);
-        button.setOnAction(_ -> action.run());
-        return button;
-    }
-
-    private static Label wrapped(String text) {
-        var label = new Label(text);
-        label.setWrapText(true);
-        label.setMinHeight(USE_PREF_SIZE);
-        return label;
     }
 }
