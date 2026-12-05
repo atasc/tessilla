@@ -251,6 +251,44 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         return acceptsInput();
     }
 
+    /** Whether the session has ended: only reconnecting or restarting brings the terminal back. */
+    boolean sessionEnded() {
+        return ended;
+    }
+
+    /**
+     * Types a text and, if asked, runs it. Like {@link #sendCommand}, it leaves the keyboard alone.
+     *
+     * @return whether the terminal took it
+     */
+    boolean type(String text, boolean enter) {
+        return acceptsCommand() && run.view.sendText(enter ? text + "\r" : text);
+    }
+
+    /**
+     * Everything the terminal shows, scrollback included. GhosttyFX has no public method for this,
+     * so this one selects all the text, reads the selection with an internal method and clears it:
+     * the selection of the user, if any, is lost. If a future version changes that method, the text
+     * cannot be read any more and this returns an empty string.
+     */
+    String contents() {
+        try {
+            if (!run.view.selectAll()) {
+                return "";
+            }
+            var selected = TerminalView.class.getDeclaredMethod("selectedText");
+            selected.setAccessible(true);
+            var text = (String) selected.invoke(run.view);
+            var clear = TerminalView.class.getDeclaredMethod("clearSelection");
+            clear.setAccessible(true);
+            clear.invoke(run.view);
+            return text == null ? "" : text;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOG.warn("Could not read the text of the terminal: {}", e.toString());
+            return "";
+        }
+    }
+
     /** Types a text, which must have no control characters, and shows the terminal. */
     private boolean insert(String text) {
         if (!acceptsInput() || !run.view.sendText(text)) {

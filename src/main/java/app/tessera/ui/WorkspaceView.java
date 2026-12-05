@@ -363,8 +363,25 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
     /** Opens a new session of the same kind beside a pane. */
     public void split(PaneId pane, Side side) {
-        var added = createPane(frames.get(pane).factory());
+        split(pane, side, frames.get(pane).factory());
+    }
+
+    /** Opens a session of the given kind beside a pane. */
+    PaneId split(PaneId pane, Side side, TerminalSession.Factory factory) {
+        var added = createPane(factory);
         apply(workspace.splitPane(pane, side, added));
+        return added;
+    }
+
+    /** Shows the tab of a pane and gives it the keyboard, as a click would. */
+    void focusPane(PaneId pane) {
+        apply(workspace.select(workspace.tabOf(pane).id()).focus(pane));
+        frames.get(pane).terminal().requestFocus();
+    }
+
+    /** Gives a tab a name of its own; an empty one gives it back the title of its terminal. */
+    void renameTab(TabId tab, String name) {
+        apply(workspace.rename(tab, name));
     }
 
     public void closePane(PaneId pane) {
@@ -867,12 +884,12 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         });
     }
 
-    private void moveToNewTab(PaneId pane) {
+    void moveToNewTab(PaneId pane) {
         int index = workspace.tabs().indexOf(workspace.tabOf(pane));
         apply(workspace.movePaneToNewTab(pane, new TabId(++lastId), index + 1));
     }
 
-    private void moveIntoTab(PaneId pane, TabId tab) {
+    void moveIntoTab(PaneId pane, TabId tab) {
         apply(workspace.movePane(pane, workspace.tab(tab).focused(), Side.RIGHT));
     }
 

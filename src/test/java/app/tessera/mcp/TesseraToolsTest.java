@@ -58,6 +58,9 @@ class TesseraToolsTest {
     private final List<HostProfile> hosts = new ArrayList<>();
     private int nextId;
 
+    private final List<String> done = new ArrayList<>();
+    private final FakeWindows windows = new FakeWindows();
+
     @BeforeEach
     void setUp() throws Exception {
         root = Files.createDirectory(directory.resolve("root"));
@@ -89,11 +92,69 @@ class TesseraToolsTest {
             }
 
             @Override
-            public void openTab(TerminalSession.Factory factory) {
-                tabs.add(factory);
+            public TerminalTools.Workspaces workspaces() {
+                return windows;
             }
         });
-        protocol = new McpProtocol(tools.tools(), "1.0", TesseraTools.instructions());
+        protocol = new McpProtocol(tools.allTools(), "1.0", TesseraTools.instructions());
+    }
+
+    /** Stands for the windows of Tessera: it keeps what the tools asked for. */
+    private final class FakeWindows implements TerminalTools.Workspaces {
+
+        @Override
+        public List<Tab> tabs() {
+            return List.of(new Tab("1", 1, "", true,
+                    List.of(new Pane("2", "1", 1, "andrea@dev", true, false, false))));
+        }
+
+        @Override
+        public Pane openTab(TerminalSession.Factory factory) {
+            TesseraToolsTest.this.tabs.add(factory);
+            return new Pane("2", "1", 1, factory.title(), true, false, false);
+        }
+
+        @Override
+        public Pane split(String pane, String side, TerminalSession.Factory factory) {
+            TesseraToolsTest.this.tabs.add(factory);
+            return new Pane("3", "1", 1, factory.title(), true, false, false);
+        }
+
+        @Override
+        public void focus(String pane) {
+            done.add("focus " + pane);
+        }
+
+        @Override
+        public void closePane(String pane) {
+            done.add("close pane " + pane);
+        }
+
+        @Override
+        public void closeTab(String tab) {
+            done.add("close tab " + tab);
+        }
+
+        @Override
+        public void move(String pane, String where) {
+            done.add("move " + pane + " to " + where);
+        }
+
+        @Override
+        public void renameTab(String tab, String name) {
+            done.add("rename " + tab + " as " + name);
+        }
+
+        @Override
+        public String read(String pane, int lines) {
+            done.add("read " + pane + " " + lines);
+            return "andrea@dev:~$ ls\nfile.txt";
+        }
+
+        @Override
+        public void write(String pane, String text, boolean enter) {
+            done.add("write " + pane + " " + text + (enter ? " +enter" : ""));
+        }
     }
 
     @AfterEach
@@ -287,10 +348,34 @@ class TesseraToolsTest {
 
     @Test
     void opensTerminalsForTheUser() throws Exception {
-        call("open_terminal", "host", "Server di prova");
+        assertTrue(call("open_terminal", "host", "Server di prova").contains("terminal 2"));
         call("open_terminal", "host", "local");
         assertEquals(List.of("Server di prova", ""), tabs.stream().map(TerminalSession.Factory::title).toList());
         assertTrue(fail("open_terminal", "host", "not a host!").contains("No saved host"));
+    }
+
+    @Test
+    void doesWithTabsAndTerminalsWhatTheUserDoes() throws Exception {
+        var list = call("list_terminals");
+        assertTrue(list.contains("tab 1") && list.contains("terminal 2  andrea@dev"), list);
+        assertTrue(list.contains("[has the keyboard]"), list);
+
+        assertTrue(call("split_terminal", "terminal", "2", "host", "local", "side", "below")
+                .contains("terminal 3 below of 2"));
+        assertEquals("", tabs.getLast().title(), "a local terminal beside the other one");
+        assertTrue(call("read_terminal", "terminal", "2", "lines", 50).contains("file.txt"));
+        call("write_terminal", "terminal", "2", "text", "ls -l");
+        call("write_terminal", "terminal", "2", "text", "q", "enter", false);
+        call("focus_terminal", "terminal", "2");
+        call("move_terminal", "terminal", "2", "to", "new_window");
+        call("rename_tab", "tab", "1", "name", "lavoro");
+        call("close_terminal", "terminal", "3");
+        call("close_tab", "tab", "1");
+        assertEquals(List.of("read 2 50", "write 2 ls -l +enter", "write 2 q", "focus 2",
+                "move 2 to new_window", "rename 1 as lavoro", "close pane 3", "close tab 1"), done);
+
+        assertTrue(fail("split_terminal", "terminal", "2", "host", "local", "side", "sideways")
+                .contains("side"));
     }
 
     @Test
