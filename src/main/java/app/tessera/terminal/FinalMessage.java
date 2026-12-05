@@ -6,11 +6,10 @@ import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 /** A terminal that shows a message after the end of its output. */
-public final class FinalMessage implements Terminal {
+public final class FinalMessage implements DelegatingTerminal {
 
     /**
      * A lost connection can leave a full-screen program on the screen. This goes back to the normal
@@ -30,28 +29,13 @@ public final class FinalMessage implements Terminal {
     }
 
     @Override
+    public Terminal terminal() {
+        return terminal;
+    }
+
+    @Override
     public InputStream output() {
         return output;
-    }
-
-    @Override
-    public OutputStream input() throws Exception {
-        return terminal.input();
-    }
-
-    @Override
-    public void resize(int columns, int rows) throws Exception {
-        terminal.resize(columns, rows);
-    }
-
-    @Override
-    public void resize(int columns, int rows, int widthPx, int heightPx) throws Exception {
-        terminal.resize(columns, rows, widthPx, heightPx);
-    }
-
-    @Override
-    public void close() throws Exception {
-        terminal.close();
     }
 
     private static final class MessageStream extends FilterInputStream {
