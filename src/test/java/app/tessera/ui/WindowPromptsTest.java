@@ -32,7 +32,7 @@ class WindowPromptsTest {
     @Test
     void theWindowIsAsLargeAsTheQuestion() throws Exception {
         var confirmation = new Prompt("Connessione richiesta da Claude",
-                "Claude vuole aprire una connessione a dev-5.example.net (192.0.2.10), per eseguire comandi "
+                "Claude vuole aprire una connessione a dev-5.example.net (192.0.2.15), per eseguire comandi "
                         + "e gestire file.", List.of(), "Consenti");
         var answer = prompts.ask(confirmation);
         var stage = waitForWindow();
