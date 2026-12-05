@@ -28,6 +28,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
+import org.kordamp.ikonli.Ikon;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -138,6 +139,23 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         button.setText(symbol);
         button.setAccessibleText(command.label());
         return button;
+    }
+
+    /** Like {@link #addCommand}, but the button shows an icon and its tooltip says what it does. */
+    public Button addIconCommand(Command command, Ikon ikon, Runnable action) {
+        var button = addCommand(command, action);
+        button.setText("");
+        button.setGraphic(Icons.icon(ikon));
+        button.setAccessibleText(command.label());
+        return button;
+    }
+
+    /** Changes the icon of a command, like the vault that becomes locked or unlocked. */
+    public void setCommandIcon(Command command, Ikon ikon) {
+        var button = buttons.get(command);
+        if (button != null) {
+            button.setGraphic(Icons.icon(ikon));
+        }
     }
 
     /** Adds a command that only has a shortcut. */
