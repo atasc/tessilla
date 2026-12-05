@@ -8,7 +8,7 @@ Stato di partenza verificato: `./gradlew compileJava compileTestJava` passa.
 
 > **Fatto il 05/12/2026:** tutte le voci D, C1, M1, O1 e O2, sul ramo `claude/code-cleanup`.
 > 757 test, 0 fallimenti (2 salti ambientali: `zsh` e `fish` non installati).
-> Restano solo le due decisioni, **M2** e **M3**, e la segnalazione **O4**, che non raccomando.
+> **M2** e **M3** decise e fatte il 05/12/2026. Resta solo la segnalazione **O4**, che non raccomando.
 
 ## Quadro d'insieme
 
@@ -218,7 +218,7 @@ il setter non è chiamato né dal codice né dai test. **Da togliere** (4 righe)
 È l'unico metodo morto che ho trovato: a parte i costruttori privati delle classi di utilità, tutto
 il resto è raggiungibile.
 
-### M2 · Compatibilità con la versione 1 di `layout.json`
+### M2 · ✅ *fatto* — Compatibilità con la versione 1 di `layout.json`
 
 `LayoutStore.java:32` tiene `SINGLE_WINDOW_VERSION = 1` e il ramo di lettura alla riga 73. Il formato
 v1 è stato introdotto e sostituito da v2 **nello stesso lavoro mai distribuito** (il commit `c566505`,
@@ -229,11 +229,13 @@ può avere un `layout.json` di versione 1 — tranne te, sul computer di svilupp
 scelta va rispettata; per la disposizione delle finestre non c'è una promessa simile, e il file è
 rigenerabile.
 
-**Proposta.** Togliere il ramo v1 (circa 6 righe), oppure, se preferisci tenerlo fino alla prima
-distribuzione, aggiungere un commento che dica quando si potrà togliere. **Decidi tu**: è l'unica voce
-dove non ho una raccomandazione netta.
+**Fatto.** Tolto il ramo v1. Il campo `workspace` del record esisteva solo per quel formato, ma i
+file v2 su disco contengono `"workspace": null`, che `FAIL_ON_UNKNOWN_PROPERTIES` rifiuterebbe: il
+formato è quindi passato alla **versione 3**, senza quel campo. I file v1 e v2 vengono ignorati come
+qualunque file illeggibile, quindi al primo avvio la disposizione delle finestre si perde una volta
+e si ricostruisce riaprendo i tab.
 
-### M3 · `.github/modernize/java-upgrade/` — residuo di un altro strumento
+### M3 · ✅ *fatto* — `.github/modernize/java-upgrade/` — residuo di un altro strumento
 
 Contiene gli script di un agente «Java upgrade» (`recordToolUse.sh`, `recordToolUse.ps1`) e un
 `.gitignore` con `**/*`. **Non è tracciato da Git** e non è riferito da nulla nel progetto.

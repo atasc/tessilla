@@ -24,13 +24,11 @@ import java.util.Set;
 public final class LayoutStore implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(LayoutStore.class);
-    private static final int VERSION = 2;
-    private static final int SINGLE_WINDOW_VERSION = 1;
+    private static final int VERSION = 3;
     static final int MAX_WINDOWS = 10;
     private static final long MAX_FILE_BYTES = 1024 * 1024;
 
-    /** @param workspace the only window, in files of version 1 */
-    private record Contents(int version, SavedWorkspace workspace, List<SavedWorkspace> windows) {
+    private record Contents(int version, List<SavedWorkspace> windows) {
     }
 
     private final JsonStateFile<Contents> state;
@@ -58,25 +56,17 @@ public final class LayoutStore implements AutoCloseable {
         if (!isOwner()) {
             return List.of();
         }
-        return state.read(contents -> isSingleWindow(contents)
-                        || contents.version() == VERSION && contents.windows() != null
+        return state.read(contents -> contents.version() == VERSION && contents.windows() != null
                         && contents.windows().stream().noneMatch(Objects::isNull)
                         && contents.windows().size() <= MAX_WINDOWS)
-                .map(contents -> isSingleWindow(contents)
-                        ? List.of(contents.workspace())
-                        : contents.windows())
+                .map(Contents::windows)
                 .orElse(List.of());
-    }
-
-    /** A file of version 1, which held the only window there could be. */
-    private static boolean isSingleWindow(Contents contents) {
-        return contents.version() == SINGLE_WINDOW_VERSION && contents.workspace() != null;
     }
 
     /** Saves the first windows, up to the greatest number that can be loaded. */
     public void save(List<SavedWorkspace> windows) {
         if (isOwner()) {
-            state.write(new Contents(VERSION, null, windows.stream().limit(MAX_WINDOWS).toList()));
+            state.write(new Contents(VERSION, windows.stream().limit(MAX_WINDOWS).toList()));
         }
     }
 
