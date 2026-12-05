@@ -546,7 +546,8 @@ public final class TesseraApp extends Application {
             offerServer(stage);
             pane = new ClaudePane(claude::chat, chatHistory, workspace::focusedTitle,
                     () -> workspace.openTab(claude.factory()), () -> signIn(workspace),
-                    this::hostName, () -> workspace.setSidePanel(null));
+                    this::hostName, () -> activityWindow().show(current().stage()),
+                    () -> workspace.setSidePanel(null));
             claudePanes.put(workspace, pane);
         }
         workspace.setSidePanel(pane);
