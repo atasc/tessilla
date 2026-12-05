@@ -1,8 +1,7 @@
 package app.tessera.vault;
 
+import app.tessera.storage.JsonStateFile;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import javax.crypto.AEADBadTagException;
@@ -32,12 +31,7 @@ record VaultFile(int version, KdfParameters kdf, byte[] salt, byte[] nonce, byte
     private static final byte[] PURPOSE = "Tessera vault".getBytes(UTF_8);
 
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final JsonMapper JSON = JsonMapper.builder()
-            .enable(SerializationFeature.INDENT_OUTPUT)
-            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-            .build();
+    private static final JsonMapper JSON = JsonStateFile.JSON;
 
     private enum Type { PASSWORD, KEY }
 

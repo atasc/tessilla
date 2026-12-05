@@ -4,12 +4,11 @@ import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
 import app.tessera.settings.Settings;
 import app.tessera.settings.SettingsStore;
+import app.tessera.storage.JsonStateFile;
 import app.tessera.storage.PrivateFile;
 import app.tessera.vault.Vault;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -34,12 +33,7 @@ public record Backup(Optional<Settings> settings, Optional<List<HostProfile>> ho
     private static final int VERSION = 1;
     private static final int MAX_BYTES = 32 * 1024 * 1024;
 
-    private static final JsonMapper JSON = JsonMapper.builder()
-            .enable(SerializationFeature.INDENT_OUTPUT)
-            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-            .build();
+    private static final JsonMapper JSON = JsonStateFile.JSON;
 
     private record Contents(String type, int version, JsonNode settings, JsonNode hosts, JsonNode vault) {
     }

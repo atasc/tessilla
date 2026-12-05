@@ -1,14 +1,10 @@
 package app.tessera.workspace;
 
 import app.tessera.storage.OwnerOnly;
-import app.tessera.storage.PrivateFile;
+import app.tessera.storage.JsonStateFile;
 import app.tessera.storage.UserDirectories;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.SerializationFeature;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -37,17 +33,14 @@ public final class LayoutStore implements AutoCloseable {
     private record Contents(int version, SavedWorkspace workspace, List<SavedWorkspace> windows) {
     }
 
-    private final JsonMapper json = JsonMapper.builder()
-            .enable(SerializationFeature.INDENT_OUTPUT)
-            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-            .build();
+    private final JsonStateFile<Contents> state;
     private final Path file;
     /** Keeps the lock while it is open. Null if another instance has it. */
     private final FileChannel lock;
 
     public LayoutStore(Path file) {
         this.file = file;
+        state = new JsonStateFile<>(file, Contents.class, MAX_FILE_BYTES, LOG, "the saved layout");
         lock = acquire(file.resolveSibling(file.getFileName() + ".lock"));
     }
 
@@ -62,38 +55,28 @@ public final class LayoutStore implements AutoCloseable {
 
     /** The saved windows, or an empty list. */
     public List<SavedWorkspace> load() {
-        if (!isOwner() || !Files.exists(file)) {
+        if (!isOwner()) {
             return List.of();
         }
-        try {
-            if (Files.size(file) > MAX_FILE_BYTES) {
-                throw new IOException("File too large");
-            }
-            var contents = json.readValue(Files.readAllBytes(file), Contents.class);
-            if (contents != null && contents.version() == SINGLE_WINDOW_VERSION && contents.workspace() != null) {
-                return List.of(contents.workspace());
-            }
-            if (contents == null || contents.version() != VERSION || contents.windows() == null
-                    || contents.windows().stream().anyMatch(Objects::isNull) || contents.windows().size() > MAX_WINDOWS) {
-                throw new IOException("Unsupported version or contents");
-            }
-            return contents.windows();
-        } catch (IOException | JacksonException e) {
-            LOG.warn("Ignoring the saved layout: {}", e.getClass().getSimpleName());
-            return List.of();
-        }
+        return state.read(contents -> isSingleWindow(contents)
+                        || contents.version() == VERSION && contents.windows() != null
+                        && contents.windows().stream().noneMatch(Objects::isNull)
+                        && contents.windows().size() <= MAX_WINDOWS)
+                .map(contents -> isSingleWindow(contents)
+                        ? List.of(contents.workspace())
+                        : contents.windows())
+                .orElse(List.of());
+    }
+
+    /** A file of version 1, which held the only window there could be. */
+    private static boolean isSingleWindow(Contents contents) {
+        return contents.version() == SINGLE_WINDOW_VERSION && contents.workspace() != null;
     }
 
     /** Saves the first windows, up to the greatest number that can be loaded. */
     public void save(List<SavedWorkspace> windows) {
-        if (!isOwner()) {
-            return;
-        }
-        try {
-            PrivateFile.replace(file, json.writeValueAsBytes(new Contents(VERSION, null,
-                    windows.stream().limit(MAX_WINDOWS).toList())));
-        } catch (IOException | JacksonException e) {
-            LOG.warn("Could not save the layout", e);
+        if (isOwner()) {
+            state.write(new Contents(VERSION, null, windows.stream().limit(MAX_WINDOWS).toList()));
         }
     }
 

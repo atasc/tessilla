@@ -1,19 +1,12 @@
 package app.tessera.profile;
 
-import app.tessera.storage.PrivateFile;
+import app.tessera.storage.JsonStateFile;
 import app.tessera.storage.UserDirectories;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.SerializationFeature;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -40,13 +33,8 @@ public final class HostShortcuts {
     private record Contents(int version, List<UUID> hosts) {
     }
 
-    private final JsonMapper json = JsonMapper.builder()
-            .enable(SerializationFeature.INDENT_OUTPUT)
-            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-            .build();
-    private final Path recentFile;
-    private final Path favoritesFile;
+    private final JsonStateFile<Contents> recentState;
+    private final JsonStateFile<Contents> favoritesState;
     /** The most recent first. */
     private List<UUID> recent;
     private Set<UUID> favorites;
@@ -57,10 +45,11 @@ public final class HostShortcuts {
      *                      ending in {@code .damaged}, and the favorites start empty
      */
     public HostShortcuts(Path recentFile, Path favoritesFile) {
-        this.recentFile = recentFile;
-        this.favoritesFile = favoritesFile;
-        recent = load(recentFile, false);
-        favorites = new LinkedHashSet<>(load(favoritesFile, true));
+        recentState = new JsonStateFile<>(recentFile, Contents.class, MAX_FILE_BYTES, LOG, "the recent hosts");
+        favoritesState = new JsonStateFile<Contents>(favoritesFile, Contents.class, MAX_FILE_BYTES, LOG,
+                "the favorite hosts").keepingDamaged();
+        recent = load(recentState);
+        favorites = new LinkedHashSet<>(load(favoritesState));
     }
 
     /** Recent hosts in the state directory, favorites in the configuration directory. */
@@ -99,11 +88,7 @@ public final class HostShortcuts {
             return;
         }
         recent = kept;
-        try {
-            save(recentFile, kept);
-        } catch (IOException e) {
-            LOG.warn("Could not save the recent hosts: {}", e.getClass().getSimpleName());
-        }
+        recentState.write(new Contents(VERSION, kept));
     }
 
     /**
@@ -122,7 +107,7 @@ public final class HostShortcuts {
         if (changed.equals(favorites)) {
             return;
         }
-        save(favoritesFile, List.copyOf(changed));
+        favoritesState.writeOrThrow(new Contents(VERSION, List.copyOf(changed)));
         favorites = changed;
     }
 
@@ -130,40 +115,9 @@ public final class HostShortcuts {
         return hosts.stream().map(HostProfile::id).collect(Collectors.toCollection(HashSet::new));
     }
 
-    private List<UUID> load(Path file, boolean keepDamaged) {
-        if (!Files.exists(file)) {
-            return List.of();
-        }
-        try {
-            if (Files.size(file) > MAX_FILE_BYTES) {
-                throw new IOException("File too large");
-            }
-            var contents = json.readValue(Files.readAllBytes(file), Contents.class);
-            if (contents == null || contents.version() != VERSION || contents.hosts() == null
-                    || contents.hosts().stream().anyMatch(id -> id == null)) {
-                throw new IOException("Unsupported version or contents");
-            }
-            return List.copyOf(new LinkedHashSet<>(contents.hosts()));
-        } catch (IOException | JacksonException e) {
-            LOG.warn("Ignoring {}: {}", file.getFileName(), e.getClass().getSimpleName());
-            if (keepDamaged) {
-                keep(file);
-            }
-            return List.of();
-        }
-    }
-
-    /** The next save would replace the file. */
-    private static void keep(Path file) {
-        try {
-            Files.copy(file, file.resolveSibling(file.getFileName() + ".damaged"),
-                    StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            LOG.warn("Could not keep a copy of {}: {}", file.getFileName(), e.getClass().getSimpleName());
-        }
-    }
-
-    private void save(Path file, List<UUID> ids) throws IOException {
-        PrivateFile.replace(file, json.writeValueAsBytes(new Contents(VERSION, new ArrayList<>(ids))));
+    private static List<UUID> load(JsonStateFile<Contents> state) {
+        return state.read(contents -> contents.version() == VERSION && contents.hosts() != null
+                        && contents.hosts().stream().noneMatch(id -> id == null))
+                .map(contents -> List.copyOf(new LinkedHashSet<>(contents.hosts()))).orElse(List.of());
     }
 }
