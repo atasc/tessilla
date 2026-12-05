@@ -98,7 +98,7 @@ public final class LastFolder {
         }
         try {
             PrivateFile.replace(file, json.writeValueAsBytes(new Contents(VERSION, folder.toString())));
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             LOG.warn("Could not save the last folder: {}", e.getClass().getSimpleName());
         }
     }

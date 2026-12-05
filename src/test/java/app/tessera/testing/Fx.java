@@ -15,6 +15,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 /** Helpers for tests that need a running JavaFX toolkit. */
 public final class Fx {
 
@@ -50,6 +52,36 @@ public final class Fx {
             }
             return null;
         });
+    }
+
+    /** Runs an action on the JavaFX thread and waits for it. */
+    public static void run(Runnable action) throws Exception {
+        call(() -> {
+            action.run();
+            return null;
+        });
+    }
+
+    /**
+     * Reads a value on the JavaFX thread. Unlike {@link #call}, it throws nothing checked, so it can
+     * be used inside a lambda or an assertion.
+     */
+    public static <T> T get(Callable<T> action) {
+        try {
+            return call(action);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Waits until a condition, read on the JavaFX thread, becomes true. */
+    public static void await(String problem, Callable<Boolean> condition) throws Exception {
+        await(problem, 10_000, condition);
+    }
+
+    /** @param problem what to say if the condition is still false after {@code millis} */
+    public static void await(String problem, long millis, Callable<Boolean> condition) throws Exception {
+        assertTrue(waitUntil(() -> get(condition), millis), problem);
     }
 
     public static <T> T call(Callable<T> action) throws Exception {

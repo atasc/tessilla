@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.util.List;
 
+import static app.tessera.testing.Fx.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -154,12 +155,5 @@ class EditorsPaneTest {
 
     private void click(String id) throws Exception {
         run(() -> button(id).fire());
-    }
-
-    private static void run(Runnable action) throws Exception {
-        Fx.call(() -> {
-            action.run();
-            return null;
-        });
     }
 }

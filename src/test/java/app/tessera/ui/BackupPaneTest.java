@@ -33,6 +33,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 
+import static app.tessera.testing.Fx.get;
+import static app.tessera.testing.Fx.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -200,20 +202,5 @@ class BackupPaneTest {
                 throw new IllegalStateException(e);
             }
         }, 10_000), () -> "error: " + text("backup-error"));
-    }
-
-    private static void run(Runnable action) throws Exception {
-        Fx.call(() -> {
-            action.run();
-            return null;
-        });
-    }
-
-    private static <T> T get(Callable<T> action) {
-        try {
-            return Fx.call(action);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

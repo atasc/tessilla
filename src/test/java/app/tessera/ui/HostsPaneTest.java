@@ -50,10 +50,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
-import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
 import java.util.stream.Collectors;
 
+import static app.tessera.testing.Fx.await;
+import static app.tessera.testing.Fx.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -997,16 +998,6 @@ class HostsPaneTest {
         return Fx.call(() -> ((Label) pane.lookup("#host-notice")).getText());
     }
 
-    private static void await(String problem, Callable<Boolean> condition) throws Exception {
-        assertTrue(Fx.waitUntil(() -> {
-            try {
-                return Fx.call(condition);
-            } catch (Exception e) {
-                throw new IllegalStateException(e);
-            }
-        }, 10_000), problem);
-    }
-
     @Test
     void savesTheInitialCommandAndHowToReachTheFiles() throws Exception {
         press("new-button");
@@ -1208,12 +1199,5 @@ class HostsPaneTest {
 
     private String error() throws Exception {
         return Fx.call(() -> ((Label) pane.lookup("#host-error")).getText());
-    }
-
-    private static void run(Runnable action) throws Exception {
-        Fx.call(() -> {
-            action.run();
-            return null;
-        });
     }
 }

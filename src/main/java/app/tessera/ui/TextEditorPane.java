@@ -24,6 +24,7 @@ import java.util.Base64;
 import java.util.Optional;
 
 import static app.tessera.i18n.Texts.tr;
+import static app.tessera.ui.Forms.button;
 
 /** Edits a remote text file, in place of the lists. Use on the JavaFX thread only. */
 final class TextEditorPane extends VBox {
@@ -161,14 +162,6 @@ final class TextEditorPane extends VBox {
     /** A font name inside CSS quotes. */
     private static String cssText(String name) {
         return name.replace("\\", "").replace("\"", "");
-    }
-
-    private static Button button(String text, String id, Runnable action) {
-        var button = new Button(text);
-        button.setId(id);
-        button.setMinWidth(USE_PREF_SIZE);
-        button.setOnAction(_ -> action.run());
-        return button;
     }
 
     /** Saving does nothing if someone else has changed the file. */

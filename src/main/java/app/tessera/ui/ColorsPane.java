@@ -4,7 +4,6 @@ import app.tessera.settings.ColorSettings;
 import app.tessera.settings.TerminalColors;
 import app.tessera.terminal.ColorSchemes;
 import javafx.geometry.Pos;
-import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
@@ -12,7 +11,6 @@ import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,6 +22,8 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import static app.tessera.i18n.Texts.tr;
+import static app.tessera.ui.Forms.button;
+import static app.tessera.ui.Forms.spacer;
 
 /**
  * Chooses and edits the color schemes of the terminals, one for each theme. Unlike the other
@@ -234,19 +234,5 @@ public final class ColorsPane extends BorderPane {
 
     private boolean isUsed(String name) {
         return isReserved(name) || colors.custom().stream().anyMatch(scheme -> scheme.hasName(name));
-    }
-
-    private static Button button(String text, String id, Runnable action) {
-        var button = new Button(text);
-        button.setId(id);
-        button.setMinWidth(USE_PREF_SIZE);
-        button.setOnAction(_ -> action.run());
-        return button;
-    }
-
-    private static Region spacer() {
-        var spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        return spacer;
     }
 }

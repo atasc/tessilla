@@ -7,8 +7,6 @@ import app.tessera.settings.EditorSettings;
 import app.tessera.settings.Settings;
 import app.tessera.settings.Shortcut;
 import app.tessera.settings.Theme;
-import javafx.scene.Node;
-import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -17,8 +15,6 @@ import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.ColumnConstraints;
-import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -34,6 +30,10 @@ import java.util.Map;
 import java.util.function.Function;
 
 import static app.tessera.i18n.Texts.tr;
+import static app.tessera.ui.Forms.button;
+import static app.tessera.ui.Forms.form;
+import static app.tessera.ui.Forms.row;
+import static app.tessera.ui.Forms.title;
 
 /** Form for the preferences. The rules are in {@link Settings} and {@link Shortcut}. */
 public final class SettingsPane extends BorderPane {
@@ -252,37 +252,5 @@ public final class SettingsPane extends BorderPane {
             }
         });
         box.setMaxWidth(Double.MAX_VALUE);
-    }
-
-    private static GridPane form() {
-        var form = new GridPane();
-        form.getStyleClass().add("form");
-        var labels = new ColumnConstraints();
-        labels.setMinWidth(USE_PREF_SIZE);
-        var fields = new ColumnConstraints();
-        fields.setHgrow(Priority.ALWAYS);
-        form.getColumnConstraints().addAll(labels, fields);
-        return form;
-    }
-
-    private static void row(GridPane form, String text, Node field) {
-        var label = new Label(text);
-        label.setMinWidth(USE_PREF_SIZE);
-        label.setLabelFor(field);
-        form.addRow(form.getRowCount(), label, field);
-    }
-
-    private static Label title(String text) {
-        var title = new Label(text);
-        title.getStyleClass().add("page-title");
-        return title;
-    }
-
-    private static Button button(String text, String id, Runnable action) {
-        var button = new Button(text);
-        button.setId(id);
-        button.setMinWidth(USE_PREF_SIZE);
-        button.setOnAction(_ -> action.run());
-        return button;
     }
 }

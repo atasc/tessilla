@@ -241,7 +241,7 @@ public final class QuickUnlock {
         }
         try {
             PrivateFile.replace(file, json.writeValueAsBytes(new Contents(VERSION, enabled)));
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             LOG.warn("Could not save the quick unlock choice: {}", e.getClass().getSimpleName());
         }
     }
