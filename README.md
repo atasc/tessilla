@@ -56,6 +56,10 @@ the saved hosts, runs commands, uses interactive shells, and reads, edits and tr
 credentials of the vault. Host keys, passwords and confirmations are always asked for inside Tessera,
 never through the assistant.
 
+It also works with the tabs you see, as you would: it opens a terminal in a new tab or beside another
+one, moves, renames and closes them, reads what a terminal shows and types in it. So you can ask for
+"the logs of the two web servers side by side" and then keep using those terminals yourself.
+
 The simplest way is to chat with Claude inside Tessera: the **✦** button beside the tabs (or
 `Ctrl+Shift+B`) opens a panel next to the terminals, already connected to Tessera. Claude shows the
 tools it uses and asks in the panel before running a command, with **Allow**, **Always allow** or

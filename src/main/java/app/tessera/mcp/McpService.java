@@ -90,7 +90,7 @@ public final class McpService implements AutoCloseable {
             tools = new TesseraTools(backend);
             try {
                 server = McpHttpServer.start(settings.port(), settings.token(), panelToken,
-                        new McpProtocol(tools.tools(), version, TesseraTools.instructions(), activity));
+                        new McpProtocol(tools.allTools(), version, TesseraTools.instructions(), activity));
             } catch (IOException | RuntimeException e) {
                 LOG.warn("Could not start the MCP server", e);
                 problem = tr("mcp.notStarted", settings.port(), e.getMessage());

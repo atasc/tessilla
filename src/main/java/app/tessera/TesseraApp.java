@@ -45,7 +45,9 @@ import app.tessera.ui.CredentialsPane;
 import app.tessera.ui.EditorsPane;
 import app.tessera.ui.FileTools;
 import app.tessera.ui.HostsPane;
+import app.tessera.mcp.TerminalTools;
 import app.tessera.ui.ActivityWindow;
+import app.tessera.ui.AssistantTerminals;
 import app.tessera.ui.ClaudePane;
 import app.tessera.ui.McpPane;
 import app.tessera.ui.ProgramLauncher;
@@ -160,6 +162,10 @@ public final class TesseraApp extends Application {
             new Scratch(Scratch.defaultFolder()), LocalPrograms.installed(), ProgramLauncher.SYSTEM,
             () -> showEditors(current().stage()));
     private final Windows windows = new OpenWindows();
+    /** What an assistant can do with the tabs and the terminals that the user sees. */
+    private final AssistantTerminals terminals = new AssistantTerminals(
+            () -> mainWindows.stream().map(MainWindow::workspace).toList(),
+            () -> current().workspace(), view -> windows.show(view));
     /** Window used last, where hosts are opened. */
     private MainWindow lastUsed;
     /** While quitting, closing the windows one by one must not change the saved layout. */
@@ -623,12 +629,8 @@ public final class TesseraApp extends Application {
         }
 
         @Override
-        public void openTab(TerminalSession.Factory factory) {
-            Platform.runLater(() -> {
-                var target = current().workspace();
-                windows.show(target);
-                target.openTab(factory);
-            });
+        public TerminalTools.Workspaces workspaces() {
+            return terminals;
         }
     }
 

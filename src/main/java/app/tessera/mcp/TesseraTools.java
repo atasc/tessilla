@@ -80,8 +80,8 @@ public final class TesseraTools implements AutoCloseable {
         /** Whether the user must allow each new connection. */
         boolean confirmConnections();
 
-        /** Opens a terminal in a new tab, where the user sees it. */
-        void openTab(TerminalSession.Factory factory);
+        /** The tabs and the terminals of the user: the assistant opens, moves and reads them. */
+        TerminalTools.Workspaces workspaces();
     }
 
     private record Connection(String id, String target, SshSession session) {
@@ -111,7 +111,8 @@ public final class TesseraTools implements AutoCloseable {
                 relative to the remote home. Prefer edit_file for small changes to text files: it \
                 fails instead of overwriting changes made by others. Passwords, host keys and the \
                 master password are asked to the user inside Tessera: if a call waits, the user may be \
-                answering a prompt there. Disconnect when you are done.""";
+                answering a prompt there. Disconnect when you are done.
+                """ + TerminalTools.instructions();
     }
 
     public List<Tool> tools() {
@@ -231,11 +232,25 @@ public final class TesseraTools implements AutoCloseable {
                         .text("remote_path", "File or folder on the host", true)
                         .text("local_path", "Destination path on this computer", true)
                         .flag("overwrite", "Replace existing files (default false)")
-                        .destructive(this::download),
-                Tool.named("open_terminal", "Opens a terminal to a host in a new tab of Tessera, for the "
-                                + "user to see and use. Its contents cannot be read by these tools.")
-                        .text("host", "Name or id of a saved host, [user@]host[:port], or \"local\"", true)
-                        .changing(this::openTerminal));
+                        .destructive(this::download));
+    }
+
+    /** These tools, and the ones about the tabs and the terminals of the user. */
+    public List<Tool> allTools() {
+        var all = new ArrayList<Tool>(tools());
+        all.addAll(new TerminalTools(backend.workspaces(), this::factoryFor).tools());
+        return all;
+    }
+
+    /** The session to open for a host, by name, by id, by address, or this computer. */
+    private TerminalSession.Factory factoryFor(String host) throws IOException, ToolException {
+        if (host.strip().equals(LOCAL)) {
+            return backend.sessions().local();
+        }
+        return switch (find(host)) {
+            case Saved(var profile) -> backend.sessions().saved(profile);
+            case Address(var address) -> backend.sessions().quick(address);
+        };
     }
 
     // --- Hosts and connections ---
@@ -1082,20 +1097,6 @@ public final class TesseraTools implements AutoCloseable {
     }
 
     // --- Terminals for the user ---
-
-    private String openTerminal(McpProtocol.Arguments arguments) throws Exception {
-        var wanted = arguments.text("host");
-        if (wanted.strip().equals(LOCAL)) {
-            backend.openTab(backend.sessions().local());
-            return "Opened a local terminal in Tessera.";
-        }
-        var target = find(wanted);
-        switch (target) {
-            case Saved(var profile) -> backend.openTab(backend.sessions().saved(profile));
-            case Address(var host) -> backend.openTab(backend.sessions().quick(host));
-        }
-        return "Opened a terminal to " + wanted + " in a new tab of Tessera.";
-    }
 
     /** Closes every connection and shell opened by the assistant. */
     @Override

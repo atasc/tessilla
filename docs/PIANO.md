@@ -714,6 +714,15 @@ programma esterno.
 ### M11 · Server MCP per Claude
 - **Scopo:** Claude (o un altro client MCP) usa Tessera per aprire connessioni agli host salvati, eseguire
   comandi, usare shell interattive, leggere, scrivere, modificare e trasferire file.
+- **Tab e terminali dell'utente** (`TerminalTools`, con `AssistantTerminals` dal lato dell'interfaccia):
+  l'assistente fa quello che fa l'utente con le schede. `list_terminals` dà gli id di finestre, tab e
+  pannelli; `open_terminal` e `split_terminal` aprono una sessione in un tab nuovo o accanto a un'altra;
+  `focus_terminal`, `move_terminal`, `rename_tab`, `close_terminal` e `close_tab` spostano e chiudono;
+  `read_terminal` restituisce le ultime righe di quello che il terminale mostra, scrollback compreso, e
+  `write_terminal` ci scrive dentro come farebbe la tastiera. Le chiamate arrivano dai thread del server
+  e vengono passate al thread di JavaFX, con un'attesa lunga perché chiudere può chiedere conferma
+  all'utente. Per leggere il testo serve un metodo interno di GhosttyFX, come per i link: se cambia, la
+  lettura torna vuota e il resto continua a funzionare.
 - **Dove:** il server gira **dentro Tessera** (`app.tessera.mcp`), non in un processo a parte. Così usa gli
   stessi host, lo stesso vault e lo stesso `ConnectionPool` dei terminali: una connessione già aperta da un
   terminale viene riusata senza un nuovo login. `SshSession` (in `ssh`) è una connessione senza terminale.
