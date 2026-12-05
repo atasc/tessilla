@@ -1,5 +1,6 @@
 package app.tessera.terminal;
 
+import app.tessera.storage.UserDirectories;
 import com.pty4j.PtyProcess;
 import com.pty4j.PtyProcessBuilder;
 import com.pty4j.WinSize;
@@ -53,7 +54,7 @@ public final class LocalTerminal implements TerminalSession {
         environment.put("COLORTERM", "truecolor");
         var process = new PtyProcessBuilder(command.toArray(String[]::new))
                 .setEnvironment(environment)
-                .setDirectory(System.getProperty("user.home"))
+                .setDirectory(UserDirectories.home().toString())
                 .setInitialColumns(columns)
                 .setInitialRows(rows)
                 .start();

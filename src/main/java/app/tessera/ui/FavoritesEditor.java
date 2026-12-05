@@ -2,6 +2,7 @@ package app.tessera.ui;
 
 import app.tessera.files.Places.Favorites;
 import app.tessera.files.RemoteFile;
+import app.tessera.storage.UserDirectories;
 import javafx.collections.ListChangeListener;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -120,8 +121,8 @@ final class FavoritesEditor extends VBox {
     /** The folder that was typed. Two ways to write the same one must not become two favorites. */
     private String typed() {
         var text = path.getText().strip();
-        if (local && (text.equals("~") || text.startsWith("~/"))) {
-            text = System.getProperty("user.home") + text.substring(1);
+        if (local) {
+            text = UserDirectories.expandTilde(text);
         }
         if (!text.startsWith("/")) {
             throw new IllegalArgumentException(tr("favoritesEditor.notAbsolute"));

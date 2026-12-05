@@ -25,7 +25,6 @@ import javafx.util.StringConverter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -57,6 +56,8 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
     private final TextField interval = new TextField();
     private final Label status = wrapped("");
     private final Label error = wrapped("");
+    private final Messages.Attempt attempt =
+            Messages.attempts(error, LOG, "Could not save the synchronization settings", "cloudPane.notSaved");
     private final Button now = button(tr("cloudPane.now"), "sync-now", this::syncNow);
     private final Button keepLocal = button(tr("cloudPane.keepLocal"), "sync-keep-local", this::keepLocal);
     private final Button useRemote = button(tr("cloudPane.useRemote"), "sync-use-remote", this::useRemote);
@@ -172,7 +173,7 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
     }
 
     private void save() {
-        attempt(() -> {
+        attempt.run(() -> {
             int seconds;
             try {
                 seconds = Integer.parseInt(interval.getText().strip());
@@ -205,27 +206,11 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
 
     private void remove() {
         if (confirmation.test(tr("cloudPane.confirmRemove"), tr("cloudPane.remove"))) {
-            attempt(() -> {
+            attempt.run(() -> {
                 sync.remove();
                 showConfig();
                 showStatus();
             });
-        }
-    }
-
-    private interface Action {
-        void run() throws IOException;
-    }
-
-    private void attempt(Action action) {
-        error.setText("");
-        try {
-            action.run();
-        } catch (IllegalArgumentException e) {
-            error.setText(e.getMessage());
-        } catch (IOException e) {
-            LOG.warn("Could not save the synchronization settings", e);
-            error.setText(tr("cloudPane.notSaved", e.getMessage()));
         }
     }
 

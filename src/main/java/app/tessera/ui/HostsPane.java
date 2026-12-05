@@ -39,10 +39,8 @@ import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -107,6 +105,8 @@ public final class HostsPane extends BorderPane {
     private final ListView<Row> list = new ListView<>();
     private final CheckBox selectAll = new CheckBox();
     private final Label error = new Label();
+    private final Messages.Attempt attempt =
+            Messages.attempts(error, LOG, "Could not save the hosts", "hostsPane.notSaved");
     private final Label notice = new Label();
     private final VBox listPage;
     /** Row of the last click, or null. Rows move when a group changes, also during a double click. */
@@ -228,9 +228,7 @@ public final class HostsPane extends BorderPane {
         }
         boolean searching = !search.getText().isBlank();
         // The hosts are sorted by group.
-        var shown = new LinkedHashMap<String, List<HostProfile>>();
-        store.hosts().stream().filter(profile -> matches(profile, words)).forEach(profile ->
-                shown.computeIfAbsent(profile.group().toLowerCase(Locale.ROOT), _ -> new ArrayList<>()).add(profile));
+        var shown = HostProfile.byGroup(store.hosts().stream().filter(profile -> matches(profile, words)).toList());
         var rows = new ArrayList<Row>();
         // The results of a search are in their groups only.
         if (!searching) {
@@ -278,7 +276,7 @@ public final class HostsPane extends BorderPane {
     }
 
     private void favorite(HostProfile profile) {
-        attempt(() -> {
+        attempt.run(() -> {
             shortcuts.setFavorite(profile.id(), !shortcuts.isFavorite(profile.id()), store.hosts());
             refresh(null);
         });
@@ -393,7 +391,7 @@ public final class HostsPane extends BorderPane {
     }
 
     private void quickConnect() {
-        attempt(() -> onQuickConnect.accept(SshHost.parse(quick.getText(), defaultUser)));
+        attempt.run(() -> onQuickConnect.accept(SshHost.parse(quick.getText(), defaultUser)));
     }
 
     private void edit(HostProfile profile) {
@@ -418,7 +416,7 @@ public final class HostsPane extends BorderPane {
         var note = new Label(tr("hostsPane.loginNote"));
         note.setWrapText(true);
         note.setMinHeight(Region.USE_PREF_SIZE);
-        var save = button(tr("common.save"), "save-button", () -> attempt(() -> {
+        var save = button(tr("common.save"), "save-button", () -> attempt.run(() -> {
             var changed = editor.toProfile();
             store.save(changed);
             showList(changed);
@@ -453,7 +451,7 @@ public final class HostsPane extends BorderPane {
     /** Deletes all the given hosts, or none of them. */
     private void delete(List<HostProfile> hosts) {
         if (!hosts.isEmpty() && confirmation.test(deleteQuestion(hosts), tr("common.delete"))) {
-            attempt(() -> {
+            attempt.run(() -> {
                 store.deleteAll(hosts.stream().map(HostProfile::id).collect(Collectors.toSet()));
                 showList(null);
             });
@@ -468,22 +466,6 @@ public final class HostsPane extends BorderPane {
         int others = hosts.size() - MAX_NAMES;
         return others > 0 ? tr("hostsPane.confirmDeleteMore", hosts.size(), names, others)
                 : tr("hostsPane.confirmDeleteAll", hosts.size(), names);
-    }
-
-    private interface Action {
-        void run() throws IOException;
-    }
-
-    private void attempt(Action action) {
-        error.setText("");
-        try {
-            action.run();
-        } catch (IllegalArgumentException e) {
-            error.setText(e.getMessage());
-        } catch (IOException e) {
-            LOG.warn("Could not save the hosts", e);
-            error.setText(tr("hostsPane.notSaved", e.getMessage()));
-        }
     }
 
     private static Button rowButton(Ikon ikon, String style) {
