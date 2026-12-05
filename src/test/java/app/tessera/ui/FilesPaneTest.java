@@ -2292,9 +2292,11 @@ class FilesPaneTest {
         return transferRows().get(index);
     }
 
+    /** By the text of the button, or by what it says for the icons that have no text. */
     private static Button button(Node parent, String text) {
         return parent.lookupAll(".button").stream().map(Button.class::cast)
-                .filter(button -> button.getText().equals(text)).findFirst().orElseThrow();
+                .filter(button -> text.equals(button.getText()) || text.equals(button.getAccessibleText()))
+                .findFirst().orElseThrow();
     }
 
     /** The icon is shown only when the transfer has ended, in place of the button that cancels. */
