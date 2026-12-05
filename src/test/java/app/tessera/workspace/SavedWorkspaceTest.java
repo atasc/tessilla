@@ -82,7 +82,7 @@ class SavedWorkspaceTest {
     }
 
     @Test
-    void keepsEveryWindowAndReadsFilesWithOnlyOne() throws Exception {
+    void keepsEveryWindowUpToTheLimit() throws Exception {
         var file = directory.resolve("layout.json");
         var first = SavedWorkspace.of(workspace, _ -> "local");
         var second = SavedWorkspace.of(Workspace.EMPTY.addTab(new TabId(9), new PaneId(9)), _ -> "other");
@@ -92,10 +92,6 @@ class SavedWorkspaceTest {
 
             store.save(java.util.Collections.nCopies(LayoutStore.MAX_WINDOWS + 1, second));
             assertEquals(LayoutStore.MAX_WINDOWS, store.load().size());
-
-            Files.writeString(file, "{\"version\":1,\"workspace\":{\"tabs\":[{\"name\":\"\","
-                    + "\"root\":{\"session\":\"other\"},\"focused\":0}],\"selected\":0}}");
-            assertEquals(List.of(second), store.load());
         }
     }
 
@@ -120,8 +116,12 @@ class SavedWorkspaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "{", "null", "{\"version\":1}", "{\"version\":2}", "{\"version\":3}",
-            "{\"version\":2,\"windows\":[null]}", "{\"version\":1,\"other\":1}"})
+    @ValueSource(strings = {"", "{", "null", "{\"version\":3}", "{\"version\":4}",
+            "{\"version\":3,\"windows\":[null]}", "{\"version\":3,\"other\":1}",
+            // The formats of the versions before the windows could be more than one.
+            "{\"version\":1,\"workspace\":{\"tabs\":[{\"name\":\"\",\"root\":{\"session\":\"a\"},"
+                    + "\"focused\":0}],\"selected\":0}}",
+            "{\"version\":2,\"workspace\":null,\"windows\":[]}"})
     void ignoresFilesThatCannotBeRead(String contents) throws Exception {
         var file = Files.writeString(directory.resolve("layout.json"), contents);
         try (var store = new LayoutStore(file)) {
@@ -147,7 +147,7 @@ class SavedWorkspaceTest {
                     + "{\"weight\":0.9,\"node\":{\"session\":\"b\"}}]},\"focused\":0}],\"selected\":0}"})
     void refusesInvalidArrangements(String workspaceJson) throws Exception {
         var file = Files.writeString(directory.resolve("layout.json"),
-                "{\"version\":1,\"workspace\":" + workspaceJson + "}");
+                "{\"version\":3,\"windows\":[" + workspaceJson + "]}");
         try (var store = new LayoutStore(file)) {
             var saved = store.load();
             assertTrue(saved.isEmpty() || assertThrows(IllegalArgumentException.class,
