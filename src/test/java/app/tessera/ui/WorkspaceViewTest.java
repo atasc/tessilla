@@ -513,7 +513,10 @@ class WorkspaceViewTest {
         answer = true;
         run(() -> view.closePane(panes.get(1)));
         assertEquals(4, questions.size());
-        assertTrue(Fx.call(() -> emptied));
+        // The last pane leaves a new local terminal: the window stays open.
+        awaitSessions(3);
+        assertFalse(emptied);
+        assertEquals(1, tabs().size());
         assertTrue(Fx.waitUntil(() -> !alive(sessions.get(1)), 5_000));
     }
 
@@ -1059,8 +1062,10 @@ class WorkspaceViewTest {
         assertEquals(List.of(middle), tabs());
 
         choose(() -> view.tabMenu(middle).getItems(), "Chiudi tutti i tab");
-        assertTrue(Fx.call(() -> view.workspace().tabs().isEmpty()));
-        assertTrue(Fx.call(() -> emptied));
+        // Closing every tab leaves a new local terminal instead of no window.
+        assertEquals(1, tabs().size());
+        assertFalse(tabs().contains(middle));
+        assertFalse(Fx.call(() -> emptied));
     }
 
     private static MenuItem item(javafx.scene.control.ContextMenu menu, String text) {
