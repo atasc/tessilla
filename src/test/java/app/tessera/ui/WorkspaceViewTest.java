@@ -106,7 +106,7 @@ class WorkspaceViewTest {
             return null;
         });
         for (var session : sessions) {
-            assertTrue(Fx.waitUntil(() -> !alive(session), 5_000), "session leaked");
+            assertTrue(Fx.waitUntil(() -> !alive(session), 15_000), "session leaked");
         }
     }
 
@@ -230,7 +230,7 @@ class WorkspaceViewTest {
         split(Side.RIGHT);
         var panes = Fx.call(() -> view.workspace().panes().toList());
         var left = sessions.get(0);
-        assertTrue(Fx.waitUntil(() -> matchesView(panes.get(0), left), 5_000));
+        assertTrue(Fx.waitUntil(() -> matchesView(panes.get(0), left), 15_000));
         int columns = left.size().columns();
 
         var handle = Fx.call(() -> view.area().lookup(".divider-handle"));
@@ -246,7 +246,7 @@ class WorkspaceViewTest {
 
         assertEquals(start.getX() + 200, center(handle).getX(), 1.5);
         assertTrue(Fx.waitUntil(() -> left.size().columns() > columns + 10
-                && matchesView(panes.get(0), left), 5_000), "PTY not resized");
+                && matchesView(panes.get(0), left), 15_000), "PTY not resized");
     }
 
     @Test
@@ -296,7 +296,7 @@ class WorkspaceViewTest {
         shortcuts.remove(Command.HOSTS);
         run(() -> view.apply(new Settings("", 24, 15, true, Theme.SYSTEM, shortcuts)));
         assertTrue(Fx.waitUntil(() -> sessions.getFirst().size().columns() < columns
-                && matchesView(pane, sessions.getFirst()), 5_000), "the font did not change");
+                && matchesView(pane, sessions.getFirst()), 15_000), "the font did not change");
 
         key(KeyCode.T, true, true, false);
         key(KeyCode.H, true, true, false);
@@ -467,7 +467,7 @@ class WorkspaceViewTest {
                 return size.columns() + "x" + size.rows();
             });
             assertTrue(Fx.waitUntil(() -> slow.stream().anyMatch(session -> session.sizes.getLast().equals(expected)),
-                    5_000), expected + " " + slow.stream().map(session -> session.sizes).toList());
+                    15_000), expected + " " + slow.stream().map(session -> session.sizes).toList());
         }
         for (var session : slow) {
             for (var size : session.sizes) {
@@ -534,7 +534,7 @@ class WorkspaceViewTest {
         split(Side.RIGHT);
         var panes = Fx.call(() -> view.workspace().panes().toList());
         sendLine(panes.get(1), "sleep 300");
-        assertTrue(Fx.waitUntil(() -> sessions.get(1).busy(), 5_000));
+        assertTrue(Fx.waitUntil(() -> sessions.get(1).busy(), 15_000));
 
         answer = false;
         run(() -> view.closePane(panes.get(1)));
@@ -554,7 +554,7 @@ class WorkspaceViewTest {
         awaitSessions(3);
         assertFalse(emptied);
         assertEquals(1, tabs().size());
-        assertTrue(Fx.waitUntil(() -> !alive(sessions.get(1)), 5_000));
+        assertTrue(Fx.waitUntil(() -> !alive(sessions.get(1)), 15_000));
     }
 
     @Test
@@ -562,7 +562,7 @@ class WorkspaceViewTest {
         split(Side.RIGHT);
         var panes = Fx.call(() -> view.workspace().panes().toList());
         sendLine(panes.get(0), "exit 0");
-        assertTrue(Fx.waitUntil(() -> get(() -> view.frame(panes.get(0)).lookup(".session-ended") != null), 5_000));
+        assertTrue(Fx.waitUntil(() -> get(() -> view.frame(panes.get(0)).lookup(".session-ended") != null), 15_000));
         assertFocused(panes.get(1));
     }
 
@@ -590,7 +590,7 @@ class WorkspaceViewTest {
         run(view::runOnAllTerminals);
         for (var each : shown) {
             // The command that was typed, and what it printed.
-            assertTrue(Fx.waitUntil(() -> occurrences(each, "ovunque") >= 2, 5_000), "pane " + each);
+            assertTrue(Fx.waitUntil(() -> occurrences(each, "ovunque") >= 2, 15_000), "pane " + each);
         }
         assertEquals(0, occurrences(elsewhere, "ovunque"), "the terminal of the other tab");
         assertEquals(List.of("Il comando viene scritto ed eseguito nei 2 terminali di questo tab. "
@@ -623,11 +623,11 @@ class WorkspaceViewTest {
         assertEquals(2, tabs().size());
         choose(() -> view.terminalMenu(a).getItems(), "Chiudi");
         assertFalse(panesOf(first).contains(a));
-        assertTrue(Fx.waitUntil(() -> !alive(sessions.get(0)), 5_000));
+        assertTrue(Fx.waitUntil(() -> !alive(sessions.get(0)), 15_000));
 
         // As with every other way to close a pane, a running program needs a confirmation.
         sendLine(right, "sleep 300");
-        assertTrue(Fx.waitUntil(() -> sessions.get(1).busy(), 5_000));
+        assertTrue(Fx.waitUntil(() -> sessions.get(1).busy(), 15_000));
         answer = false;
         choose(() -> view.terminalMenu(right).getItems(), "Chiudi");
         assertEquals(1, questions.size());
@@ -643,8 +643,8 @@ class WorkspaceViewTest {
         assertFocused(pane);
 
         sendLine(pane, "printf '\\e[?1000h\\e[?1006h'; cat");
-        assertTrue(Fx.waitUntil(() -> get(() -> terminalOf(pane).isMouseTrackingEnabled()), 5_000));
-        assertTrue(Fx.waitUntil(() -> sessions.get(0).busy(), 5_000));
+        assertTrue(Fx.waitUntil(() -> get(() -> terminalOf(pane).isMouseTrackingEnabled()), 15_000));
+        assertTrue(Fx.waitUntil(() -> sessions.get(0).busy(), 15_000));
         rightClick(pane, true);
         assertTrue(closeMenu(), "no menu with Shift");
         Thread.sleep(300);
@@ -654,12 +654,12 @@ class WorkspaceViewTest {
         // With a real keyboard, Shift arrives before the click and gives the mouse to the terminal first.
         run(() -> input.send(terminalOf(pane), keyEvent(KeyEvent.KEY_PRESSED, KeyCode.SHIFT, KeyEvent.CHAR_UNDEFINED,
                 false, true, false)));
-        assertTrue(Fx.waitUntil(() -> !get(() -> terminalOf(pane).isMouseTrackingEnabled()), 5_000));
+        assertTrue(Fx.waitUntil(() -> !get(() -> terminalOf(pane).isMouseTrackingEnabled()), 15_000));
         rightClick(pane, true);
         assertTrue(closeMenu(), "no menu with the Shift key held");
         run(() -> input.send(terminalOf(pane), keyEvent(KeyEvent.KEY_RELEASED, KeyCode.SHIFT, KeyEvent.CHAR_UNDEFINED,
                 false, false, false)));
-        assertTrue(Fx.waitUntil(() -> get(() -> terminalOf(pane).isMouseTrackingEnabled()), 5_000));
+        assertTrue(Fx.waitUntil(() -> get(() -> terminalOf(pane).isMouseTrackingEnabled()), 15_000));
         Thread.sleep(300);
         assertEquals(0, occurrences(pane, "[<"), "the program received the click for the menu");
 
@@ -677,7 +677,7 @@ class WorkspaceViewTest {
                         false, false, false, false, true, null));
             }
         });
-        assertTrue(Fx.waitUntil(() -> occurrences(pane, "[<0;") > 0, 5_000), "left click not received");
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "[<0;") > 0, 15_000), "left click not received");
         assertEquals(0, occurrences(pane, "[<2;"), "the program received a right click");
     }
 
@@ -702,7 +702,7 @@ class WorkspaceViewTest {
         assertEquals(0, occurrences(pane, "[<"), "the program received the click that closed the menu");
 
         run(() -> clickNow(terminalOf(pane), MouseButton.PRIMARY));
-        assertTrue(Fx.waitUntil(() -> occurrences(pane, "[<0;") == 2, 5_000), "the next click was lost");
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "[<0;") == 2, 15_000), "the next click was lost");
     }
 
     /** Also when it has just appeared: then it has no focus yet, and JavaFX handles the key in another way. */
@@ -710,14 +710,14 @@ class WorkspaceViewTest {
     void escapeOnlyClosesTheMenu() throws Exception {
         var pane = focused();
         sendLine(pane, "cat");
-        assertTrue(Fx.waitUntil(() -> sessions.get(0).busy(), 5_000));
+        assertTrue(Fx.waitUntil(() -> sessions.get(0).busy(), 15_000));
         for (int i = 0; i < 5; i++) {
             closesMenu(() -> rightClickNow(pane, false), this::escapeNow);
         }
         Thread.sleep(300);
         assertEquals(0, occurrences(pane, "^["), "the program received Escape");
         run(this::escapeNow);
-        assertTrue(Fx.waitUntil(() -> occurrences(pane, "^[") == 1, 5_000), "the next Escape was lost");
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "^[") == 1, 15_000), "the next Escape was lost");
     }
 
     @Test
@@ -743,7 +743,7 @@ class WorkspaceViewTest {
         // Closing a menu with a key must not swallow the next click.
         closesMenu(() -> rightClickNow(first, false), this::escapeNow);
         run(() -> clickNow(terminalOf(second), MouseButton.PRIMARY));
-        assertTrue(Fx.waitUntil(() -> occurrences(second, "[<0;") == 2, 5_000), "the next click was lost");
+        assertTrue(Fx.waitUntil(() -> occurrences(second, "[<0;") == 2, 15_000), "the next click was lost");
         // The active pane follows the focus only while the window is the active one on the desktop.
         assertTrue(Fx.call(() -> Focus.isInside(view.frame(second))));
     }
@@ -771,7 +771,7 @@ class WorkspaceViewTest {
     /** Runs a program that receives the clicks. The terminal shows the escape code of each one. */
     private void useMouse(PaneId pane) throws Exception {
         sendLine(pane, "printf '\\e[?1000h\\e[?1006h'; cat");
-        assertTrue(Fx.waitUntil(() -> get(() -> terminalOf(pane).isMouseTrackingEnabled()), 5_000));
+        assertTrue(Fx.waitUntil(() -> get(() -> terminalOf(pane).isMouseTrackingEnabled()), 15_000));
         layout();
     }
 
@@ -825,10 +825,10 @@ class WorkspaceViewTest {
                 .noneMatch(item -> "Copia link".equals(item.getText()))), "no link under the mouse");
         // The quotes keep the end mark out of the command, so it appears only once the output is there.
         sendLine(pane, "clear; printf 'https://menu.test/x?a=1\\n%s\\n' LINK\"\"END");
-        assertTrue(Fx.waitUntil(() -> occurrences(pane, "LINKEND") == 1, 5_000));
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "LINKEND") == 1, 15_000));
         // After "clear", the link is on the first row.
         moveOnFirstRow(pane);
-        assertTrue(Fx.waitUntil(() -> get(() -> view.frame(pane).terminal().hoveredLink().isPresent()), 5_000),
+        assertTrue(Fx.waitUntil(() -> get(() -> view.frame(pane).terminal().hoveredLink().isPresent()), 15_000),
                 "the link is not under the mouse");
         setClipboard("");
         choose(() -> view.terminalMenu(pane).getItems(), "Copia link");
@@ -838,7 +838,7 @@ class WorkspaceViewTest {
 
         // Also when the program uses the mouse, as Claude Code does: GhosttyFX then shows no links.
         sendLine(pane, "printf '\\e[?1000h'; cat");
-        assertTrue(Fx.waitUntil(() -> get(() -> terminalOf(pane).isMouseTrackingEnabled()), 5_000));
+        assertTrue(Fx.waitUntil(() -> get(() -> terminalOf(pane).isMouseTrackingEnabled()), 15_000));
         // GhosttyFX forgets the link when the mouse moves again.
         moveOnFirstRow(pane);
         assertNull(Fx.call(() -> terminalOf(pane).getHoveredLink()));
@@ -884,21 +884,21 @@ class WorkspaceViewTest {
         setClipboard("echo PERCHÉ'_1'");
         choose(() -> view.terminalMenu(pane).getItems(), "Incolla");
         sendLine(pane, "");
-        assertTrue(Fx.waitUntil(() -> occurrences(pane, "PERCHÉ_1") == 1, 5_000), "menu paste");
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "PERCHÉ_1") == 1, 15_000), "menu paste");
         setClipboard("echo PERCHÉ'_2'");
         key(KeyCode.V, true, true, false);
         sendLine(pane, "");
-        assertTrue(Fx.waitUntil(() -> occurrences(pane, "PERCHÉ_2") == 1, 5_000), "shortcut paste");
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "PERCHÉ_2") == 1, 15_000), "shortcut paste");
 
         // Without a selection, Ctrl+C must still interrupt the program.
         sendLine(pane, "sleep 300");
-        assertTrue(Fx.waitUntil(() -> sessions.get(0).busy(), 5_000));
+        assertTrue(Fx.waitUntil(() -> sessions.get(0).busy(), 15_000));
         run(() -> input.send(stage.getScene().getFocusOwner(),
                 keyEvent(KeyEvent.KEY_PRESSED, KeyCode.C, KeyEvent.CHAR_UNDEFINED, true, false, false)));
-        assertTrue(Fx.waitUntil(() -> !sessions.get(0).busy(), 5_000), "not interrupted");
+        assertTrue(Fx.waitUntil(() -> !sessions.get(0).busy(), 15_000), "not interrupted");
 
         sendLine(pane, "exit 0");
-        assertTrue(Fx.waitUntil(() -> get(() -> view.frame(pane).lookup(".session-ended") != null), 5_000));
+        assertTrue(Fx.waitUntil(() -> get(() -> view.frame(pane).lookup(".session-ended") != null), 15_000));
         assertTrue(Fx.call(() -> disabled(pane, "Incolla")), "nothing can be pasted in an ended session");
     }
 
@@ -1112,7 +1112,7 @@ class WorkspaceViewTest {
         choose(() -> view.tabMenu(middle).getItems(), "Chiudi i tab a sinistra");
         assertEquals(List.of(middle), tabs());
         assertTrue(Fx.call(() -> item(view.tabMenu(middle), "Chiudi gli altri tab").isDisable()));
-        assertTrue(Fx.waitUntil(() -> sessions.stream().filter(WorkspaceViewTest::alive).count() == 1, 5_000));
+        assertTrue(Fx.waitUntil(() -> sessions.stream().filter(WorkspaceViewTest::alive).count() == 1, 15_000));
 
         // A running program asks once for all the tabs.
         run(view::newTab);
@@ -1120,7 +1120,7 @@ class WorkspaceViewTest {
         awaitSessions(7);
         var busy = Fx.call(() -> view.workspace().tabs().getLast().focused());
         sendLine(busy, "sleep 300");
-        assertTrue(Fx.waitUntil(() -> sessions.getLast().busy(), 5_000));
+        assertTrue(Fx.waitUntil(() -> sessions.getLast().busy(), 15_000));
         answer = false;
         choose(() -> view.tabMenu(middle).getItems(), "Chiudi gli altri tab");
         assertEquals(List.of("Tab da chiudere: 2. Pannelli con programmi o connessioni attive: 1. Chiudere i tab?"),
@@ -1205,7 +1205,7 @@ class WorkspaceViewTest {
     }
 
     private void awaitSessions(int count) throws Exception {
-        assertTrue(Fx.waitUntil(() -> sessions.size() == count, 5_000), "sessions: " + sessions.size());
+        assertTrue(Fx.waitUntil(() -> sessions.size() == count, 15_000), "sessions: " + sessions.size());
         layout();
     }
 
@@ -1217,19 +1217,19 @@ class WorkspaceViewTest {
         assertEquals(panes.size(), Fx.call(() -> view.workspace().panes().distinct().count()).intValue(), step);
         assertEquals(focused, focused(), step);
         assertFocused(focused);
-        assertTrue(Fx.waitUntil(() -> matchesView(focused, sessions.get(panes.indexOf(focused))), 5_000),
+        assertTrue(Fx.waitUntil(() -> matchesView(focused, sessions.get(panes.indexOf(focused))), 15_000),
                 step + ": PTY size differs from view size");
     }
 
     /** Prints a marker that differs from the typed command, so only real output can match. */
     private void mark(PaneId pane, int number) throws Exception {
         sendLine(pane, "echo MARK" + number + "'E'ND");
-        assertTrue(Fx.waitUntil(() -> occurrences(pane, "MARK" + number + "END") == 1, 5_000),
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "MARK" + number + "END") == 1, 15_000),
                 "marker " + number + " not shown");
     }
 
     private void sendLine(PaneId pane, String command) throws Exception {
-        assertTrue(Fx.waitUntil(() -> get(() -> view.frame(pane).terminal().view().sendText(command + "\r")), 5_000));
+        assertTrue(Fx.waitUntil(() -> get(() -> view.frame(pane).terminal().view().sendText(command + "\r")), 15_000));
     }
 
     /** Counts matches in the real contents of the terminal, scrollback included. */

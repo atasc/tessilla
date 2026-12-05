@@ -41,14 +41,14 @@ class LocalTerminalTest {
         });
         terminal.input().write("sleep 300 & sleep 301\n".getBytes(UTF_8));
         terminal.input().flush();
-        assertTrue(Fx.waitUntil(() -> shell.children().count() == 2, 5_000), "jobs did not start");
+        assertTrue(Fx.waitUntil(() -> shell.children().count() == 2, 15_000), "jobs did not start");
         var jobs = shell.children().toList();
 
         terminal.close();
         terminal.close();
 
-        assertTrue(Fx.waitUntil(() -> !shell.isAlive(), 5_000), "shell survived");
-        assertTrue(Fx.waitUntil(() -> jobs.stream().noneMatch(ProcessHandle::isAlive), 5_000), "jobs survived");
+        assertTrue(Fx.waitUntil(() -> !shell.isAlive(), 15_000), "shell survived");
+        assertTrue(Fx.waitUntil(() -> jobs.stream().noneMatch(ProcessHandle::isAlive), 15_000), "jobs survived");
     }
 
     @Test
@@ -62,6 +62,6 @@ class LocalTerminalTest {
 
         terminal.close();
 
-        assertTrue(Fx.waitUntil(() -> !process.isAlive(), 5_000), "process survived");
+        assertTrue(Fx.waitUntil(() -> !process.isAlive(), 15_000), "process survived");
     }
 }

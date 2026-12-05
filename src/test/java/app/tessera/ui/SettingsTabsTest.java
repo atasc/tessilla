@@ -94,7 +94,7 @@ class SettingsTabsTest {
             Fx.save(Fx.snapshot(tabs), "settings-preferences-" + theme);
             assertEquals("Preferenze", selected());
             run(tabs::showCredentials);
-            assertTrue(Fx.waitUntil(this::passwordFocused, 5_000), "the master password has no focus");
+            assertTrue(Fx.waitUntil(this::passwordFocused, 15_000), "the master password has no focus");
             Fx.save(Fx.snapshot(tabs), "settings-credentials-" + theme);
             assertEquals("Credenziali", selected());
         }

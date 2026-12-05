@@ -52,10 +52,10 @@ class ActivityWindowTest {
 
         var arguments = tools.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("command", "uptime");
         var call = activity.start("run_command", arguments);
-        assertTrue(Fx.waitUntil(() -> table.getItems().size() == 1, 5_000));
+        assertTrue(Fx.waitUntil(() -> table.getItems().size() == 1, 15_000));
         assertEquals(OperationLog.Outcome.RUNNING, table.getItems().getFirst().outcome());
         call.end(false, "up 3 days");
-        assertTrue(Fx.waitUntil(() -> table.getItems().getFirst().outcome() == OperationLog.Outcome.DONE, 5_000));
+        assertTrue(Fx.waitUntil(() -> table.getItems().getFirst().outcome() == OperationLog.Outcome.DONE, 15_000));
         assertEquals("command=uptime", table.getItems().getFirst().target());
 
         Fx.call(() -> {

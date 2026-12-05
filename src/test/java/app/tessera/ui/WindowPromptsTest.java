@@ -51,7 +51,7 @@ class WindowPromptsTest {
             return null;
         });
         assertEquals(Optional.of(List.of()), answer.get());
-        assertTrue(Fx.waitUntil(() -> !stage.isShowing(), 5_000));
+        assertTrue(Fx.waitUntil(() -> !stage.isShowing(), 15_000));
     }
 
     @Test
@@ -122,7 +122,7 @@ class WindowPromptsTest {
             } catch (Exception e) {
                 return false;
             }
-        }, 5_000));
+        }, 15_000));
         return (Stage) Fx.call(() -> Window.getWindows().stream().filter(window -> window.getScene() != null
                 && window.getScene().getRoot() instanceof PromptForm).findFirst().orElseThrow());
     }

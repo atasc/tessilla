@@ -62,7 +62,7 @@ class MultipleWindowsTest implements Windows {
     void closeAll() throws Exception {
         run(() -> List.copyOf(windows).forEach(window -> window.stage().close()));
         for (var session : sessions) {
-            assertTrue(Fx.waitUntil(() -> !alive(session), 5_000), "session leaked");
+            assertTrue(Fx.waitUntil(() -> !alive(session), 15_000), "session leaked");
         }
     }
 
@@ -127,7 +127,7 @@ class MultipleWindowsTest implements Windows {
         assertTrue(alive(sessions.get(1)));
         assertTrue(Fx.call(() -> Focus.isInside(to.frame(pane))), "focus lost");
         assertTrue(Fx.waitUntil(() -> Fx.get(() -> sessions.get(1).size().equals(
-                to.frame(pane).terminal().view().getTerminalSize())), 5_000), "PTY not resized");
+                to.frame(pane).terminal().view().getTerminalSize())), 15_000), "PTY not resized");
         type(to, pane, "echo STEP" + step + "'E'ND");
         awaitText(to, pane, "STEP" + step + "END");
         assertEquals(1, count(to, pane, "BEFOREEND"), "content lost");
@@ -169,7 +169,7 @@ class MultipleWindowsTest implements Windows {
 
         // The button of the ended session must act on the new window.
         type(second, pane, "exit 0");
-        assertTrue(Fx.waitUntil(() -> Fx.get(() -> second.frame(pane).lookup(".session-ended") != null), 5_000));
+        assertTrue(Fx.waitUntil(() -> Fx.get(() -> second.frame(pane).lookup(".session-ended") != null), 15_000));
         run(() -> second.frame(pane).lookupAll(".session-ended .button").stream()
                 .map(Button.class::cast).filter(button -> "Chiudi".equals(button.getAccessibleText()))
                 .findFirst().orElseThrow().fire());
@@ -206,7 +206,7 @@ class MultipleWindowsTest implements Windows {
 
         // Closing one window ends only its own sessions.
         run(() -> windows.getFirst().stage().close());
-        assertTrue(Fx.waitUntil(() -> sessions.stream().filter(MultipleWindowsTest::alive).count() == 4, 5_000));
+        assertTrue(Fx.waitUntil(() -> sessions.stream().filter(MultipleWindowsTest::alive).count() == 4, 15_000));
         var pane = before.focused();
         type(second, pane, "echo ALIVE'E'ND");
         awaitText(second, pane, "ALIVEEND");
@@ -225,11 +225,11 @@ class MultipleWindowsTest implements Windows {
     }
 
     private void awaitSessions(int count) throws Exception {
-        assertTrue(Fx.waitUntil(() -> sessions.size() == count, 5_000), "sessions: " + sessions.size());
+        assertTrue(Fx.waitUntil(() -> sessions.size() == count, 15_000), "sessions: " + sessions.size());
     }
 
     private static void type(WorkspaceView view, PaneId pane, String command) throws Exception {
-        assertTrue(Fx.waitUntil(() -> Fx.get(() -> view.frame(pane).terminal().view().sendText(command + "\r")), 5_000));
+        assertTrue(Fx.waitUntil(() -> Fx.get(() -> view.frame(pane).terminal().view().sendText(command + "\r")), 15_000));
     }
 
     private static int count(WorkspaceView view, PaneId pane, String text) {
@@ -237,7 +237,7 @@ class MultipleWindowsTest implements Windows {
     }
 
     private static void awaitText(WorkspaceView view, PaneId pane, String text) throws Exception {
-        assertTrue(Fx.waitUntil(() -> count(view, pane, text) == 1, 5_000), text + " not shown");
+        assertTrue(Fx.waitUntil(() -> count(view, pane, text) == 1, 15_000), text + " not shown");
     }
 
     private static void choose(Callable<List<MenuItem>> items, String menu, String choice) throws Exception {

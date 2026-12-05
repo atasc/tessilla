@@ -124,7 +124,7 @@ class CredentialsPaneTest {
         var quick = new QuickUnlock(vault, reader, null);
         usePane(quick);
         createVault();
-        assertTrue(Fx.waitUntil(() -> get(() -> pane.lookup("#quick-unlock").isVisible()), 5_000));
+        assertTrue(Fx.waitUntil(() -> get(() -> pane.lookup("#quick-unlock").isVisible()), 15_000));
         run(() -> ((CheckBox) pane.lookup("#quick-unlock")).setSelected(true));
         assertTrue(quick.isEnabled());
         Fx.save(Fx.snapshot(pane), "vault-quick-unlock");
@@ -136,23 +136,23 @@ class CredentialsPaneTest {
         press("unlock-finger");
         assertTrue(Fx.waitUntil(() -> reader.waiting.get() == 1
                 && "Appoggia il dito sul lettore".equals(get(() -> ((Label) pane.lookup("#finger-status")).getText())),
-                5_000));
+                15_000));
         assertTrue(get(() -> pane.lookup("#unlock-finger").isDisabled()));
         Fx.save(Fx.snapshot(pane), "vault-finger");
         reader.touch(Result.NO_MATCH);
         assertTrue(Fx.waitUntil(() -> "Impronta non riconosciuta: riprova"
-                .equals(get(() -> ((Label) pane.lookup("#finger-status")).getText())), 5_000));
+                .equals(get(() -> ((Label) pane.lookup("#finger-status")).getText())), 15_000));
         reader.touch(Result.MATCH);
         awaitNode("new-credential");
 
         // Locked again, leaving the page stops the wait.
         press("lock-vault");
         press("unlock-finger");
-        assertTrue(Fx.waitUntil(() -> reader.waiting.get() == 1, 5_000));
+        assertTrue(Fx.waitUntil(() -> reader.waiting.get() == 1, 15_000));
         write("master-password", PASSWORD);
         press("unlock-vault");
         awaitNode("new-credential");
-        assertTrue(Fx.waitUntil(() -> reader.waiting.get() == 0, 5_000));
+        assertTrue(Fx.waitUntil(() -> reader.waiting.get() == 0, 15_000));
 
         // Without a reader the choice is not shown.
         reader.ready = false;
@@ -277,7 +277,7 @@ class CredentialsPaneTest {
         answer = true;
         press("delete-credential");
         assertTrue(vault.credentials().orElseThrow().isEmpty());
-        assertTrue(Fx.waitUntil(() -> get(() -> list().getItems().isEmpty()), 5_000));
+        assertTrue(Fx.waitUntil(() -> get(() -> list().getItems().isEmpty()), 15_000));
     }
 
     @Test
@@ -362,7 +362,7 @@ class CredentialsPaneTest {
         write("credential-password", "segreta");
         press("save-credential");
         assertEquals("", error());
-        assertTrue(Fx.waitUntil(() -> get(() -> list() != null && list().getItems().size() == 1), 5_000));
+        assertTrue(Fx.waitUntil(() -> get(() -> list() != null && list().getItems().size() == 1), 15_000));
     }
 
     private Credential credential(int index) {

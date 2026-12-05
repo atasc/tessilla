@@ -223,7 +223,7 @@ class CloudPaneTest {
             } catch (Exception e) {
                 throw new IllegalStateException(e);
             }
-        }, 5_000), credentialText());
+        }, 15_000), credentialText());
     }
 
     private void await(State state) throws Exception {

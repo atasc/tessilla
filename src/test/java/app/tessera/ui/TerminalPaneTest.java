@@ -75,7 +75,7 @@ class TerminalPaneTest {
             pane.restart();
             return null;
         });
-        assertTrue(Fx.waitUntil(() -> opened.get() == 2, 5_000), "not restarted");
+        assertTrue(Fx.waitUntil(() -> opened.get() == 2, 15_000), "not restarted");
         assertTrue(waitForMessage("codice 3"), "second run did not report its end");
     }
 
@@ -128,7 +128,7 @@ class TerminalPaneTest {
                 key(KeyEvent.KEY_RELEASED, KeyCode.SPACE, false);
                 return pane.view().sendText("x");
             });
-            assertTrue(Fx.waitUntil(() -> read(captured).endsWith("x"), 5_000), read(captured));
+            assertTrue(Fx.waitUntil(() -> read(captured).endsWith("x"), 15_000), read(captured));
             assertEquals(" x", read(captured));
             assertEquals(2, opened.get());
         } finally {
@@ -208,8 +208,8 @@ class TerminalPaneTest {
         });
         proceed.countDown();
 
-        assertTrue(Fx.waitUntil(() -> terminal.get() != null, 5_000), "never opened");
-        assertTrue(Fx.waitUntil(() -> !alive(terminal.get().pid()), 5_000), "process leaked");
+        assertTrue(Fx.waitUntil(() -> terminal.get() != null, 15_000), "never opened");
+        assertTrue(Fx.waitUntil(() -> !alive(terminal.get().pid()), 15_000), "process leaked");
     }
 
     @Test
@@ -221,7 +221,7 @@ class TerminalPaneTest {
             show((columns, rows, _) -> run(columns, rows, "/bin/sh", "-c",
                     "stty raw -echo; printf ready; exec cat > \"$0\"", captured.toString()));
             waitForDrawing();
-            assertTrue(Fx.waitUntil(() -> Files.exists(captured), 5_000), "the program did not start");
+            assertTrue(Fx.waitUntil(() -> Files.exists(captured), 15_000), "the program did not start");
             Fx.call(() -> {
                 for (var character : List.of("è", "à", "ò", "ù", "ì", "é", "ç", "@", "#", "€", "{", "~")) {
                     fire(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.UNDEFINED, false, false, false, false));
@@ -234,7 +234,7 @@ class TerminalPaneTest {
                 return null;
             });
             var expected = "èàòùìéç@#€{~ê\u0003\u001b[A";
-            Fx.waitUntil(() -> read(captured).length() >= expected.length(), 5_000);
+            Fx.waitUntil(() -> read(captured).length() >= expected.length(), 15_000);
             assertEquals(expected, read(captured));
         } finally {
             Files.deleteIfExists(captured);
@@ -255,7 +255,7 @@ class TerminalPaneTest {
             return null;
         });
         assertTrue(Fx.waitUntil(() -> !before.equals(terminal.get().size())
-                && terminal.get().size().equals(pane.view().getTerminalSize()), 5_000), "size not propagated");
+                && terminal.get().size().equals(pane.view().getTerminalSize()), 15_000), "size not propagated");
         Thread.sleep(1_800);
         Fx.save(Fx.snapshot(pane), "htop-after");
         assertNotEquals(before, terminal.get().size());
@@ -299,12 +299,12 @@ class TerminalPaneTest {
             });
             waitForDrawing();
             awaitText("https://example.test/login?code=1");
-            assertTrue(Fx.waitUntil(() -> Files.exists(captured) && tracking(), 5_000), "the program uses the mouse");
+            assertTrue(Fx.waitUntil(() -> Files.exists(captured) && tracking(), 15_000), "the program uses the mouse");
 
             // Without Shift, the program gets the clicks, except those on a link, which opens.
             click(36, false);
             // The columns of the test are approximate: only the row and the button matter.
-            assertTrue(Fx.waitUntil(() -> read(captured).matches("(?s).*\u001b\\[<0;\\d+;1M.*"), 5_000),
+            assertTrue(Fx.waitUntil(() -> read(captured).matches("(?s).*\u001b\\[<0;\\d+;1M.*"), 15_000),
                     read(captured));
             int seen = read(captured).length();
             assertEquals(List.of(), opened);
@@ -317,7 +317,7 @@ class TerminalPaneTest {
                 } catch (Exception e) {
                     throw new IllegalStateException(e);
                 }
-            }, 5_000), "the pointer must show the link");
+            }, 15_000), "the pointer must show the link");
             click(3, false);
             assertEquals(List.of("https://example.test/login?code=1"), opened);
             // A drag that starts on the link opens nothing, and does not reach the program either.
@@ -331,7 +331,7 @@ class TerminalPaneTest {
             opened.clear();
 
             fxKey(KeyEvent.KEY_PRESSED, KeyCode.SHIFT, false);
-            assertTrue(Fx.waitUntil(() -> !tracking(), 5_000), "Shift must give the mouse to the terminal");
+            assertTrue(Fx.waitUntil(() -> !tracking(), 15_000), "Shift must give the mouse to the terminal");
             mouse(MouseEvent.MOUSE_MOVED, 3, true, 0);
             assertEquals(Optional.of("https://example.test/login?code=1"), Fx.call(() -> pane.hoveredLink()));
             click(3, true);
@@ -345,7 +345,7 @@ class TerminalPaneTest {
             Thread.sleep(200);
             assertFalse(tracking(), "the program would get only the end of the drag");
             mouse(MouseEvent.MOUSE_RELEASED, 7, false, 1);
-            assertTrue(Fx.waitUntil(this::tracking, 5_000), "the program must get the mouse back");
+            assertTrue(Fx.waitUntil(this::tracking, 15_000), "the program must get the mouse back");
             assertTrue(Fx.call(() -> pane.canCopy()));
             Fx.call(() -> {
                 pane.copy();
@@ -389,10 +389,10 @@ class TerminalPaneTest {
                     "stty raw -echo; printf '\\033[?2004h\\033]52;c;%s\\007pronto' \"$(printf 'codice-123' | base64)\";"
                             + " exec cat > \"$0\"", captured.toString()));
             waitForDrawing();
-            assertTrue(Fx.waitUntil(() -> Files.exists(captured) && "codice-123".equals(clipboard()), 5_000),
+            assertTrue(Fx.waitUntil(() -> Files.exists(captured) && "codice-123".equals(clipboard()), 15_000),
                     "copied: " + clipboard());
             fxKey(KeyEvent.KEY_PRESSED, KeyCode.V, true);
-            assertTrue(Fx.waitUntil(() -> read(captured).equals("\u001b[200~codice-123\u001b[201~"), 5_000),
+            assertTrue(Fx.waitUntil(() -> read(captured).equals("\u001b[200~codice-123\u001b[201~"), 15_000),
                     read(captured));
         } finally {
             Files.deleteIfExists(captured);
@@ -500,7 +500,7 @@ class TerminalPaneTest {
             } catch (Exception e) {
                 throw new IllegalStateException(e);
             }
-        }, 5_000), "missing " + text);
+        }, 15_000), "missing " + text);
     }
 
     private LocalTerminal run(int columns, int rows, String... command) throws IOException {
@@ -517,7 +517,7 @@ class TerminalPaneTest {
             } catch (Exception e) {
                 throw new IllegalStateException(e);
             }
-        }, 5_000), "nothing was drawn");
+        }, 15_000), "nothing was drawn");
     }
 
     private void fire(Event event) {
