@@ -94,6 +94,19 @@
     -fx-spacing: 8;
 }
 
+/* The forwarded ports, in a window of their own: see TerminalPane.toggleForwards. */
+.forwards-pane {
+    -fx-background-color: -tessera-window;
+    -fx-padding: 16;
+    -fx-spacing: 10;
+}
+
+.forwards-pane .forwards-title {
+    -fx-font-size: 1.25em;
+    -fx-font-weight: bold;
+    -fx-text-fill: -tessera-text-strong;
+}
+
 .files-pane {
     -fx-background-color: -tessera-header;
     -fx-border-color: -tessera-border transparent transparent -tessera-border;

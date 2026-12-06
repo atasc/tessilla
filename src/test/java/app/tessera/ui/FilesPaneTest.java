@@ -20,6 +20,7 @@ import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
 import app.tessera.testing.Menus;
 import app.tessera.testing.TestServer;
+import javafx.scene.Parent;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.TableRow;
@@ -46,6 +47,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,6 +73,7 @@ import static app.tessera.testing.Fx.await;
 import static app.tessera.testing.Fx.get;
 import static app.tessera.testing.Fx.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -1289,9 +1292,16 @@ class FilesPaneTest {
         // Nothing that closes the editor may lose the text without asking.
         press("editor-close");
         run(() -> terminal().toggleFileManager(tools));
+
+        // The ports are in a window of their own: they leave the editor where it is, and ask nothing.
+        int asked = answers.questions.size();
         run(() -> terminal().toggleForwards(tools));
+        assertEquals(asked, answers.questions.size(), "opening the ports must not touch the editor");
+        assertEquals("mio", get(() -> text().getText()));
+        run(() -> terminal().toggleForwards(tools));
+
         run(() -> terminal().restart());
-        assertEquals(5, answers.questions.size(), "" + answers.questions);
+        assertEquals(4, answers.questions.size(), "" + answers.questions);
         assertTrue(answers.questions.getLast().contains("non sono state salvate"));
         assertEquals("mio", get(() -> text().getText()));
         assertTrue(get(() -> files().isBusy()));
@@ -2109,15 +2119,15 @@ class FilesPaneTest {
             port = probe.getLocalPort();
         }
         run(() -> view.paneMenu(pane).getItems().get(1).fire());
-        press("forwards-start");
+        pressPort("forwards-start");
         assertTrue(portMessage().contains("porte"));
         run(() -> {
-            field("forward-bind-port").setText(Integer.toString(port));
-            field("forward-target-port").setText(Integer.toString(server.port()));
+            portField("forward-bind-port").setText(Integer.toString(port));
+            portField("forward-target-port").setText(Integer.toString(server.port()));
         });
-        press("forwards-start");
+        pressPort("forwards-start");
         await("the port is not active", () -> portRows().size() == 1 && text(portRows().getFirst()).contains("Attiva"));
-        Fx.save(Fx.snapshot(view), "forwards-1-active");
+        Fx.save(Fx.snapshot(get(this::forwardsRoot)), "forwards-1-active");
         try (var socket = new Socket(InetAddress.getLoopbackAddress(), port)) {
             socket.setSoTimeout(5_000);
             assertEquals("SSH-2.0", new String(socket.getInputStream().readNBytes(7)));
@@ -2125,17 +2135,18 @@ class FilesPaneTest {
 
         // A port for other computers needs a confirmation. Refusing it changes nothing.
         run(() -> {
-            field("forward-bind-host").setText("0.0.0.0");
-            field("forward-bind-port").setText("1");
-            field("forward-target-port").setText("22");
+            portField("forward-bind-host").setText("0.0.0.0");
+            portField("forward-bind-port").setText("1");
+            portField("forward-target-port").setText("22");
         });
-        press("forwards-start");
+        pressPort("forwards-start");
         assertTrue(answers.questions.getLast().contains("altri computer"));
         assertEquals(1, get(() -> portRows().size()));
-        assertEquals("1", get(() -> field("forward-bind-port").getText()), "a refusal must keep what was typed");
+        assertEquals("1", get(() -> portField("forward-bind-port").getText()),
+                "a refusal must keep what was typed");
 
-        // Closing the pane leaves the port open.
-        press("forwards-close");
+        // Closing the window leaves the port open.
+        pressPort("forwards-close");
         assertTrue(get(() -> Focus.isInside(terminal().view())));
         try (var _ = new Socket(InetAddress.getLoopbackAddress(), port)) {
             run(() -> input.send(terminal().view(),
@@ -2144,11 +2155,11 @@ class FilesPaneTest {
         run(() -> button(portRows().getFirst(), "Chiudi").fire());
         await("the port is still listed", () -> portRows().isEmpty());
 
-        // Files and ports take the same place.
+        // The ports are in a window of their own, so opening the files leaves them where they are.
         openFiles();
-        assertTrue(get(() -> terminal().lookup("#forwards-start") == null));
+        assertNotNull(get(() -> forwardsRoot().lookup("#forwards-start")), "the ports must stay open");
+        assertNotNull(get(() -> terminal().lookup("#files-table")), "the files must be open too");
         run(() -> terminal().toggleForwards(tools));
-        assertTrue(get(() -> terminal().lookup("#files-table") == null));
         assertEquals(1, server.passwords.size());
     }
 
@@ -2175,14 +2186,33 @@ class FilesPaneTest {
     }
 
     private String portMessage() {
-        return get(() -> ((Label) terminal().lookup("#forwards-message")).getText());
+        return get(() -> ((Label) forwardsRoot().lookup("#forwards-message")).getText());
+    }
+
+    /** The ports are in a window of their own. Call it on the JavaFX thread. */
+    private ForwardsPane forwardsRoot() {
+        var root = Window.getWindows().stream()
+                .map(Window::getScene)
+                .filter(scene -> scene != null && scene.getRoot() instanceof ForwardsPane)
+                .map(scene -> (ForwardsPane) scene.getRoot())
+                .findFirst().orElseThrow(() -> new AssertionError("the window of the ports is not open"));
+        root.applyCss();
+        root.layout();
+        return root;
+    }
+
+
+    private TextField portField(String id) {
+        return (TextField) forwardsRoot().lookup("#" + id);
+    }
+
+    private void pressPort(String id) throws Exception {
+        run(() -> ((Button) forwardsRoot().lookup("#" + id)).fire());
     }
 
     /** The rows are in a scroll pane, whose contents exist only after a layout. */
     private List<Node> portRows() {
-        terminal().applyCss();
-        terminal().layout();
-        return List.copyOf(terminal().lookupAll(".transfer-row"));
+        return List.copyOf(forwardsRoot().lookupAll(".transfer-row"));
     }
 
     private static String text(Node parent) {

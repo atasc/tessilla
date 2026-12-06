@@ -41,21 +41,26 @@ final class ForwardsPane extends VBox {
         this.forwards = forwards;
         this.dialogs = dialogs;
         var title = new Label(tr("forwardsPane.title"));
-        title.getStyleClass().add("side-title");
-        title.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(title, Priority.ALWAYS);
-        var top = new HBox(6, title, button("×", "forwards-close", onClose));
-        top.setAlignment(Pos.CENTER_LEFT);
+        title.getStyleClass().add("forwards-title");
 
         var scroll = new ScrollPane(rows);
         scroll.setFitToWidth(true);
         VBox.setVgrow(scroll, Priority.ALWAYS);
         message.setId("forwards-message");
         Messages.message(message, Messages.Kind.ERROR);
-        getChildren().addAll(top,
+        // In a window of its own the frame already closes it, but a button says so and can be
+        // reached from the keyboard.
+        var close = button(tr("common.close"), "forwards-close", onClose);
+        close.setCancelButton(true);
+        var buttons = new HBox(8, Forms.spacer(),
+                button(tr("forwardsPane.open"), "forwards-start", this::add), close);
+        buttons.setAlignment(Pos.CENTER_LEFT);
+        getChildren().addAll(title,
                 wrapped(tr("forwardsPane.help")),
-                scroll, form, message, button(tr("forwardsPane.open"), "forwards-start", this::add));
-        getStyleClass().add("files-pane");
+                scroll, form, message, buttons);
+        getStyleClass().add("forwards-pane");
+        // Its own window does not share the sheets of the one with the terminals.
+        getStylesheets().add(TerminalPane.class.getResource("terminal-pane.css").toExternalForm());
         setMinWidth(0);
         showForwards();
     }
