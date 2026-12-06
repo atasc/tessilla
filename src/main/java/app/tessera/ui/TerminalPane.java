@@ -19,6 +19,8 @@ import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
+import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.event.EventTarget;
@@ -92,6 +94,8 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     /** At most one of these two panes is open. */
     private FilesPane files;
     private Stage forwardsWindow;
+    private final ReadOnlyBooleanWrapper hasFiles = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyBooleanWrapper hasForwards = new ReadOnlyBooleanWrapper();
     /** Not null if the files must open with the session. */
     private FileTools filesWhenReady;
     private Runnable onCloseRequest;
@@ -512,6 +516,25 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         return run.files().isPresent();
     }
 
+    /**
+     * Whether the files can be shown, as a property, for the buttons of the header: they are beside
+     * the terminal the whole time, while a menu is built again each time it opens.
+     */
+    public ReadOnlyBooleanProperty hasFilesProperty() {
+        return hasFiles.getReadOnlyProperty();
+    }
+
+    /** Whether the ports can be forwarded, as a property. See {@link #hasFilesProperty}. */
+    public ReadOnlyBooleanProperty hasForwardsProperty() {
+        return hasForwards.getReadOnlyProperty();
+    }
+
+    /** The session opened, ended or was replaced: what it can do changed with it. */
+    private void refreshTools() {
+        hasFiles.set(hasFiles());
+        hasForwards.set(hasForwards());
+    }
+
     /** Shows or hides the files of the remote host. Asks before it interrupts a transfer. */
     public void toggleFiles(FileTools tools) {
         if (files == null) {
@@ -807,6 +830,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         if (state instanceof TerminalState.Failed || state instanceof TerminalState.Closed) {
             hideOpening();
         }
+        refreshTools();
     }
 
     /** Adds how to connect. After a session that was open, {@link #withFinalMessage} explains it. */
@@ -860,6 +884,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         if (source != run) {
             return;
         }
+        refreshTools();
         hideOpening();
         if (visible && !closed && !source.isCancelled() && !factory.title().isEmpty()) {
             openingSince = System.nanoTime();

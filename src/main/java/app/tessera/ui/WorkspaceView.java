@@ -556,7 +556,9 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     }
 
     private void addFrame(PaneId pane, TerminalSession.Factory factory, TerminalPane terminal) {
-        var frame = new PaneFrame(pane, factory, terminal, this::updateTabs);
+        var frame = new PaneFrame(pane, factory, terminal, this::updateTabs,
+                new PaneFrame.Actions(() -> toggleFiles(pane), () -> toggleForwards(pane),
+                        () -> toggleFileManager(pane)));
         frames.put(pane, frame);
         area.add(frame);
 
