@@ -18,6 +18,7 @@ import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.event.EventTarget;
@@ -25,6 +26,8 @@ import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextInputControl;
@@ -41,6 +44,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.TextAlignment;
+import javafx.stage.Stage;
 import javafx.util.Duration;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
@@ -70,6 +74,8 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper("");
 
     private static final double SIDE_WIDTH = 0.45;
+    private static final double FORWARDS_WIDTH = 560;
+    private static final double FORWARDS_HEIGHT = 520;
     /** Seconds after which the pane shows how long it has been waiting. */
     private static final int SHOW_WAIT_AFTER = 3;
 
@@ -85,7 +91,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     private ColorScheme colorScheme = Platform.getPreferences().getColorScheme();
     /** At most one of these two panes is open. */
     private FilesPane files;
-    private ForwardsPane forwards;
+    private Stage forwardsWindow;
     /** Not null if the files must open with the session. */
     private FileTools filesWhenReady;
     private Runnable onCloseRequest;
@@ -510,7 +516,6 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     public void toggleFiles(FileTools tools) {
         if (files == null) {
             run.files().ifPresent(source -> {
-                hideForwards();
                 files = new FilesPane(source, tools, fileLog, factory.key(), run.view.currentDirectoryProperty(),
                         this::insert, this::setFilesWide, () -> toggleFiles(tools));
                 files.prefWidthProperty().bind(widthProperty().multiply(SIDE_WIDTH));
@@ -578,33 +583,49 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         return run.forwards().isPresent();
     }
 
-    /** Shows or hides the forwarded ports, which stay open in both cases. */
+    /**
+     * Shows or hides the forwarded ports, which stay open in both cases. They are in a window of
+     * their own, not beside the terminal: a port is opened once and then used, so the terminal
+     * stays whole and in sight, and the files can be open at the same time.
+     */
     public void toggleForwards(FileTools tools) {
-        if (forwards != null) {
+        if (forwardsWindow != null) {
             hideForwards();
             requestFocus();
             return;
         }
         var available = run.forwards();
-        if (available.isEmpty()) {
+        if (available.isEmpty() || getScene() == null) {
             return;
         }
-        if (files != null) {
-            toggleFiles(tools);
-            if (files != null) {
-                // The user preferred to wait for the transfers.
-                return;
-            }
-        }
-        forwards = new ForwardsPane(available.get(), tools.dialogs(), () -> toggleForwards(tools));
-        forwards.prefWidthProperty().bind(widthProperty().multiply(SIDE_WIDTH));
-        setRight(forwards);
+        var pane = new ForwardsPane(available.get(), tools.dialogs(), () -> toggleForwards(tools));
+        forwardsWindow = window(pane, titleProperty().get());
+        forwardsWindow.show();
+    }
+
+    /** A window of its own, which follows the theme of the one that opened it and closes with it. */
+    private Stage window(Parent content, String host) {
+        var stage = new Stage();
+        stage.initOwner(getScene().getWindow());
+        stage.setTitle(host.isEmpty() ? tr("forwardsPane.title")
+                : tr("forwardsPane.windowTitle", host));
+        var scene = new Scene(content, FORWARDS_WIDTH, FORWARDS_HEIGHT);
+        // The sheets of the window that opened it, which Themes keeps up to date for both.
+        Bindings.bindContent(scene.getStylesheets(), getScene().getStylesheets());
+        scene.getPreferences().colorSchemeProperty()
+                .bind(getScene().getPreferences().colorSchemeProperty());
+        stage.setScene(scene);
+        // Closing it from its own frame leaves nothing behind.
+        stage.setOnHidden(_ -> forwardsWindow = null);
+        return stage;
     }
 
     private void hideForwards() {
-        if (forwards != null) {
-            forwards = null;
-            setRight(null);
+        if (forwardsWindow != null) {
+            var closing = forwardsWindow;
+            forwardsWindow = null;
+            Bindings.unbindContent(closing.getScene().getStylesheets(), getScene().getStylesheets());
+            closing.close();
         }
     }
 
