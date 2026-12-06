@@ -2,6 +2,8 @@ package app.tessera.ui;
 
 import app.tessera.layout.PaneId;
 import app.tessera.terminal.TerminalSession;
+import javafx.beans.binding.BooleanExpression;
+import javafx.beans.value.ObservableValue;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -11,6 +13,8 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.util.Subscription;
+import org.kordamp.ikonli.Ikon;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
 import static app.tessera.i18n.Texts.tr;
 
@@ -27,8 +31,16 @@ final class PaneFrame extends BorderPane {
     private final Label title = new Label();
     private final Subscription titleChanges;
 
-    /** @param onTitleChange called when the title changes, until {@link #release} */
-    PaneFrame(PaneId paneId, TerminalSession.Factory factory, TerminalPane terminal, Runnable onTitleChange) {
+    /** What the buttons of the header do, besides the menu. */
+    record Actions(Runnable files, Runnable forwards, Runnable fileManager) {
+    }
+
+    /**
+     * @param onTitleChange called when the title changes, until {@link #release}
+     * @param actions       what the buttons of the header do, or null for a frame without them
+     */
+    PaneFrame(PaneId paneId, TerminalSession.Factory factory, TerminalPane terminal, Runnable onTitleChange,
+              Actions actions) {
         this.paneId = paneId;
         this.factory = factory;
         this.terminal = terminal;
@@ -41,7 +53,19 @@ final class PaneFrame extends BorderPane {
         HBox.setHgrow(title, Priority.ALWAYS);
         menuButton.setFocusTraversable(false);
         menuButton.setAccessibleText(tr("paneFrame.menu"));
-        header = new HBox(title, menuButton);
+        header = new HBox(title);
+        if (actions != null) {
+            // The three of the menu that are used while working, within reach of one click. They are
+            // off until the session can do them, which is why the terminal says so with a property.
+            header.getChildren().addAll(
+                    tool(FontAwesomeSolid.FOLDER_OPEN, "pane-files", tr("workspaceView.files"),
+                            actions.files(), terminal.hasFilesProperty()),
+                    tool(FontAwesomeSolid.COLUMNS, "pane-file-manager", tr("workspaceView.fileManager"),
+                            actions.fileManager(), terminal.hasFilesProperty()),
+                    tool(FontAwesomeSolid.NETWORK_WIRED, "pane-forwards", tr("workspaceView.forwards"),
+                            actions.forwards(), terminal.hasForwardsProperty()));
+        }
+        header.getChildren().add(menuButton);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("pane-header");
 
@@ -50,6 +74,15 @@ final class PaneFrame extends BorderPane {
         terminal.setMinSize(0, 0);
         setTop(header);
         setCenter(terminal);
+    }
+
+    /** A button of the header, hidden away in its slot so that it keeps its tooltip while it is off. */
+    private static Node tool(Ikon icon, String id, String text, Runnable action,
+                             ObservableValue<Boolean> enabled) {
+        var button = Icons.button(icon, id, text, action);
+        button.getStyleClass().add("pane-tool");
+        button.disableProperty().bind(BooleanExpression.booleanExpression(enabled).not());
+        return new IconSlot(button);
     }
 
     PaneId paneId() {

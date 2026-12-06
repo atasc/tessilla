@@ -2113,6 +2113,22 @@ class FilesPaneTest {
     }
 
     @Test
+    void theHeaderHasAButtonForEachOfTheThreeTools() throws Exception {
+        // They are off until the session can do what they ask, and the menu agrees with them.
+        for (var id : List.of("pane-files", "pane-file-manager", "pane-forwards")) {
+            var button = (Button) get(() -> view.lookup("#" + id));
+            assertNotNull(button, id + " is missing from the header");
+            assertFalse(get(button::isDisabled), id + " must work on an open connection");
+        }
+        run(() -> ((Button) view.lookup("#pane-forwards")).fire());
+        assertNotNull(get(() -> forwardsRoot().lookup("#forwards-start")), "the ports did not open");
+        run(() -> ((Button) view.lookup("#pane-forwards")).fire());
+
+        run(() -> ((Button) view.lookup("#pane-files")).fire());
+        assertNotNull(get(() -> terminal().lookup("#files-table")), "the files did not open");
+    }
+
+    @Test
     void showsAndChangesPortsOfTheOpenConnection() throws Exception {
         int port;
         try (var probe = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {

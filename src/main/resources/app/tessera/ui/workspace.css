@@ -68,13 +68,22 @@
     -fx-text-fill: -tessera-text-strong;
 }
 
-.tab-bar .button .ikonli-font-icon {
+.tab-bar .button .ikonli-font-icon, .pane-header .button .ikonli-font-icon {
     -fx-icon-color: -tessera-text-muted;
     -fx-icon-size: 14px;
 }
 
-.tab-bar .button:hover .ikonli-font-icon {
+.tab-bar .button:hover .ikonli-font-icon, .pane-header .button:hover .ikonli-font-icon {
     -fx-icon-color: -tessera-text-strong;
+}
+
+/* The buttons of the header: see PaneFrame. Off while the session cannot do what they ask. */
+.pane-header .pane-tool {
+    -fx-padding: 1 5 1 5;
+}
+
+.pane-header .pane-tool:disabled {
+    -fx-opacity: 0.35;
 }
 
 .layout-area {
