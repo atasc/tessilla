@@ -72,7 +72,7 @@ final class FavoritesEditor extends VBox {
             shared.moveTo(own, tr("favoritesEditor.toOwn"), tr("favoritesEditor.toOwnHelp"));
             tabs.getTabs().addAll(new Tab(tr("favoritesEditor.own"), own),
                     new Tab(tr("favoritesEditor.shared"), shared));
-            tabs.getTabs().getLast().setTooltip(Forms.tip(tr("favoritesEditor.sharedHelp")));
+            tabs.getTabs().getLast().setTooltip(new Tooltip(tr("favoritesEditor.sharedHelp")));
             tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
             tabs.getSelectionModel().selectedItemProperty().subscribe((_, _) -> {
                 problem.setText("");
@@ -339,7 +339,7 @@ final class FavoritesEditor extends VBox {
             button.setId("favorites-" + id);
             button.setMaxWidth(Double.MAX_VALUE);
             button.setMinWidth(USE_PREF_SIZE);
-            button.setTooltip(Forms.tip(explanation));
+            button.setTooltip(new Tooltip(explanation));
             button.setOnAction(_ -> action.run());
             return button;
         }
