@@ -123,4 +123,34 @@ class ThemesTest {
         var url = Themes.menuStyles(colors, dark);
         return new String(Base64.getDecoder().decode(url.substring(url.indexOf(',') + 1)), StandardCharsets.UTF_8);
     }
+    /**
+     * A tooltip opens just below and to the right of the pointer. A shadow makes its window larger
+     * than what it shows, up to under the pointer: the window behind then sees the pointer leave,
+     * and JavaFX closes the tooltip a moment after it opened. Its window must begin where it shows.
+     */
+    @Test
+    void theWindowOfATooltipDoesNotReachThePointer() throws Exception {
+        var themes = new Themes();
+        var tooltip = Fx.call(() -> Forms.tip("Connessioni - Ctrl+Shift+H"));
+        var stage = Fx.call(() -> {
+            var window = new Stage();
+            window.setTitle("Tessera UI test");
+            window.setScene(themes.install(new Scene(new StackPane(new Label("terminale")), 300, 200)));
+            window.setX(100);
+            window.setY(100);
+            window.show();
+            tooltip.show(window, 200, 150);
+            return window;
+        });
+        try {
+            assertEquals(200, Fx.call(tooltip::getX), 0.5);
+            assertEquals(150, Fx.call(tooltip::getY), 0.5);
+        } finally {
+            Fx.run(() -> {
+                tooltip.hide();
+                stage.close();
+            });
+        }
+    }
+
 }
