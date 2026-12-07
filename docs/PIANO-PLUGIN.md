@@ -174,6 +174,13 @@ scheda "Plugin" dopo "Claude" e prima delle pagine dei plugin.
   Un plugin che era disattivato torna attivo quando lo si installa di nuovo.
 - Se `plugins.json` non si legge, la pagina mostra l'elenco ma non permette modifiche.
 
+Come è stata fatta la P6: documentazione per chi scrive plugin in `docs/PLUGIN.md` (in inglese, come
+il README), plugin di esempio in `examples/hello` (comando con scorciatoia `Ctrl+Alt+H`, pulsante
+"☺", pannello laterale, pagina delle impostazioni, testi in italiano e inglese), compilato dalla build
+come un plugin esterno ma non incluso nel pacchetto. Il plugin integrato e l'API sono nel classpath
+del launcher di jpackage (`lib/app`), con le loro licenze; il `.deb` 0.25.0 estratto è stato provato
+con l'esempio installato in `data()/plugins`.
+
 ## 6. Fasi
 
 | Fase | Contenuto | Verifica |

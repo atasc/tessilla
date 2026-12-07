@@ -1,0 +1,35 @@
+// A minimal plugin of Tessera, as its author would build it. See docs/PLUGIN.md.
+plugins {
+    id 'java'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+base {
+    archivesName = 'tessera-hello'
+}
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(27)
+    }
+}
+
+// Java 27 or earlier, and never --enable-preview: Tessera refuses classes with preview features.
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 27
+}
+
+dependencies {
+    // Inside this repository. An author outside it uses the JAR of the API instead:
+    //     compileOnly files('libs/tessera-plugin-api-0.25.0.jar')
+    compileOnly project(':plugin-api')
+    // JavaFX comes with Tessera: compile against it, never bundle it.
+    compileOnly files(rootProject.configurations.javafx)
+}
