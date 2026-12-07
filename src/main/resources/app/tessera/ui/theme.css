@@ -114,8 +114,13 @@
  * No shadow: it makes the window of the tooltip larger than what it shows, up to under the
  * pointer, and then the window behind sees the pointer leave and JavaFX closes the tooltip a moment
  * after it opened. A thin border sets it apart instead.
+ *
+ * The font is named: a tooltip takes it from the node it belongs to, and the question mark is an
+ * icon, whose font is Font Awesome. Its letters are icons of capital letters, so the help came out
+ * all in capitals, hard to read.
  */
 .tooltip {
+    -fx-font-family: "System";
     -fx-font-size: 13px;
     -fx-text-fill: #f2f5fa;
     -fx-background-color: rgba(20, 24, 31, 0.96);

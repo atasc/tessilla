@@ -154,4 +154,36 @@ class ThemesTest {
         }
     }
 
+    /**
+     * A tooltip takes its font from the node it belongs to. The question mark of the help is an
+     * icon, whose font is Font Awesome, which draws letters as icons of capitals: the help must
+     * keep the font of the interface.
+     */
+    @Test
+    void theHelpOfAQuestionMarkKeepsTheFontOfTheInterface() throws Exception {
+        var themes = new Themes();
+        var help = Fx.call(() -> Forms.help("Solo con SCP: la shell che esegue i comandi sui file."));
+        var tooltip = Fx.call(() -> (Tooltip) help.getProperties().values().stream()
+                .filter(Tooltip.class::isInstance).findFirst().orElseThrow());
+        var stage = Fx.call(() -> {
+            var window = new Stage();
+            window.setTitle("Tessera UI test");
+            window.setScene(themes.install(new Scene(new StackPane(help), 300, 200)));
+            window.show();
+            tooltip.show(help, 200, 150);
+            tooltip.getScene().getRoot().applyCss();
+            return window;
+        });
+        try {
+            var fonts = Fx.call(() -> tooltip.getScene().getRoot().lookupAll(".text").stream()
+                    .map(text -> ((javafx.scene.text.Text) text).getFont().getFamily()).distinct().toList());
+            assertEquals(List.of("System"), fonts);
+        } finally {
+            Fx.run(() -> {
+                tooltip.hide();
+                stage.close();
+            });
+        }
+    }
+
 }
