@@ -17,4 +17,10 @@ public interface PluginStore {
 
     /** For files that can be deleted at any time. */
     Path cacheFolder() throws IOException;
+
+    /**
+     * Replaces a file in one step, readable only by the user, creating its folder: for files that hold
+     * secrets or what the user typed. A crash leaves either the old contents or the new ones.
+     */
+    void writePrivately(Path file, byte[] contents) throws IOException;
 }

@@ -87,4 +87,29 @@ class PluginShortcutsTest {
         command = Command.register("other.command", "Other", null);
         assertEquals(Shortcut.parse("Ctrl+Alt+F10"), store.load().shortcuts().get(command));
     }
+
+    /** The panel of Claude was part of Tessera before it became a plugin. */
+    @Test
+    void theShortcutOfClaudeGoesToItsPlugin() throws Exception {
+        var file = folder.resolve("settings.json");
+        var store = new SettingsStore(file);
+        store.save(Settings.defaults());
+        Files.writeString(file, Files.readString(file).replace("\"shortcuts\" : { }",
+                "\"shortcuts\" : { \"CLAUDE\" : \"Ctrl+Alt+F8\" }"));
+
+        // Without the plugin, the file is valid and keeps the shortcut, with its new name.
+        store.save(store.load().withConfirmClose(false));
+        var saved = Files.readString(file);
+        assertTrue(saved.contains("\"assistant.toggle\" : \"Ctrl+Alt+F8\""), saved);
+        assertFalse(saved.contains("CLAUDE"), saved);
+
+        Files.writeString(file, saved.replace("assistant.toggle", "CLAUDE"));
+        command = Command.register("assistant.toggle", "Claude", Shortcut.parse("Ctrl+Shift+B"));
+        var loaded = store.load();
+        assertEquals(Shortcut.parse("Ctrl+Alt+F8"), loaded.shortcuts().get(command));
+        store.save(loaded);
+        saved = Files.readString(file);
+        assertTrue(saved.contains("\"assistant.toggle\" : \"Ctrl+Alt+F8\""), saved);
+        assertFalse(saved.contains("CLAUDE"), saved);
+    }
 }

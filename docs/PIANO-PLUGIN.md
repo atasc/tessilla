@@ -32,7 +32,7 @@ tessera-fx/                 applicazione (progetto radice, come oggi)
 
 L'applicazione dipende da `plugin-api` (`implementation`) e da `plugins/assistant` solo a runtime
 (`runtimeOnly`): il core non può importare classi del plugin, e il compilatore fa rispettare il
-confine. Le librerie già presenti nell'app (JavaFX, Jackson, Ikonli, SLF4J) sono condivise e i plugin
+confine. Solo i test (`testImplementation`) vedono le classi del plugin. Le librerie già presenti nell'app (JavaFX, Jackson, Ikonli, SLF4J) sono condivise e i plugin
 le dichiarano `compileOnly`.
 
 ### Caricamento (`app.tessera.plugin`)
@@ -114,10 +114,10 @@ tolto. `AssistantServer` (§4) arriva con la fase P4.
 | `ui/MarkdownView` | Usato solo dal pannello |
 | `mcp/ClaudeChat` | Conversazione con Claude Code in JSON |
 | `mcp/ClaudeCode` | Claude Code in un tab, accesso (sign-in), chiave di ripristino `claude` |
-| `TextHistory.forClaude()` | Diventa un file del `PluginStore`, nella stessa posizione per non perdere la cronologia |
+| `TextHistory.forClaude()` | `state()/plugins/assistant/history.json`, scritto con `PluginStore.writePrivately`; al primo avvio il plugin vi sposta `claude-history.json` e cancella le vecchie configurazioni con il token |
 | In `TesseraApp`: `toggleClaude`, `claudePanes`, `signIn`, `offerServer`, `hostName`, il pulsante "✦" | Codice di avvio del plugin |
-| Testi `claude.*`, `claudeCode.*`, `command.claude` | File di testi del plugin |
-| `ClaudePaneTest`, `MarkdownViewTest` | Test del plugin |
+| Testi `claudePane.*`, `claudeCode.*`, `command.claude` | `tessera-plugin/assistant/messages_*.properties`; `command.claude` diventa `command.toggle` |
+| `ClaudePaneTest`, `MarkdownViewTest`, `ClaudeChatTest`, `ClaudeCodeTest` | Package `app.tessera.assistant`, ma nei test del progetto principale, che hanno già gli aiuti per JavaFX e lo schermo virtuale |
 
 ### Cosa resta nel core
 

@@ -1,9 +1,7 @@
-package app.tessera.ui;
+package app.tessera.assistant;
 
-import app.tessera.storage.TextHistory;
-import app.tessera.mcp.ClaudeChat;
-import app.tessera.mcp.ClaudeChat.Decision;
-import app.tessera.mcp.ClaudeChat.Event;
+import app.tessera.assistant.ClaudeChat.Decision;
+import app.tessera.assistant.ClaudeChat.Event;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -41,7 +39,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import static app.tessera.i18n.Texts.tr;
+import static app.tessera.assistant.Strings.tr;
 
 /**
  * A conversation with Claude beside the terminals. Claude Code does the work; this panel shows its
@@ -66,7 +64,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     private Label writing;
     private final StringBuilder written = new StringBuilder();
     private boolean busy;
-    private final TextHistory history;
+    private final History history;
     private final Runnable signIn;
     private final Function<String, Optional<String>> hostNames;
     /** The last message sent to Claude, as Claude received it. */
@@ -90,7 +88,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
      * @param hostNames the name of the saved host with an id, which Claude uses and the user does not know
      * @param showActivity shows what the assistants have done, in its own window
      */
-    public ClaudePane(Function<Consumer<Event>, ClaudeChat> chats, TextHistory history,
+    public ClaudePane(Function<Consumer<Event>, ClaudeChat> chats, History history,
                       Supplier<Optional<String>> activeTab, Runnable openInTab, Runnable signIn,
                       Function<String, Optional<String>> hostNames, Runnable showActivity, Runnable onClose) {
         this.hostNames = hostNames;

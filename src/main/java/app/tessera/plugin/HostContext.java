@@ -3,6 +3,7 @@ package app.tessera.plugin;
 import app.tessera.plugin.Extensions.Page;
 import app.tessera.plugin.Extensions.PluginCommand;
 import app.tessera.plugin.api.AppWindow;
+import app.tessera.plugin.api.AssistantServer;
 import app.tessera.plugin.api.Commands;
 import app.tessera.plugin.api.Dialogs;
 import app.tessera.plugin.api.PluginContext;
@@ -122,6 +123,11 @@ final class HostContext implements PluginContext {
     @Override
     public Dialogs dialogs() {
         return services.dialogs();
+    }
+
+    @Override
+    public AssistantServer assistants() {
+        return services.assistants();
     }
 
     private Commands.Command register(String name, String label, String defaultShortcut,

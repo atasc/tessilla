@@ -1,4 +1,4 @@
-package app.tessera.ui;
+package app.tessera.assistant;
 
 import javafx.scene.control.TextArea;
 import javafx.scene.text.Text;

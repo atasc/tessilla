@@ -25,6 +25,8 @@ public final class SettingsStore {
     private static final int VERSION = 1;
     /** Saved for a command whose shortcut was removed by the user. */
     private static final String NONE = "";
+    /** Commands of Tessera that became commands of plugins, by their old names. */
+    private static final Map<String, String> RENAMED = Map.of("CLAUDE", "assistant.toggle");
 
     /** Only the shortcuts that differ from the default ones are saved, so new defaults take effect. */
     private record Contents(int version, String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
@@ -129,7 +131,8 @@ public final class SettingsStore {
      */
     private static Map<Command, Shortcut> readShortcuts(Map<String, String> saved) {
         var changed = new TreeMap<Command, String>();
-        saved.forEach((name, text) -> {
+        saved.forEach((savedName, text) -> {
+            var name = RENAMED.getOrDefault(savedName, savedName);
             var command = Command.find(name);
             if (command.isPresent()) {
                 changed.put(command.get(), text);
@@ -174,8 +177,9 @@ public final class SettingsStore {
         if (Files.exists(file)
                 && JSON.readTree(Files.readAllBytes(file)).get("shortcuts") instanceof ObjectNode saved) {
             for (var entry : saved.properties()) {
-                if (Command.find(entry.getKey()).isEmpty() && entry.getValue().isString()) {
-                    unknown.put(entry.getKey(), entry.getValue().asString());
+                var name = RENAMED.getOrDefault(entry.getKey(), entry.getKey());
+                if (Command.find(name).isEmpty() && entry.getValue().isString()) {
+                    unknown.put(name, entry.getValue().asString());
                 }
             }
         }

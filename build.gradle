@@ -62,6 +62,10 @@ dependencies {
     testCompileOnly files(configurations.javafx)
 
     implementation project(':plugin-api')
+    // Built-in plugins: on the class path, but the code of Tessera cannot use them.
+    runtimeOnly project(':plugins:assistant')
+    // Their tests are here, with the helpers and the virtual screen of the others.
+    testImplementation project(':plugins:assistant')
     implementation "io.github.vlaaad:ghosttyfx-core:$ghosttyfxVersion"
     implementation "io.github.vlaaad:ghosttyfx-$ghosttyPlatform:$ghosttyfxVersion"
     implementation "org.jetbrains.pty4j:pty4j:$pty4jVersion"
