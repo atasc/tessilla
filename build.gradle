@@ -370,6 +370,8 @@ def preparePackage = tasks.register('preparePackage', Sync) {
 tasks.register('packageDeb', Exec) {
     group = 'distribution'
     description = 'Builds the Debian package. Use -PruntimeJdk=/path to choose the JDK 27 to bundle.'
+    // jpackage builds a package only for the system it runs on.
+    onlyIf('Linux only') { org.gradle.internal.os.OperatingSystem.current().linux }
     dependsOn(preparePackage)
     def destination = layout.buildDirectory.dir('distributions').get().asFile
     doFirst { destination.mkdirs() }
