@@ -1,8 +1,13 @@
 # A JavaFX modal dialog freezes the whole Cinnamon/muffin desktop until its window is destroyed
 
-Reproduction report, ready to be filed upstream (OpenJFX and Cinnamon/muffin). It is
-written to be reproducible **without Tessera**: a ~40-line standalone JavaFX program
-triggers it.
+Reproduction report for OpenJFX and Cinnamon/muffin.
+
+> **STATUS — DO NOT FILE YET.** A minimal standalone JavaFX `Alert` does **not** reproduce
+> the freeze (see "Reproduction attempt" below). The desktop-wide freeze is real and was
+> an X input grab owned by the dialog window, but a plain modal `Alert` does not acquire
+> such a grab. A genuine standalone reproducer is still missing; filing upstream now would
+> be unsubstantiated. The analysis and the validated tools are kept here to finish the
+> hunt.
 
 ## Summary
 
@@ -108,6 +113,77 @@ Destroying the dialog window releases the grab and the desktop becomes usable ag
 immediately, without killing the JavaFX process. This was confirmed on the real case that
 prompted this report.
 
+## Reproduction attempt — results (2026-12-07, this environment)
+
+The MRE above was run on the exact environment in the table, parametrized across the
+"Open questions" matrix, with an **objective grab detector** instead of a human: a helper
+(`grabprobe.py`, python-xlib) tries to `XGrabKeyboard`/`XGrabPointer` the root window; if
+another client holds the grab it returns `AlreadyGrabbed(1)` = desktop frozen. The
+detector was validated with a positive control (a process that really holds a grab):
+
+```
+positive control (real grab held): KBD=1(AlreadyGrabbed) PTR=1(AlreadyGrabbed) FROZEN=YES
+after release:                      KBD=0(Success)        PTR=0(Success)        FROZEN=no
+```
+
+Matrix results — the alert was shown in every case (`shown=yes`) and **no grab was held
+in any configuration**:
+
+| Config                                   | Grab held? |
+|------------------------------------------|------------|
+| maximized owner, APPLICATION_MODAL (base)| no         |
+| not maximized, APPLICATION_MODAL         | no         |
+| maximized, WINDOW_MODAL                  | no         |
+| maximized, APPLICATION_MODAL, no owner   | no         |
+| maximized, Modality.NONE                 | no         |
+| software pipeline (`-Dprism.order=sw`)   | no         |
+| GTK2 backend (`-Djdk.gtk.version=2.2`)   | no         |
+| non-maximized on 3rd monitor             | no         |
+
+**Conclusion:** a plain JavaFX `Alert`/`showAndWait()` does not acquire a desktop-wide X
+grab on this muffin/X11 setup. JavaFX `APPLICATION_MODAL` is enforced at the toolkit
+layer (it blocks the app's own windows), not via an X server grab — consistent with these
+results. So the minimal Alert is **ruled out** as the sole cause.
+
+### Drag-and-drop variants — also NOT reproduced
+
+The incident happened while copying a file, so the drag-and-drop hypothesis was tested
+too (a DnD gesture holds an `XGrabPointer`; the idea was that a modal opened mid-gesture
+would leave it dangling). Driven with XTEST (`drive-dnd.py` / `drive2.py`), with the modal
+shown from the drop handler:
+
+| Config                                                        | Grab held? |
+|---------------------------------------------------------------|------------|
+| intra-app drag, modal in drop handler (`direct`)              | no         |
+| intra-app drag, modal deferred (`runlater`)                   | no         |
+| cross-process drag (separate JavaFX source → native XDND), `direct` | no   |
+
+Mechanism observed: the drop **completes** (`DragEvent.setDropCompleted(true)`) and JavaFX
+sends `XdndFinished` at that point, so the source releases its grab *before* `showAndWait`
+blocks. Hence no dangling grab. So DnD-in-the-obvious-form is ruled out as well.
+
+But the real incident *was* an X grab owned by the dialog window (destroying only that
+window released it). Some Tessera-specific factor — not reproduced by any MRE above —
+turns that dialog into a grabbing window. Still untested / unknown:
+
+1. **Real external XDND source with different timing** (e.g. dragging from the Nemo file
+   manager or WinSCP, not a cooperative JavaFX source). A source that waits for
+   `XdndFinished` before ungrabbing, dropped onto a target whose FX thread then blocks in
+   `showAndWait`, would match the fingerprint exactly. Not yet reproduced.
+2. **Owner identity at call time.** `owner = () -> current().stage()`. If at that instant
+   it returned a popup-like or foreign stage (JavaFX popups/menus *do* use X grabs), the
+   modal could nest inside an existing grab.
+3. **Stylesheet/theme or multi-window state** specific to Tessera.
+4. **A race / specific window state** that a scripted reproducer does not hit.
+
+Given none of the synthetic reproducers freeze, the most reliable next step is to capture
+the **real** incident live: reproduce the exact gesture in actual Tessera and, while
+frozen, run `grabprobe.py` (it does not block even when input is grabbed) to confirm
+`FROZEN=YES` and record which input is grabbed; then test what releases it.
+
+The validated tools live in `/home/andreat/freeze-mre/` (`FreezeMre.java`, `grabprobe.py`,
+`run-matrix.sh`, `holder.py`).
+
 ## Actual vs expected
 
 - **Actual:** an `APPLICATION_MODAL` JavaFX dialog grabs pointer+keyboard X-wide; the grab
@@ -140,13 +216,18 @@ first things the maintainers ask:
 3. Does it freeze with **no owner** (`initOwner(null)`) vs a valid owner?
 4. Does it reproduce on a **Wayland** Cinnamon session? On **mutter/GNOME** or **KWin**
    (to isolate muffin)?
-5. Does it reproduce with the **software** pipeline (`-Dprim.order=sw`) or GTK2
+5. Does it reproduce with the **software** pipeline (`-Dprism.order=sw`) or GTK2
    (`-Djdk.gtk.version=2`)?
 6. Does it reproduce with **OpenJFX from Maven/Gradle** (as the app ships) and with the
    **standalone OpenJFX SDK** (to rule out packaging)?
 7. Multi-monitor: does the dialog landing on a different monitor than the owner change it?
 
 ## Filing
+
+> **Hold.** Do not open the OpenJFX or muffin issues until the "Reproduction attempt"
+> section has a configuration that reproduces the grab (`FROZEN=YES`) in a standalone
+> program. Maintainers will close an unreproducible report. Pursue candidate (1) — the
+> drag-and-drop reproducer — first. The templates below are ready for when that exists.
 
 ### OpenJFX (openjdk/jfx)
 

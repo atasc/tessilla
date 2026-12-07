@@ -129,6 +129,34 @@ massimizzato; aprire il dialog mentre un terminale è appena stato spostato di f
 - Regressione: prova anche gli altri dialoghi modali (conferma eliminazione file,
   `confirm(...)`, alert di errore di `TesseraApp`) sulla stessa sessione Cinnamon.
 
+## Aggiornamento 2026-12-07 — l'Alert nudo NON riproduce il freeze
+
+Testato un reproducer minimale standalone (un `Alert` JavaFX `APPLICATION_MODAL` mostrato
+con `showAndWait()`) sullo stesso ambiente (Mint 22.3, Cinnamon 6.6.9, muffin 6.6.3, X11,
+OpenJFX 27.0.1.1), con rilevatore oggettivo di grab (python-xlib, validato con controllo
+positivo). Varianti provate: owner massimizzato/non, `APPLICATION_MODAL`/`WINDOW_MODAL`/
+`NONE`, con/senza owner, pipeline software, GTK2, 3° monitor. **In nessun caso** il dialog
+ha preso un grab X: desktop sempre libero (`FROZEN=no`). Strumenti in `/home/andreat/freeze-mre/`.
+
+Quindi `APPLICATION_MODAL` di JavaFX è applicato a livello di toolkit (blocca solo le
+finestre dell'app), **non** via grab X di server: da solo non può congelare il desktop.
+Nell'incidente reale il grab c'era ed era della finestra del dialog. Riorienta l'indagine:
+
+1. **Drag-and-drop da app esterna (XDND).** Il freeze è avvenuto copiando file. Un gesto
+   DnD tiene un `XGrabPointer`. Ipotesi: se il dialog apre `showAndWait` mentre il grab è
+   ancora attivo, il grab non si chiude → desktop bloccato. **Testato in forma sintetica e
+   NON riprodotto** (vedi `modal-grab-freeze-upstream-report.md`): con sorgente JavaFX
+   (anche cross-processo) il drop completa e JavaFX invia `XdndFinished` prima del modale,
+   rilasciando il grab. Resta però non testato il caso con **sorgente esterna reale** (Nemo,
+   WinSCP) che potrebbe attendere `XdndFinished` prima di rilasciare: se il thread FX è
+   bloccato in `showAndWait` dentro il drop handler, quell'`XdndFinished` non parte mai.
+   Nel codice `startUpload` è deferito via `Platform.runLater` (dopo il drop): verifica che
+   sia davvero così su tutti i percorsi di drop — è il punto che discrimina l'ipotesi.
+2. **Identità dell'owner al momento della chiamata.** `current().stage()` potrebbe
+   restituire uno stage popup/menu (i popup JavaFX usano grab X) o non quello atteso.
+   Logga owner, `isShowing()` e focus quando si riproduce.
+3. Tema/stylesheet o stato multi-finestra specifici (meno probabile da solo).
+
 ## Nota
 
 Il recupero manuale descritto sopra NON va trasformato in una "soluzione": è solo per
