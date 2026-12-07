@@ -47,6 +47,9 @@ import app.tessera.ui.EditorsPane;
 import app.tessera.ui.FileTools;
 import app.tessera.ui.HostsPane;
 import app.tessera.mcp.TerminalTools;
+import app.tessera.plugin.PluginHost;
+import app.tessera.plugin.PluginLoader;
+import app.tessera.plugin.PluginSettings;
 import app.tessera.ui.ActivityWindow;
 import app.tessera.ui.AssistantTerminals;
 import app.tessera.ui.ClaudePane;
@@ -184,6 +187,8 @@ public final class TesseraApp extends Application {
     private final Map<WorkspaceView, ClaudePane> claudePanes = new HashMap<>();
     /** Claude Code in a terminal, with the tools of Tessera. */
     private final ClaudeCode claude = ClaudeCode.ofUser(assistants::running);
+    /** The plugins, started before the windows open. */
+    private PluginHost plugins;
 
     @Override
     public void start(Stage stage) {
@@ -198,6 +203,7 @@ public final class TesseraApp extends Application {
         fileTools.editors().set(settings.editors());
         autoLock.setLimit(lockAfter(settings));
         loadSchemes();
+        startPlugins();
         openLayout(stage);
         saveLayout.setOnFinished(_ -> saveLayout());
         mainWindows.forEach(window -> window.workspace().setOnChange(saveLayout::playFromStart));
@@ -205,6 +211,23 @@ public final class TesseraApp extends Application {
         LOG.info("Tessera started");
         settingsProblem.ifPresent(problem -> showError(stage, tr("app.settingsUnreadable"),
                 tr("app.settingsUnreadableDetails", problem)));
+    }
+
+    /**
+     * Starts the plugins. With {@code --safe-mode} only the built-in ones start; and also when the list
+     * of the disabled ones cannot be read, because the user may have turned off one that does not work.
+     */
+    private void startPlugins() {
+        boolean safeMode = getParameters().getRaw().contains("--safe-mode");
+        var disabled = PluginSettings.DEFAULT.disabled();
+        try {
+            disabled = PluginSettings.load(PluginSettings.defaultFile()).disabled();
+        } catch (IOException e) {
+            LOG.warn("Could not read the settings of the plugins: only the built-in ones start", e);
+            safeMode = true;
+        }
+        plugins = new PluginHost(PluginLoader.ofUser(), disabled, safeMode);
+        plugins.start();
     }
 
     // --- Main windows ---
@@ -293,6 +316,7 @@ public final class TesseraApp extends Application {
         }
         if (last) {
             assistants.close();
+            plugins.stop();
             if (activityWindow != null) {
                 activityWindow.close();
             }
