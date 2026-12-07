@@ -17,7 +17,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
-import java.util.EnumMap;
+import java.util.TreeMap;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,7 +37,7 @@ class SettingsTest {
         assertEquals(Settings.DEFAULT, store.load());
         assertFalse(Files.exists(file));
 
-        var shortcuts = new EnumMap<>(Settings.defaultShortcuts());
+        var shortcuts = new TreeMap<>(Settings.defaultShortcuts());
         shortcuts.put(Command.NEW_TAB, Shortcut.parse("Ctrl+Alt+F5"));
         shortcuts.remove(Command.RENAME_TAB);
         var changed = new Settings("DejaVu Sans Mono", 18, 5, false, Theme.DARK, shortcuts);
@@ -197,7 +197,7 @@ class SettingsTest {
 
     @Test
     void refusesDuplicates() {
-        var shortcuts = new EnumMap<>(Settings.defaultShortcuts());
+        var shortcuts = new TreeMap<>(Settings.defaultShortcuts());
         shortcuts.put(Command.HOSTS, Command.NEW_TAB.defaultShortcut());
         var message = assertThrows(IllegalArgumentException.class,
                 () -> new Settings("", 14, 15, true, Theme.SYSTEM, shortcuts)).getMessage();

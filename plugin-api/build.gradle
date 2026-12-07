@@ -31,3 +31,8 @@ tasks.withType(JavaCompile).configureEach {
 tasks.named('jar') {
     from([rootProject.file('LICENSE'), rootProject.file('NOTICE')]) { into('META-INF') }
 }
+
+// JavaFX comes with Tessera, so plugins compile against it without bundling it.
+dependencies {
+    compileOnly files(rootProject.configurations.javafx)
+}

@@ -1,6 +1,7 @@
 package app.tessera.plugin;
 
 import app.tessera.plugin.api.PluginApi;
+import app.tessera.plugin.api.PluginStore;
 
 import javax.tools.ToolProvider;
 import java.io.ByteArrayOutputStream;
@@ -13,6 +14,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
@@ -23,6 +25,26 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 final class TestPlugins {
 
     private TestPlugins() {
+    }
+
+    /** For the plugins that must not write in the folders of the user. */
+    static PluginStore noStore(String id) {
+        return new PluginStore() {
+            @Override
+            public Path configFolder() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public Path stateFolder() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public Path cacheFolder() {
+                throw new UnsupportedOperationException();
+            }
+        };
     }
 
     /** The descriptor of a plugin whose class is {@code demo.<id>.Plugin}. */
@@ -69,6 +91,12 @@ final class TestPlugins {
      * @param preview    whether to mark the classes as using preview features, as javac does
      */
     static Path jar(Path jar, String descriptor, String className, String source, boolean preview) {
+        return jar(jar, descriptor, className, source, preview, Map.of());
+    }
+
+    /** @param resources more files of the JAR, by their name */
+    static Path jar(Path jar, String descriptor, String className, String source, boolean preview,
+                    Map<String, String> resources) {
         try {
             var classes = compile(jar.getParent().resolve(jar.getFileName() + ".build"), className, source);
             Files.createDirectories(jar.getParent());
@@ -76,6 +104,10 @@ final class TestPlugins {
                 if (descriptor != null) {
                     output.putNextEntry(new JarEntry(PluginApi.DESCRIPTOR));
                     output.write(descriptor.getBytes(UTF_8));
+                }
+                for (var resource : resources.entrySet()) {
+                    output.putNextEntry(new JarEntry(resource.getKey()));
+                    output.write(resource.getValue().getBytes(UTF_8));
                 }
                 try (var files = Files.walk(classes)) {
                     for (var file : files.filter(Files::isRegularFile).toList()) {
@@ -113,6 +145,8 @@ final class TestPlugins {
         var errors = new ByteArrayOutputStream();
         int result = ToolProvider.getSystemJavaCompiler().run(null, OutputStream.nullOutputStream(), errors,
                 "--release", "27", "-proc:none", "-classpath", System.getProperty("java.class.path"),
+                // JavaFX, which the API uses, is on the module path of the tests.
+                "--module-path", System.getProperty("jdk.module.path"), "--add-modules", "javafx.controls",
                 "-d", output.toString(), file.toString());
         assertEquals(0, result, errors.toString(UTF_8));
         return output;

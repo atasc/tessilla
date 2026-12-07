@@ -11,6 +11,9 @@ public final class PluginEvents {
 
     private static final List<String> EVENTS = new ArrayList<>();
 
+    /** Where a test plugin can leave its context, to show what happens when it is used later. */
+    public static volatile Object context;
+
     private PluginEvents() {
     }
 

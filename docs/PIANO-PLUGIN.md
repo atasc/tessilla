@@ -50,45 +50,53 @@ le dichiarano `compileOnly`.
 ```java
 public interface TesseraPlugin {
     void start(PluginContext context) throws Exception;
-    default void stop() {}
+    default void stop() throws Exception {}
 }
 
 public interface PluginContext {
-    PluginDescriptor descriptor();
-    Texts texts();                 // messages_<lingua>.properties del plugin
-    PluginStore store();           // file JSON e cartella dati del plugin
-    Commands commands();           // comandi con scorciatoia
-    Toolbar toolbar();             // pulsanti nella barra dei tab
-    SidePanels sidePanels();       // pannello laterale, uno per finestra
-    SessionRestorers sessions();   // tab da riaprire dopo il riavvio
+    PluginInfo plugin();
+    Texts texts();                 // tessera-plugin/<id>/messages_<lingua>.properties nel JAR
+    PluginStore store();           // cartelle config, state e cache del plugin
+    Commands commands();           // comandi con scorciatoia, eseguiti in una finestra
+    Toolbar toolbar();             // pulsante di un comando nella barra dei tab
+    Sessions sessions();           // tab da riaprire dopo il riavvio
     SettingsPages settings();      // pagine della finestra delle impostazioni
-    Windows windows();             // finestre, workspace, tab, terminali
-    Dialogs dialogs();             // confirm, showError, prompt
-    Appearance appearance();       // tema corrente, installazione dei fogli di stile
-    AssistantServer assistants();  // server MCP di Tessera (vedi §4)
-    Executor fxThread();
+    Windows windows();             // finestre principali (AppWindow)
+    Dialogs dialogs();             // confirm, showError, tema per le finestre del plugin
+}
+
+public interface AppWindow {
+    Stage stage();
+    Optional<Node> sidePanel();
+    void setSidePanel(Node panel); // null lo nasconde senza chiuderlo
+    Optional<String> focusedTitle();
+    Tab openTab(Program program);  // un programma locale in un terminale
+    Registration onClose(Runnable action);
 }
 ```
 
 Corrispondenze con Tabby: `Commands` ≈ `HotkeyProvider` + `CommandProvider`, `Toolbar` ≈
-`ToolbarButtonProvider`, `SessionRestorers` ≈ `TabRecoveryProvider`, `SettingsPages` ≈
-`SettingsTabProvider`, `PluginStore` ≈ `ConfigProvider`. `SidePanels` non esiste in Tabby: serve per il
-pannello AI. Ogni registrazione restituisce un `AutoCloseable`.
+`ToolbarButtonProvider`, `Sessions` ≈ `TabRecoveryProvider`, `SettingsPages` ≈
+`SettingsTabProvider`, `PluginStore` ≈ `ConfigProvider`. Il pannello laterale non ha un registro
+proprio: il plugin lo crea per ogni `AppWindow` e lo chiude in `onClose`. Ogni registrazione
+restituisce una `Registration`; si registra solo dentro `start`, e se `start` fallisce tutto viene
+tolto. `AssistantServer` (§4) arriva con la fase P4.
 
 ## 3. Modifiche al core per renderlo estendibile
 
-1. **Comandi.** `Command` è un `enum` e i suoi nomi sono salvati nei file. Si introduce `CommandId`
-   (stringa, per i plugin `"<plugin>.<nome>"`) e un `CommandRegistry`: i valori dell'enum restano
-   comandi del core, quelli dei plugin si aggiungono a runtime. `Settings`, `SettingsStore` e la
-   tabella delle scorciatoie in `SettingsPane` iterano sul registro invece che su `Command.values()`.
-   Migrazione: la scorciatoia salvata come `CLAUDE` diventa `assistant.toggle`.
+1. **Comandi.** `Command` non è più un `enum` ma una classe con le stesse costanti e un registro: i
+   comandi dei plugin (`"<plugin>.<nome>"`) si aggiungono dopo quelli del core. I plugin partono prima
+   della lettura delle impostazioni, così le loro scorciatoie vengono lette. Le scorciatoie di plugin
+   non caricati restano nel file. Migrazione (P4): la scorciatoia salvata come `CLAUDE` diventa
+   `assistant.toggle`.
 2. **Barra dei tab.** `WorkspaceView.addIconCommand` esiste già; il `PluginHost` lo chiama per ogni
    finestra aperta, anche per quelle aperte dopo (`openWindow`).
-3. **Pannello laterale.** `WorkspaceView.setSidePanel` esiste già. Si aggiunge il ciclo di vita: il
-   contesto crea il pannello di una finestra alla prima richiesta e lo chiude con la finestra (oggi
-   `claudePanes` in `TesseraApp`). Più plugin possono averne uno; se ne vede uno alla volta.
-4. **Ripristino dei tab.** `TesseraApp.restore(key)` oggi conosce `ClaudeCode.KEY`; diventa una mappa
-   chiave → restorer, alimentata dai plugin.
+3. **Pannello laterale.** `WorkspaceView.setSidePanel` esiste già e `AppWindow` lo espone; il plugin
+   tiene i suoi pannelli per finestra e li chiude con `onClose` (oggi `claudePanes` in `TesseraApp`).
+   Se ne vede uno alla volta.
+4. **Ripristino dei tab.** `TesseraApp.restore(key)` chiede prima ai plugin. Un tab salvato che nessuno
+   conosce (plugin disattivato) resta al suo posto con un messaggio e torna con il plugin, invece di
+   far perdere l'intera finestra salvata.
 5. **Impostazioni.** `SettingsTabs.addAssistants` diventa generico (`addPage(titolo, nodo)`), con
    apertura e chiusura legate alla finestra delle impostazioni.
 6. **Testi.** `Texts.tr` resta per il core; ogni plugin ha i suoi file di testi, con la lingua scelta
