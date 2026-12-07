@@ -7,3 +7,6 @@ build/
 # Upstream reference checkout, not part of this project
 /tabby/
 /bin/
+/plugins/assistant/bin/
+/examples/hello/bin/
+/plugin-api/bin/
