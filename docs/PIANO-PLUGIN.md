@@ -9,12 +9,12 @@ Riferimenti nella cartella `tabby/` (solo consultazione).
 
 | Tema | Tabby | Scelta per Tessera |
 |---|---|---|
-| Formato | Pacchetto npm `tabby-*` con keyword `tabby-plugin`, che esporta un `NgModule` (`app/src/plugins.ts`) | JAR con un'implementazione di `TesseraPlugin` dichiarata in `META-INF/services` e un manifest con id, versione e versione dell'API |
+| Formato | Pacchetto npm `tabby-*` con keyword `tabby-plugin`, che esporta un `NgModule` (`app/src/plugins.ts`) | JAR con un'implementazione di `TesseraPlugin` e il descrittore `META-INF/tessera-plugin.properties` (id, nome, versione, versione dell'API, classe). Lo stesso file vale per i plugin integrati sul classpath, anche come cartella di classi |
 | Ricerca | Cartella dei plugin integrati, `node_modules` dell'app, `<userData>/plugins`, variabile `TABBY_PLUGINS`; integrati prima, poi per nome | Classpath dell'app (integrati), poi `UserDirectories.data()/plugins/*.jar`, poi le cartelle di `TESSERA_PLUGINS` (sviluppo). Un id già trovato vince |
 | Punti di estensione | Classi astratte registrate come *multi provider* Angular: `ToolbarButtonProvider`, `HotkeyProvider`, `ConfigProvider`, `TabRecoveryProvider`, `SettingsTabProvider`, `ProfileProvider`, `CommandProvider`… (`tabby-core/src/api/`) | Interfacce Java nel modulo `tessera-plugin-api`, registrate da `start(PluginContext)`; nessun framework di DI, come nel resto di Tessera |
 | Accesso al core | DI Angular: il plugin inietta qualsiasi servizio (`AppService`, `ConfigService`, `VaultService`…) | Il `PluginContext` espone solo facciate stabili. Il resto del core non è API |
 | Configurazione | `ConfigProvider.defaults`, unito al YAML dell'utente (`config.service.ts`) | Un file JSON per plugin in `UserDirectories.config()/plugins/<id>.json`, letto e scritto dal plugin tramite il contesto |
-| Attivazione | `pluginBlacklist` nella configurazione; core e plugin manager non disattivabili; riavvio obbligatorio | `disabledPlugins` nelle impostazioni; stesse regole, riavvio obbligatorio (niente caricamento a caldo) |
+| Attivazione | `pluginBlacklist` nella configurazione; core e plugin manager non disattivabili; riavvio obbligatorio | Elenco dei disattivati in `config()/plugins.json`, separato dalle preferenze; riavvio obbligatorio (niente caricamento a caldo) |
 | Installazione | Plugin manager che cerca e installa da npm (Arborist) | Prima versione: installazione da un file `.jar` locale e rimozione. Un catalogo online è fuori da questo piano |
 | Errori | Se l'avvio fallisce, ripartenza in *safe mode* con i soli integrati | Ogni plugin parte isolato da `try/catch`: se fallisce viene saltato e segnalato. Opzione `--safe-mode` che carica solo gli integrati |
 | Sicurezza | Nessun isolamento: i plugin hanno accesso completo a Node, vault e configurazione | Uguale (Java non ha più un SecurityManager). Va detto chiaramente all'installazione: un plugin ha gli stessi permessi di Tessera |
@@ -37,8 +37,8 @@ le dichiarano `compileOnly`.
 
 ### Caricamento (`app.tessera.plugin`)
 
-- `PluginLoader`: trova i plugin integrati con `ServiceLoader` sul classpath dell'app e quelli
-  esterni con un `URLClassLoader` per JAR, figlio del class loader dell'app (parent-first: API e
+- `PluginLoader`: trova i descrittori dei plugin integrati sul classpath dell'app e quelli esterni
+  in JAR o cartelle di classi; carica gli esterni con un `URLClassLoader` per plugin, figlio del class loader dell'app (parent-first: API e
   librerie condivise sono uniche, come il `require` modificato di Tabby).
 - `PluginDescriptor`: id, nome, versione, versione dell'API, integrato o no, origine (JAR).
 - `PluginHost`: filtra i disattivati e gli incompatibili, ordina (integrati prima, poi per id),
@@ -145,7 +145,7 @@ prima. Con il plugin attivo il comportamento è identico a oggi.
 
 - Elenco: nome, versione, integrato/esterno, stato (attivo, disattivato, incompatibile, errore con
   il messaggio).
-- Attiva/disattiva (salvato in `disabledPlugins`); l'API e il core non sono plugin, quindi non serve
+- Attiva/disattiva (salvato in `config()/plugins.json`); l'API e il core non sono plugin, quindi non serve
   un elenco `FORCE_ENABLE`.
 - "Installa da file…": copia il JAR in `data()/plugins/`, dopo aver letto il manifest e mostrato
   l'avviso sui permessi. "Rimuovi" per i plugin esterni.
@@ -156,7 +156,7 @@ prima. Con il plugin attivo il comportamento è identico a oggi.
 | Fase | Contenuto | Verifica |
 |---|---|---|
 | P1 | Progetto Gradle multi-modulo con `plugin-api` vuoto; nessun cambio di comportamento | Build e test come prima; il pacchetto `.deb` parte |
-| P2 | `PluginLoader`, `PluginHost`, descrittori, controllo della versione dell'API, `disabledPlugins`, `--safe-mode`, `TESSERA_PLUGINS` | Test con JAR di prova: integrato, esterno, duplicato, incompatibile, che lancia eccezioni |
+| P2 | `PluginLoader`, `PluginHost`, descrittori, controllo della versione dell'API e delle classi, `plugins.json`, `--safe-mode`, `TESSERA_PLUGINS` | Test con JAR di prova: integrato, esterno, duplicato, incompatibile, che lancia eccezioni |
 | P3 | Punti di estensione nel core: `CommandRegistry` con migrazione delle scorciatoie, toolbar, pannelli laterali, restorer, pagine delle impostazioni, testi e store per plugin | Test di unità sul registro e sulla migrazione; test UI con un plugin finto |
 | P4 | Spostamento del pannello AI in `plugins/assistant`, `AssistantServer` nel core, pulizia di `TesseraApp` | `ClaudePaneTest` e `MarkdownViewTest` passano nel nuovo modulo; prova manuale con plugin attivo e disattivato; layout salvato con un tab Claude |
 | P5 | Pagina "Plugin": elenco, attiva/disattiva, installa e rimuovi | Test UI della pagina; installazione di un JAR di esempio |
