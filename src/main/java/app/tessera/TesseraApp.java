@@ -48,6 +48,7 @@ import app.tessera.ui.HostsPane;
 import app.tessera.mcp.TerminalTools;
 import app.tessera.plugin.AppServices;
 import app.tessera.plugin.PluginHost;
+import app.tessera.plugin.PluginManager;
 import app.tessera.plugin.PluginLoader;
 import app.tessera.plugin.PluginSettings;
 import app.tessera.plugin.ProgramSessions;
@@ -57,6 +58,7 @@ import app.tessera.plugin.api.Dialogs;
 import app.tessera.ui.ActivityWindow;
 import app.tessera.ui.AssistantTerminals;
 import app.tessera.ui.McpPane;
+import app.tessera.ui.PluginsPane;
 import app.tessera.ui.ProgramLauncher;
 import app.tessera.ui.SettingsPane;
 import app.tessera.ui.SettingsTabs;
@@ -484,6 +486,8 @@ public final class TesseraApp extends Application {
         editorsPane = editors;
         settingsTabs = new SettingsTabs(preferences, colors, editors, credentials, backup, cloud);
         settingsTabs.addAssistants(assistantsPane);
+        settingsTabs.addPlugins(new PluginsPane(plugins.plugins(), pluginManager(), () -> choosePlugin(window),
+                (question, action) -> confirm(window, question, action)));
         var pluginPages = pluginPages();
         pluginPages.forEach(settingsTabs::addPage);
         window.initOwner(owner);
@@ -594,6 +598,25 @@ public final class TesseraApp extends Application {
                     symbol -> workspace.addIconCommand(entry.command(), symbol, action),
                     () -> workspace.addShortcut(entry.command(), action));
         }
+    }
+
+    /** Null if the list of the plugins turned off cannot be read. */
+    private PluginManager pluginManager() {
+        try {
+            return new PluginManager(PluginSettings.defaultFile(), PluginLoader.defaultFolder(), plugins.plugins());
+        } catch (IOException e) {
+            LOG.warn("Could not read the settings of the plugins", e);
+            return null;
+        }
+    }
+
+    private Optional<Path> choosePlugin(Stage owner) {
+        var chooser = new FileChooser();
+        chooser.setTitle(tr("pluginsPane.chooseJar"));
+        chooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter(tr("pluginsPane.jarFilter"), "*.jar"),
+                new FileChooser.ExtensionFilter(tr("app.allFiles"), "*"));
+        return openWithLastFolder(chooser, owner);
     }
 
     /** The pages of the plugins for the settings window, by title; one that fails is left out. */

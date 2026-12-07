@@ -32,6 +32,10 @@ public final class SettingsTabs extends TabPane {
         getTabs().add(new Tab(tr("settingsTabs.assistants"), assistants));
     }
 
+    public void addPlugins(PluginsPane plugins) {
+        getTabs().add(new Tab(tr("settingsTabs.plugins"), plugins));
+    }
+
     /** Adds a page of a plugin, after those of Tessera. */
     public void addPage(String title, Node page) {
         getTabs().add(new Tab(title, page));
