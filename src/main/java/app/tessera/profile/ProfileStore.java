@@ -125,14 +125,19 @@ public final class ProfileStore {
 
     /** Returns a copy of a host with a name that is not used yet. The copy is not saved. */
     public HostProfile duplicate(HostProfile profile) {
-        var names = hosts.stream().map(host -> host.name().toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+        return profile.copy(copyName(profile.name(), hosts.stream().map(HostProfile::name).toList()));
+    }
+
+    /** The name of a copy, such as "web (copia)", that is not among {@code used}, whatever the case. */
+    public static String copyName(String original, java.util.Collection<String> used) {
+        var names = used.stream().map(name -> name.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
         // Copying a copy must not repeat the suffix.
-        var base = COPY_SUFFIX.matcher(profile.name()).replaceFirst("");
+        var base = COPY_SUFFIX.matcher(original).replaceFirst("");
         var name = tr("profileStore.copy", base);
         for (int i = 2; names.contains(name.toLowerCase(Locale.ROOT)); i++) {
             name = tr("profileStore.copyNumber", base, i);
         }
-        return profile.copy(name);
+        return name;
     }
 
     /** Removes a host, unless other hosts go through it. */
