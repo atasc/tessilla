@@ -1,5 +1,6 @@
 package app.tessera.mcp;
 
+import app.tessera.plugin.api.AssistantServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -69,9 +70,9 @@ public final class McpService implements AutoCloseable {
     }
 
     /** Where clients reach the server, while it runs. Can be called on any thread. */
-    public Optional<ClaudeCode.Server> running() {
+    public Optional<AssistantServer.Server> running() {
         var current = server;
-        return current == null ? Optional.empty() : Optional.of(new ClaudeCode.Server(current.url(), settings.token(), panelToken, settings.otherServers()));
+        return current == null ? Optional.empty() : Optional.of(new AssistantServer.Server(current.url(), settings.token(), panelToken, settings.otherServers()));
     }
 
     /** Why the server is not running although it is enabled, or an empty string. */

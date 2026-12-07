@@ -1,4 +1,4 @@
-package app.tessera.ui;
+package app.tessera.assistant;
 
 import javafx.scene.Cursor;
 import javafx.scene.Node;

@@ -1,6 +1,6 @@
-package app.tessera.mcp;
+package app.tessera.assistant;
 
-import app.tessera.mcp.ClaudeChat.Event;
+import app.tessera.assistant.ClaudeChat.Event;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -83,14 +83,14 @@ class ClaudeChatTest {
     @Test
     void reportsThatNobodySignedIn() {
         // What Claude Code 2.1 writes when it has no credentials, or they expired.
-        var message = McpProtocol.JSON.readTree("""
+        var message = Json.MAPPER.readTree("""
                 {"type":"assistant","error":"authentication_failed","is_api_error_message":true,"parent_tool_use_id":null,
                  "message":{"model":"<synthetic>","content":[{"type":"text","text":"Not logged in · Please run /login"}]}}
                 """);
         var events = ClaudeChat.parse(message);
         assertEquals(List.of(new ClaudeChat.Failed("authentication_failed", "Not logged in · Please run /login")), events);
         assertTrue(((ClaudeChat.Failed) events.getFirst()).needsSignIn());
-        var other = McpProtocol.JSON.readTree("""
+        var other = Json.MAPPER.readTree("""
                 {"type":"assistant","error":"rate_limit","message":{"content":[{"type":"text","text":"Limite raggiunto"}]}}
                 """);
         assertEquals(List.of(new ClaudeChat.Failed("rate_limit", "Limite raggiunto")), ClaudeChat.parse(other));
@@ -100,9 +100,9 @@ class ClaudeChatTest {
     void namesTheToolsForPeople() {
         assertEquals("tessera · run_command", ClaudeChat.toolLabel("mcp__tessera__run_command"));
         assertEquals("Bash", ClaudeChat.toolLabel("Bash"));
-        var input = McpProtocol.JSON.createObjectNode().put("command", "ls -la\n/tmp").put("description", "Elenca");
+        var input = Json.MAPPER.createObjectNode().put("command", "ls -la\n/tmp").put("description", "Elenca");
         assertEquals("ls -la ⏎ /tmp", ClaudeChat.toolSummary("Bash", input));
-        var tessera = McpProtocol.JSON.createObjectNode().put("connection", "c1").put("path", "/etc");
+        var tessera = Json.MAPPER.createObjectNode().put("connection", "c1").put("path", "/etc");
         assertEquals("connection=c1 path=/etc", ClaudeChat.toolSummary("mcp__tessera__list_files", tessera));
     }
 

@@ -1,0 +1,42 @@
+plugins {
+    id 'java'
+}
+
+group = 'app.tessera'
+version = rootProject.version
+
+base {
+    archivesName = 'tessera-assistant'
+}
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(27)
+    }
+}
+
+// Like every plugin: without preview features, see plugin-api.
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 27
+    options.compilerArgs.addAll(['-Xlint:deprecation,unchecked'])
+}
+
+// Only the API, and the libraries that Tessera brings: nothing of the plugin is bundled twice.
+dependencies {
+    compileOnly project(':plugin-api')
+    compileOnly files(rootProject.configurations.javafx)
+    compileOnly "tools.jackson.core:jackson-databind:${providers.gradleProperty('jacksonVersion').get()}"
+    compileOnly "org.kordamp.ikonli:ikonli-javafx:${providers.gradleProperty('ikonliVersion').get()}"
+    compileOnly "org.kordamp.ikonli:ikonli-fontawesome6-pack:${providers.gradleProperty('ikonliVersion').get()}"
+    compileOnly "org.slf4j:slf4j-api:${providers.gradleProperty('slf4jVersion').get()}"
+}
+
+// The package of Tessera collects the license of every JAR it bundles from the JAR itself.
+tasks.named('jar') {
+    from([rootProject.file('LICENSE'), rootProject.file('NOTICE')]) { into('META-INF') }
+}

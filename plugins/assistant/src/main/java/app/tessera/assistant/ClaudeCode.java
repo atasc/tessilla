@@ -1,10 +1,8 @@
-package app.tessera.mcp;
+package app.tessera.assistant;
 
-import app.tessera.storage.PrivateFile;
-import app.tessera.storage.UserDirectories;
-import app.tessera.terminal.LocalTerminal;
-import app.tessera.terminal.TerminalSession;
-import app.tessera.terminal.UserPrompts;
+import app.tessera.plugin.api.AssistantServer.Server;
+import app.tessera.plugin.api.PluginStore;
+import app.tessera.plugin.api.Program;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 import java.io.File;
@@ -15,9 +13,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
-import static app.tessera.i18n.Texts.tr;
+import static app.tessera.assistant.Strings.tr;
 
 /**
  * Claude Code, the assistant of Anthropic, in a terminal of Tessera. It is given the server of
@@ -44,34 +43,38 @@ public final class ClaudeCode {
             + "upload, download...) rather than running ssh or scp yourself: they use the hosts, keys and "
             + "passwords saved in Tessera, and Tessera asks the user when needed.";
 
-    /**
-     * Where Tessera's server is, while it runs.
-     *
-     * @param panelToken   for the panel only, which asks the user before each tool: with it, Tessera
-     *                     does not ask again before connecting
-     * @param otherServers whether Claude also reaches the MCP servers of the user, see
-     *                     {@link McpSettings#otherServers()}
-     */
-    public record Server(String url, String token, String panelToken, boolean otherServers) {
-    }
-
     private final Path configFile;
     private final Supplier<Optional<Server>> server;
     private final Supplier<Optional<Path>> program;
+    private final Writer writer;
+
+    /** Writes a file that only its owner can read, see {@link PluginStore#writePrivately}. */
+    interface Writer {
+        void write(Path file, byte[] contents) throws IOException;
+    }
 
     /**
      * @param configFile where to write how to reach the server, which holds the token
      * @param server     the running server, or empty to start Claude without Tessera's tools
+     * @param writer     writes the configuration so that only the user can read it
      */
-    public ClaudeCode(Path configFile, Supplier<Optional<Server>> server, Supplier<Optional<Path>> program) {
+    ClaudeCode(Path configFile, Supplier<Optional<Server>> server, Supplier<Optional<Path>> program,
+               Writer writer) {
         this.configFile = configFile;
         this.server = server;
         this.program = program;
+        this.writer = writer;
     }
 
-    public static ClaudeCode ofUser(Supplier<Optional<Server>> server) {
-        return new ClaudeCode(UserDirectories.state().resolve("claude-mcp.json"), server,
-                () -> find(System.getenv("PATH"), UserDirectories.home()));
+    /** @param stateFolder where the configuration for the server is written */
+    static ClaudeCode ofUser(Path stateFolder, Supplier<Optional<Server>> server, PluginStore store) {
+        return new ClaudeCode(stateFolder.resolve("claude-mcp.json"), server,
+                () -> find(System.getenv("PATH"), home()), store::writePrivately);
+    }
+
+    /** The home of the user, where Claude works, as in the terminals. */
+    static Path home() {
+        return Path.of(System.getProperty("user.home"));
     }
 
     /** Finds the program in the path, then where its installers put it. */
@@ -134,24 +137,24 @@ public final class ClaudeCode {
             "--disallowedTools", "AskUserQuestion");
 
     /** A conversation for the panel, in the home folder, like the terminals. */
-    public ClaudeChat chat(Consumer<ClaudeChat.Event> listener) {
+    ClaudeChat chat(Consumer<ClaudeChat.Event> listener) {
         return new ClaudeChat(resume -> {
             var claude = program.get().orElseThrow(ClaudeCode::notInstalled);
             var command = command(claude, server.get(), true);
             command.addAll(CHAT_OPTIONS);
             command.addAll(resume);
-            return new ProcessBuilder(command).directory(UserDirectories.home().toFile()).start();
+            return new ProcessBuilder(command).directory(home().toFile()).start();
         }, listener);
     }
 
-    private static void writeConfig(Path file, String url, String token) throws IOException {
+    private void writeConfig(Path file, String url, String token) throws IOException {
         var nodes = JsonNodeFactory.instance;
         var root = nodes.objectNode();
         var tessera = root.putObject("mcpServers").putObject("tessera");
         tessera.put("type", "http");
         tessera.put("url", url);
         tessera.putObject("headers").put("Authorization", "Bearer " + token);
-        PrivateFile.replace(file, McpProtocol.JSON.writeValueAsBytes(root));
+        writer.write(file, Json.MAPPER.writeValueAsBytes(root));
     }
 
     /**
@@ -159,34 +162,37 @@ public final class ClaudeCode {
      *
      * @param signedIn runs, on a background thread, when the sign-in succeeded
      */
-    public TerminalSession.Factory signIn(Runnable signedIn) {
-        return new TerminalSession.Factory() {
+    Program signIn(Runnable signedIn) {
+        return new Program() {
             @Override
-            public TerminalSession open(int columns, int rows, UserPrompts prompts) throws Exception {
+            public List<String> command() throws IOException {
                 var claude = program.get().orElseThrow(ClaudeCode::notInstalled);
-                var terminal = LocalTerminal.open(List.of(claude.toString(), "auth", "login"), columns, rows);
-                terminal.ended().thenAccept(code -> {
-                    if (code == 0) {
-                        signedIn.run();
-                    }
-                });
-                return terminal;
+                return List.of(claude.toString(), "auth", "login");
             }
 
             @Override
             public String title() {
                 return tr("claudeCode.signInTitle");
             }
+
+            @Override
+            public IntConsumer onExit() {
+                return code -> {
+                    if (code == 0) {
+                        signedIn.run();
+                    }
+                };
+            }
         };
     }
 
     /** Opens Claude in a terminal. */
-    public TerminalSession.Factory factory() {
-        return new TerminalSession.Factory() {
+    Program program() {
+        return new Program() {
             @Override
-            public TerminalSession open(int columns, int rows, UserPrompts prompts) throws Exception {
+            public List<String> command() throws IOException {
                 var claude = program.get().orElseThrow(ClaudeCode::notInstalled);
-                return LocalTerminal.open(command(claude, server.get()), columns, rows);
+                return ClaudeCode.this.command(claude, server.get());
             }
 
             @Override
