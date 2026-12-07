@@ -44,6 +44,11 @@ final class TestPlugins {
             public Path cacheFolder() {
                 throw new UnsupportedOperationException();
             }
+
+            @Override
+            public void writePrivately(Path file, byte[] contents) {
+                throw new UnsupportedOperationException();
+            }
         };
     }
 

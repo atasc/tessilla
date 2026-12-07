@@ -2,6 +2,7 @@ package app.tessera.plugin;
 
 import app.tessera.plugin.api.PluginStore;
 import app.tessera.storage.OwnerOnly;
+import app.tessera.storage.PrivateFile;
 import app.tessera.storage.UserDirectories;
 
 import java.io.IOException;
@@ -30,6 +31,11 @@ record Folders(Path config, Path state, Path cache) implements PluginStore {
     @Override
     public Path cacheFolder() throws IOException {
         return created(cache);
+    }
+
+    @Override
+    public void writePrivately(Path file, byte[] contents) throws IOException {
+        PrivateFile.replace(file, contents);
     }
 
     private static Path created(Path folder) throws IOException {

@@ -24,4 +24,6 @@ public interface PluginContext {
     Windows windows();
 
     Dialogs dialogs();
+
+    AssistantServer assistants();
 }

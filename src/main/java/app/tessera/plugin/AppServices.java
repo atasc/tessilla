@@ -1,5 +1,6 @@
 package app.tessera.plugin;
 
+import app.tessera.plugin.api.AssistantServer;
 import app.tessera.plugin.api.Dialogs;
 import app.tessera.plugin.api.Windows;
 
@@ -10,6 +11,8 @@ public interface AppServices {
 
     Dialogs dialogs();
 
+    AssistantServer assistants();
+
     /** For tests and for Tessera started without windows. */
     AppServices NONE = new AppServices() {
         @Override
@@ -19,6 +22,11 @@ public interface AppServices {
 
         @Override
         public Dialogs dialogs() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public AssistantServer assistants() {
             throw new UnsupportedOperationException();
         }
     };

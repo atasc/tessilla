@@ -54,7 +54,6 @@ public final class Command implements Comparable<Command> {
     public static final Command HOSTS = core("HOSTS", "command.hosts", "Ctrl+Shift+H");
     public static final Command CREDENTIALS = core("CREDENTIALS", "command.credentials", "Ctrl+Shift+K");
     public static final Command LOCK_VAULT = core("LOCK_VAULT", "command.lockVault", "Ctrl+Shift+L");
-    public static final Command CLAUDE = core("CLAUDE", "command.claude", "Ctrl+Shift+B");
     public static final Command SETTINGS = core("SETTINGS", "command.settings", "Ctrl+Shift+P");
     public static final Command QUIT = core("QUIT", "command.quit", "Ctrl+Shift+Q");
 

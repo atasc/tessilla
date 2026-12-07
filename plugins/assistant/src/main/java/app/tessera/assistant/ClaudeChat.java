@@ -1,4 +1,4 @@
-package app.tessera.mcp;
+package app.tessera.assistant;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -159,7 +159,7 @@ public final class ClaudeChat implements AutoCloseable {
             }
             launch();
         }
-        input.write(McpProtocol.JSON.writeValueAsString(message));
+        input.write(Json.MAPPER.writeValueAsString(message));
         input.write('\n');
         input.flush();
     }
@@ -197,7 +197,7 @@ public final class ClaudeChat implements AutoCloseable {
                 }
                 JsonNode message;
                 try {
-                    message = McpProtocol.JSON.readTree(line);
+                    message = Json.MAPPER.readTree(line);
                 } catch (RuntimeException e) {
                     LOG.debug("Claude wrote a line that is not JSON: {}", line);
                     continue;
@@ -329,9 +329,9 @@ public final class ClaudeChat implements AutoCloseable {
             default -> "";
         };
         if (!key.isEmpty() && input.path(key).isString()) {
-            return McpActivity.oneLine(input.path(key).asString());
+            return Json.oneLine(input.path(key).asString());
         }
-        return McpActivity.describe(input);
+        return Json.describe(input);
     }
 
     /** The text of a result, which is a string or a list of blocks. */
