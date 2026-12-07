@@ -695,6 +695,7 @@ final class FilesPane extends VBox implements AutoCloseable {
                 event.consume();
             }
         });
+        DragRelease.install(table);
     }
 
     /** What the keys do in a list. */
@@ -1180,8 +1181,9 @@ final class FilesPane extends VBox implements AutoCloseable {
                     : List.<Path>of();
             event.setDropCompleted(!dropped.isEmpty());
             event.consume();
-            // The question about existing files must not keep the other application waiting.
-            Platform.runLater(() -> dropFiles(dropped));
+            // The question about existing files must not keep the other application waiting,
+            // nor open while the pointer is still held by the drag.
+            DragRelease.afterDrop(event, () -> dropFiles(dropped));
         });
     }
 
