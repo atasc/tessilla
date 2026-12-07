@@ -11,7 +11,7 @@ plugins {
 }
 
 group = 'app.tessera'
-version = '0.24.10-SNAPSHOT'
+version = '0.24.11-SNAPSHOT'
 
 /** The version shown to the user. */
 def packageVersion = version.toString().replaceFirst('-SNAPSHOT$', '')
