@@ -61,7 +61,7 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 dependencies {
-    compileOnly files('libs/tessera-plugin-api-0.25.0.jar')
+    compileOnly files('libs/tessera-plugin-api-0.25.1.jar')
     // JavaFX comes with Tessera.
     compileOnly 'org.openjfx:javafx-controls:27.0.1.1:linux'
 }
