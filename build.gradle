@@ -61,6 +61,7 @@ dependencies {
     compileOnly files(configurations.javafx)
     testCompileOnly files(configurations.javafx)
 
+    implementation project(':plugin-api')
     implementation "io.github.vlaaad:ghosttyfx-core:$ghosttyfxVersion"
     implementation "io.github.vlaaad:ghosttyfx-$ghosttyPlatform:$ghosttyfxVersion"
     implementation "org.jetbrains.pty4j:pty4j:$pty4jVersion"
