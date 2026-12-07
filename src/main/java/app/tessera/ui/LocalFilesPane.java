@@ -145,6 +145,7 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
                 event.consume();
             }
         });
+        DragRelease.install(table);
         open(start);
     }
 
@@ -163,8 +164,8 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
             event.setDropCompleted(valid);
             event.consume();
             if (valid) {
-                // A question must not be asked during the drag.
-                Platform.runLater(onDrop);
+                // A question must not be asked during the drag, nor while the pointer is still held.
+                DragRelease.afterDrop(event, onDrop);
             }
         });
     }
