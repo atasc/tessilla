@@ -8,6 +8,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
@@ -131,7 +132,7 @@ class ThemesTest {
     @Test
     void theWindowOfATooltipDoesNotReachThePointer() throws Exception {
         var themes = new Themes();
-        var tooltip = Fx.call(() -> Forms.tip("Connessioni - Ctrl+Shift+H"));
+        var tooltip = Fx.call(() -> new Tooltip("Connessioni - Ctrl+Shift+H"));
         var stage = Fx.call(() -> {
             var window = new Stage();
             window.setTitle("Tessera UI test");

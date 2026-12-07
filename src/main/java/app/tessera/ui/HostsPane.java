@@ -173,13 +173,13 @@ public final class HostsPane extends BorderPane {
         var edit = button(tr("common.edit"), "edit-button", () -> selected().ifPresent(this::edit));
         var duplicate = button(tr("hostsPane.duplicate"), "duplicate-button",
                 () -> selected().ifPresent(this::duplicate));
-        duplicate.setTooltip(Forms.tip(tr("hostsPane.duplicateHelp")));
+        duplicate.setTooltip(new Tooltip(tr("hostsPane.duplicateHelp")));
         var delete = button(tr("common.delete"), "delete-button", () -> delete(selectedHosts()));
-        delete.setTooltip(Forms.tip(tr("hostsPane.deleteHelp")));
+        delete.setTooltip(new Tooltip(tr("hostsPane.deleteHelp")));
         var connect = button(tr("common.connect"), "connect-button", () -> connect(selectedHosts()));
-        connect.setTooltip(Forms.tip(tr("hostsPane.connectHelp")));
+        connect.setTooltip(new Tooltip(tr("hostsPane.connectHelp")));
         var files = button(tr("hostsPane.files"), "files-button", () -> selected().ifPresent(this::openFiles));
-        files.setTooltip(Forms.tip(tr("hostsPane.filesHelp")));
+        files.setTooltip(new Tooltip(tr("hostsPane.filesHelp")));
         var count = Bindings.createIntegerBinding(() -> selectedHosts().size(),
                 list.getSelectionModel().getSelectedItems());
         var notOne = count.isNotEqualTo(1);
@@ -607,17 +607,17 @@ public final class HostsPane extends BorderPane {
                     star.pseudoClassStateChanged(FAVORITE, favorite);
                     var action = tr(favorite ? "hostsPane.unfavorite" : "hostsPane.favorite", profile.name());
                     star.setAccessibleText(action);
-                    star.setTooltip(Forms.tip(action));
+                    star.setTooltip(new Tooltip(action));
                     // The text of the cell stays for screen readers; the label shows it beside the buttons.
                     hostText.setText(getText());
                     setGraphic(hostGraphic);
                     choice.setAccessibleText(tr("hostsPane.select", profile.name()));
                     var open = tr("hostsPane.openTerminal", profile.name());
                     terminal.setAccessibleText(open);
-                    terminal.setTooltip(Forms.tip(open));
+                    terminal.setTooltip(new Tooltip(open));
                     var browse = tr("hostsPane.openFiles", profile.name());
                     files.setAccessibleText(browse);
-                    files.setTooltip(Forms.tip(browse));
+                    files.setTooltip(new Tooltip(browse));
                 }
             }
         }

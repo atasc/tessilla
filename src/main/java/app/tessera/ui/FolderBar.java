@@ -44,7 +44,7 @@ final class FolderBar extends HBox {
         current.setMinWidth(70);
         current.setMaxWidth(200);
         current.setAccessibleText(tr("folderBar.current"));
-        current.setTooltip(Forms.tip(tr("folderBar.goUp")));
+        current.setTooltip(new Tooltip(tr("folderBar.goUp")));
         current.textProperty().bind(folder.map(path -> RemoteFile.visible(nameOf(path))));
         current.disableProperty().bind(folder.isEmpty());
         folder.subscribe(path -> current.getItems().setAll(chain(path).stream()

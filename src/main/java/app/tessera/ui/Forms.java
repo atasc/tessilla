@@ -108,28 +108,18 @@ final class Forms {
     }
 
     /**
-     * Every tooltip of Tessera. JavaFX takes them away after five seconds and does not bring them
-     * back until the pointer leaves and returns, which is enough to glance at a label and not
-     * enough to read a sentence. They stay a minute instead: long enough to read, and short enough
-     * that one left behind by a lost exit event goes away by itself.
-     */
-    static Tooltip tip(String text) {
-        var tooltip = new Tooltip(text);
-        tooltip.setShowDuration(Duration.seconds(60));
-        return tooltip;
-    }
-
-    /**
      * A question mark that explains something: the text appears when the pointer stops on it, and
      * screen readers read it. It is for what the user needs only once, so that the window stays
      * short, and never for what they must know before they act.
      */
     static Node help(String text) {
         var icon = Icons.icon(FontAwesomeSolid.QUESTION_CIRCLE, "help-icon");
-        var tooltip = tip(text);
+        var tooltip = new Tooltip(text);
         tooltip.setWrapText(true);
         tooltip.setMaxWidth(380);
         tooltip.setShowDelay(Duration.millis(200));
+        // Long enough to read it all without chasing the pointer.
+        tooltip.setShowDuration(Duration.seconds(60));
         Tooltip.install(icon, tooltip);
         icon.setAccessibleText(text);
         icon.setFocusTraversable(false);
