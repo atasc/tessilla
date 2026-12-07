@@ -472,9 +472,10 @@ e dopo una sospensione.
   la scrive nelle risorse (`version.properties`).
 - **Pacchetto:** `./gradlew packageDeb` crea `build/distributions/tessera_0.25.1_amd64.deb`, con runtime
   Java e JavaFX nel module path. `-PruntimeJdk=/percorso` sceglie il JDK 27 da includere.
-- **Icona:** disegno originale in `packaging/icons`, usato da finestre, barra delle applicazioni e
-  pacchetto. `render.sh` ricrea i PNG. Con X11 JavaFX passa al desktop solo quella da 128 pixel, che il
-  desktop adatta: la versione semplificata (16-32 pixel) per ora non viene usata dalle finestre.
+- **Icona:** `packaging/icons/tessera-source.png` (1680 pixel, sfondo trasparente) è usata da finestre,
+  barra delle applicazioni e pacchetti. `render.sh` ne ricava con ImageMagick i PNG da 16 a 512 pixel,
+  da cui nascono anche le icone per Windows e macOS. Con X11 JavaFX passa al desktop solo quella da 128
+  pixel, che il desktop adatta.
 - **Licenze:** quelle delle librerie stanno in `licenses/` dentro il pacchetto. I testi che mancano nei
   JAR sono copie originali in `packaging/licenses`, con le fonti in `SOURCES.txt`. Se una libreria non
   ha una licenza, il pacchetto non viene creato. Le librerie native contengono anche simdutf, Highway,
