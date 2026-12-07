@@ -470,7 +470,7 @@ e dopo una sospensione.
   Solo la prima istanza di Tessera usa il file. Disattivando il ripristino, il file viene eliminato.
 - **Versione:** è in basso nelle preferenze. Gradle la prende da `build.gradle`, senza `-SNAPSHOT`, e
   la scrive nelle risorse (`version.properties`).
-- **Pacchetto:** `./gradlew packageDeb` crea `build/distributions/tessera_0.26.0_amd64.deb`, con runtime
+- **Pacchetto:** `./gradlew packageDeb` crea `build/distributions/tessera_0.27.0_amd64.deb`, con runtime
   Java e JavaFX nel module path. `-PruntimeJdk=/percorso` sceglie il JDK 27 da includere.
 - **Icona:** `packaging/icons/tessera-source.png` (1680 pixel, sfondo trasparente) è usata da finestre,
   barra delle applicazioni e pacchetti. `render.sh` ne ricava con ImageMagick i PNG da 16 a 512 pixel,
