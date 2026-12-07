@@ -138,7 +138,7 @@ public final class PluginLoader {
         return new URLClassLoader(candidate.descriptor().info().id(), new URL[]{url}, application);
     }
 
-    private Candidate readJar(Path jar) {
+    Candidate readJar(Path jar) {
         try (var file = new JarFile(jar.toFile())) {
             var entry = file.getJarEntry(PluginApi.DESCRIPTOR);
             if (entry == null) {

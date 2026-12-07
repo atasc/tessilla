@@ -159,6 +159,21 @@ prima. Con il plugin attivo il comportamento è identico a oggi.
   l'avviso sui permessi. "Rimuovi" per i plugin esterni.
 - Ogni modifica chiede il riavvio, come in Tabby.
 
+Come è stata fatta (P5): `PluginManager` nel core e `PluginsPane` nella finestra delle impostazioni,
+scheda "Plugin" dopo "Claude" e prima delle pagine dei plugin.
+
+- L'elenco è quello dell'avvio e non cambia: un plugin disattivato resta "In esecuzione" fino al
+  riavvio, uno rimosso diventa "Rimosso: sparisce al prossimo avvio".
+- Non si possono attivare o disattivare i plugin con un descrittore non valido o doppioni (non hanno
+  un id loro). Anche i plugin integrati, come Claude, si possono disattivare.
+- "Rimuovi" solo per i JAR dentro `data()/plugins/`: quelli indicati da `TESSERA_PLUGINS` sono di chi
+  li ha messi lì, e restano.
+- L'installazione legge il descrittore senza caricare nulla, rifiuta l'id di un plugin integrato,
+  un'API diversa, classi preview o per un Java più recente; poi chiede conferma (dicendo se sostituisce
+  una versione installata) e copia il JAR in `data()/plugins/<id>.jar` passando da un file temporaneo.
+  Un plugin che era disattivato torna attivo quando lo si installa di nuovo.
+- Se `plugins.json` non si legge, la pagina mostra l'elenco ma non permette modifiche.
+
 ## 6. Fasi
 
 | Fase | Contenuto | Verifica |
