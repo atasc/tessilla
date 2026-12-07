@@ -763,7 +763,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
         var split = new Menu(tr("workspaceView.split"));
         for (var side : List.of(Side.RIGHT, Side.BOTTOM, Side.LEFT, Side.TOP)) {
-            split.getItems().add(item(name(side), () -> split(pane, side)));
+            split.getItems().add(item(splitName(side), () -> split(pane, side)));
         }
 
         var menu = new ContextMenu(copy, paste, new SeparatorMenuItem());
@@ -834,6 +834,16 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
             case RIGHT -> tr("workspaceView.right");
             case TOP -> tr("workspaceView.above");
             case BOTTOM -> tr("workspaceView.below");
+        };
+    }
+
+    /** Same words and order as the "Split right/down/left/up" items of the pane menu. */
+    private static String splitName(Side side) {
+        return switch (side) {
+            case RIGHT -> tr("workspaceView.splitToRight");
+            case BOTTOM -> tr("workspaceView.splitToDown");
+            case LEFT -> tr("workspaceView.splitToLeft");
+            case TOP -> tr("workspaceView.splitToUp");
         };
     }
 
