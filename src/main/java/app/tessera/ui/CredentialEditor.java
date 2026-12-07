@@ -32,6 +32,8 @@ final class CredentialEditor extends GridPane {
     private final String keyType = tr("credentialEditor.privateKey");
 
     private final Credential existing;
+    /** Whether the form makes a new credential from {@link #existing}. */
+    private final boolean copy;
     private final TextField name = new TextField();
     private final ComboBox<String> type = new ComboBox<>();
     private final TextField user = new TextField();
@@ -42,7 +44,18 @@ final class CredentialEditor extends GridPane {
 
     /** @param existing the credential to change, or null to create one */
     CredentialEditor(Credential existing, String defaultUser, Function<String, Optional<Path>> keyChooser) {
+        this(existing, null, defaultUser, keyChooser);
+    }
+
+    /**
+     * @param existing the credential to change or to copy, or null to create one
+     * @param copyName the name of the copy, or null to change {@code existing}. The copy keeps its
+     *                 secrets unless others are typed.
+     */
+    CredentialEditor(Credential existing, String copyName, String defaultUser,
+                     Function<String, Optional<Path>> keyChooser) {
         this.existing = existing;
+        this.copy = copyName != null;
         getStyleClass().add("form");
         var grow = new ColumnConstraints();
         grow.setHgrow(Priority.ALWAYS);
@@ -66,6 +79,9 @@ final class CredentialEditor extends GridPane {
                     passphrase.setPromptText(tr("credentialEditor.keepSaved"));
                 }
             }
+        }
+        if (copy) {
+            name.setText(copyName);
         }
         passphrase.disableProperty().bind(withoutPassphrase.selectedProperty());
 
@@ -98,7 +114,7 @@ final class CredentialEditor extends GridPane {
 
     /** Creates the credential, or throws an exception whose message explains what is wrong. */
     Credential toCredential() {
-        var id = existing == null ? UUID.randomUUID() : existing.id();
+        var id = existing == null || copy ? UUID.randomUUID() : existing.id();
         if (type.getValue().equals(passwordType)) {
             var saved = existing instanceof PasswordCredential old ? old.password() : new Secret("");
             return new PasswordCredential(id, name.getText(), user.getText(), typedOr(password, saved));

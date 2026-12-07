@@ -1,6 +1,7 @@
 package app.tessera.ui;
 
 import app.tessera.profile.HostProfile;
+import app.tessera.profile.ProfileStore;
 import app.tessera.vault.Credential;
 import app.tessera.vault.QuickUnlock;
 import app.tessera.vault.Vault;
@@ -227,13 +228,17 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
     private Node createListPage() {
         VBox.setVgrow(list, Priority.ALWAYS);
         var edit = button(tr("common.edit"), "edit-credential", () -> showEditor(selected()));
+        var duplicate = button(tr("credentialsPane.duplicate"), "duplicate-credential",
+                () -> showEditor(selected(), true));
+        duplicate.setTooltip(new Tooltip(tr("credentialsPane.duplicateHelp")));
         var delete = button(tr("common.delete"), "delete-credential", () -> delete(selected()));
         var none = list.getSelectionModel().selectedItemProperty().isNull();
         edit.disableProperty().bind(none);
+        duplicate.disableProperty().bind(none);
         delete.disableProperty().bind(none);
         return page(title(tr("credentialsPane.title")), list, quickChoice,
                 new HBox(8, button(tr("credentialsPane.new"), "new-credential", () -> showEditor(null)),
-                        edit, delete, spacer(),
+                        edit, duplicate, delete, spacer(),
                         button(tr("credentialsPane.changePasswordMenu"), "change-password", this::showPasswordChange),
                         button(tr("credentialsPane.lock"), "lock-vault", vault::lock)));
     }
@@ -264,17 +269,24 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
     }
 
     private void showEditor(Credential credential) {
+        showEditor(credential, false);
+    }
+
+    /** @param copy whether to save a copy of {@code credential}, which is saved only if confirmed */
+    private void showEditor(Credential credential, boolean copy) {
         // Leaving the list empties it, so remember what to select when coming back.
         var previous = selectedId();
-        var editor = new CredentialEditor(credential, defaultUser, keyChooser);
+        var copyName = copy ? ProfileStore.copyName(credential.name(),
+                vault.credentials().orElse(List.of()).stream().map(Credential::name).toList()) : null;
+        var editor = new CredentialEditor(credential, copyName, defaultUser, keyChooser);
         var save = button(tr("common.save"), "save-credential", () -> attempt(() -> {
             var changed = editor.toCredential();
             vault.save(changed);
             showList(changed.id());
         }));
         save.setDefaultButton(true);
-        showPage(page(title(credential == null
-                        ? tr("credentialsPane.newCredential") : tr("credentialsPane.editCredential")), editor,
+        showPage(page(title(credential == null ? tr("credentialsPane.newCredential")
+                        : copy ? tr("credentialsPane.duplicateCredential") : tr("credentialsPane.editCredential")), editor,
                 wrap(new Label(tr("credentialsPane.keyHelp"))),
                 buttons(cancelButton(previous), save)), editor::clear);
         editor.focusFirst();

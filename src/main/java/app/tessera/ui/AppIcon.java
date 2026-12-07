@@ -9,7 +9,7 @@ import java.util.stream.IntStream;
 /**
  * Icon of the application. JavaFX chooses among these sizes: on Linux with X11 it gave the desktop
  * only the one of 128 pixels, which the desktop then scales for title bars and task bars. The files
- * are made by {@code packaging/icons/render.sh}.
+ * are made from {@code packaging/icons/tessera-source.png} by {@code packaging/icons/render.sh}.
  */
 public final class AppIcon {
 

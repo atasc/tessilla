@@ -174,6 +174,48 @@ class CredentialsPaneTest {
     }
 
     @Test
+    void duplicatesACredentialWithItsSecrets() throws Exception {
+        createVault();
+        vault.save(new KeyCredential(UUID.randomUUID(), "chiave", "root", "~/.ssh/chiave",
+                new app.tessera.vault.Secret("frase")));
+        awaitList(1);
+        assertTrue(get(() -> pane.lookup("#duplicate-credential").isDisabled()), "nothing is selected");
+        select(0);
+        press("duplicate-credential");
+        assertEquals("chiave (copia)", get(() -> field("credential-name").getText()));
+        assertEquals("", get(() -> field("credential-passphrase").getText()), "secrets are never shown");
+        Fx.save(Fx.snapshot(pane), "vault-duplicate");
+        // Cancelling saves nothing.
+        press("cancel-credential");
+        assertEquals(1, vault.credentials().orElseThrow().size());
+
+        select(0);
+        press("duplicate-credential");
+        write("credential-user", "anna");
+        press("save-credential");
+        assertEquals("", error());
+        var credentials = vault.credentials().orElseThrow();
+        assertEquals(List.of("chiave", "chiave (copia)"), credentials.stream().map(Credential::name).toList());
+        var original = (KeyCredential) credentials.get(0);
+        var copy = (KeyCredential) credentials.get(1);
+        assertFalse(original.id().equals(copy.id()));
+        assertEquals("root", original.user());
+        assertEquals("anna", copy.user());
+        assertEquals("~/.ssh/chiave", copy.keyFile());
+        assertEquals("frase", copy.passphrase().reveal(), "the copy keeps the passphrase");
+
+        // A copy of the copy gets a number, not a second suffix.
+        assertTrue(Fx.waitUntil(() -> get(() -> list().getItems().size()) == 2, 5_000));
+        select(1);
+        press("duplicate-credential");
+        assertEquals("chiave (copia 2)", get(() -> field("credential-name").getText()));
+    }
+
+    private void awaitList(int size) throws Exception {
+        assertTrue(Fx.waitUntil(() -> get(() -> list() != null && list().getItems().size() == size), 5_000));
+    }
+
+    @Test
     void editsCredentialsWithoutShowingSavedSecrets() throws Exception {
         createVault();
         press("new-credential");

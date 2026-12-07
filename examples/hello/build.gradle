@@ -28,7 +28,7 @@ tasks.withType(JavaCompile).configureEach {
 
 dependencies {
     // Inside this repository. An author outside it uses the JAR of the API instead:
-    //     compileOnly files('libs/tessera-plugin-api-0.25.0.jar')
+    //     compileOnly files('libs/tessera-plugin-api-0.25.1.jar')
     compileOnly project(':plugin-api')
     // JavaFX comes with Tessera: compile against it, never bundle it.
     compileOnly files(rootProject.configurations.javafx)
