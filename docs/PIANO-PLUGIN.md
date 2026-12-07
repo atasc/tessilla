@@ -1,0 +1,182 @@
+# Tessera: piano del sistema di plugin
+
+Obiettivo: permettere di estendere Tessera con plugin, e portare il pannello AI (Claude) fuori dal
+core come primo plugin, caricato con lo stesso meccanismo dei plugin esterni.
+
+## 1. Come funziona in Tabby
+
+Riferimenti nella cartella `tabby/` (solo consultazione).
+
+| Tema | Tabby | Scelta per Tessera |
+|---|---|---|
+| Formato | Pacchetto npm `tabby-*` con keyword `tabby-plugin`, che esporta un `NgModule` (`app/src/plugins.ts`) | JAR con un'implementazione di `TesseraPlugin` dichiarata in `META-INF/services` e un manifest con id, versione e versione dell'API |
+| Ricerca | Cartella dei plugin integrati, `node_modules` dell'app, `<userData>/plugins`, variabile `TABBY_PLUGINS`; integrati prima, poi per nome | Classpath dell'app (integrati), poi `UserDirectories.data()/plugins/*.jar`, poi le cartelle di `TESSERA_PLUGINS` (sviluppo). Un id già trovato vince |
+| Punti di estensione | Classi astratte registrate come *multi provider* Angular: `ToolbarButtonProvider`, `HotkeyProvider`, `ConfigProvider`, `TabRecoveryProvider`, `SettingsTabProvider`, `ProfileProvider`, `CommandProvider`… (`tabby-core/src/api/`) | Interfacce Java nel modulo `tessera-plugin-api`, registrate da `start(PluginContext)`; nessun framework di DI, come nel resto di Tessera |
+| Accesso al core | DI Angular: il plugin inietta qualsiasi servizio (`AppService`, `ConfigService`, `VaultService`…) | Il `PluginContext` espone solo facciate stabili. Il resto del core non è API |
+| Configurazione | `ConfigProvider.defaults`, unito al YAML dell'utente (`config.service.ts`) | Un file JSON per plugin in `UserDirectories.config()/plugins/<id>.json`, letto e scritto dal plugin tramite il contesto |
+| Attivazione | `pluginBlacklist` nella configurazione; core e plugin manager non disattivabili; riavvio obbligatorio | `disabledPlugins` nelle impostazioni; stesse regole, riavvio obbligatorio (niente caricamento a caldo) |
+| Installazione | Plugin manager che cerca e installa da npm (Arborist) | Prima versione: installazione da un file `.jar` locale e rimozione. Un catalogo online è fuori da questo piano |
+| Errori | Se l'avvio fallisce, ripartenza in *safe mode* con i soli integrati | Ogni plugin parte isolato da `try/catch`: se fallisce viene saltato e segnalato. Opzione `--safe-mode` che carica solo gli integrati |
+| Sicurezza | Nessun isolamento: i plugin hanno accesso completo a Node, vault e configurazione | Uguale (Java non ha più un SecurityManager). Va detto chiaramente all'installazione: un plugin ha gli stessi permessi di Tessera |
+| Compatibilità | Nessun controllo: `peerDependencies: "*"` | Controllo della versione **maggiore** dell'API al caricamento; un plugin incompatibile viene saltato con un messaggio |
+
+## 2. Architettura
+
+### Moduli Gradle
+
+```
+tessera-fx/                 applicazione (progetto radice, come oggi)
+  plugin-api/               tessera-plugin-api: solo interfacce e record, nessuna dipendenza dal core
+  plugins/assistant/        il plugin AI; dipende da plugin-api, non dal core
+```
+
+L'applicazione dipende da `plugin-api` (`implementation`) e da `plugins/assistant` solo a runtime
+(`runtimeOnly`): il core non può importare classi del plugin, e il compilatore fa rispettare il
+confine. Le librerie già presenti nell'app (JavaFX, Jackson, Ikonli, SLF4J) sono condivise e i plugin
+le dichiarano `compileOnly`.
+
+### Caricamento (`app.tessera.plugin`)
+
+- `PluginLoader`: trova i plugin integrati con `ServiceLoader` sul classpath dell'app e quelli
+  esterni con un `URLClassLoader` per JAR, figlio del class loader dell'app (parent-first: API e
+  librerie condivise sono uniche, come il `require` modificato di Tabby).
+- `PluginDescriptor`: id, nome, versione, versione dell'API, integrato o no, origine (JAR).
+- `PluginHost`: filtra i disattivati e gli incompatibili, ordina (integrati prima, poi per id),
+  chiama `start`, raccoglie i contributi, chiama `stop` alla chiusura. Tiene l'elenco degli errori per
+  la pagina dei plugin.
+
+### API (`app.tessera.plugin.api`)
+
+```java
+public interface TesseraPlugin {
+    void start(PluginContext context) throws Exception;
+    default void stop() {}
+}
+
+public interface PluginContext {
+    PluginDescriptor descriptor();
+    Texts texts();                 // messages_<lingua>.properties del plugin
+    PluginStore store();           // file JSON e cartella dati del plugin
+    Commands commands();           // comandi con scorciatoia
+    Toolbar toolbar();             // pulsanti nella barra dei tab
+    SidePanels sidePanels();       // pannello laterale, uno per finestra
+    SessionRestorers sessions();   // tab da riaprire dopo il riavvio
+    SettingsPages settings();      // pagine della finestra delle impostazioni
+    Windows windows();             // finestre, workspace, tab, terminali
+    Dialogs dialogs();             // confirm, showError, prompt
+    Appearance appearance();       // tema corrente, installazione dei fogli di stile
+    AssistantServer assistants();  // server MCP di Tessera (vedi §4)
+    Executor fxThread();
+}
+```
+
+Corrispondenze con Tabby: `Commands` ≈ `HotkeyProvider` + `CommandProvider`, `Toolbar` ≈
+`ToolbarButtonProvider`, `SessionRestorers` ≈ `TabRecoveryProvider`, `SettingsPages` ≈
+`SettingsTabProvider`, `PluginStore` ≈ `ConfigProvider`. `SidePanels` non esiste in Tabby: serve per il
+pannello AI. Ogni registrazione restituisce un `AutoCloseable`.
+
+## 3. Modifiche al core per renderlo estendibile
+
+1. **Comandi.** `Command` è un `enum` e i suoi nomi sono salvati nei file. Si introduce `CommandId`
+   (stringa, per i plugin `"<plugin>.<nome>"`) e un `CommandRegistry`: i valori dell'enum restano
+   comandi del core, quelli dei plugin si aggiungono a runtime. `Settings`, `SettingsStore` e la
+   tabella delle scorciatoie in `SettingsPane` iterano sul registro invece che su `Command.values()`.
+   Migrazione: la scorciatoia salvata come `CLAUDE` diventa `assistant.toggle`.
+2. **Barra dei tab.** `WorkspaceView.addIconCommand` esiste già; il `PluginHost` lo chiama per ogni
+   finestra aperta, anche per quelle aperte dopo (`openWindow`).
+3. **Pannello laterale.** `WorkspaceView.setSidePanel` esiste già. Si aggiunge il ciclo di vita: il
+   contesto crea il pannello di una finestra alla prima richiesta e lo chiude con la finestra (oggi
+   `claudePanes` in `TesseraApp`). Più plugin possono averne uno; se ne vede uno alla volta.
+4. **Ripristino dei tab.** `TesseraApp.restore(key)` oggi conosce `ClaudeCode.KEY`; diventa una mappa
+   chiave → restorer, alimentata dai plugin.
+5. **Impostazioni.** `SettingsTabs.addAssistants` diventa generico (`addPage(titolo, nodo)`), con
+   apertura e chiusura legate alla finestra delle impostazioni.
+6. **Testi.** `Texts.tr` resta per il core; ogni plugin ha i suoi file di testi, con la lingua scelta
+   all'avvio. I test che cercano chiavi mancanti si estendono ai plugin.
+7. **Backup e sincronizzazione.** I file in `config()/plugins/` entrano nel backup; la
+   sincronizzazione si decide in seguito.
+
+## 4. Il pannello AI come plugin
+
+### Cosa si sposta in `plugins/assistant`
+
+| Oggi | Note |
+|---|---|
+| `ui/ClaudePane` (+ `claude-pane.css`) | Pannello laterale |
+| `ui/MarkdownView` | Usato solo dal pannello |
+| `mcp/ClaudeChat` | Conversazione con Claude Code in JSON |
+| `mcp/ClaudeCode` | Claude Code in un tab, accesso (sign-in), chiave di ripristino `claude` |
+| `TextHistory.forClaude()` | Diventa un file del `PluginStore`, nella stessa posizione per non perdere la cronologia |
+| In `TesseraApp`: `toggleClaude`, `claudePanes`, `signIn`, `offerServer`, `hostName`, il pulsante "✦" | Codice di avvio del plugin |
+| Testi `claude.*`, `claudeCode.*`, `command.claude` | File di testi del plugin |
+| `ClaudePaneTest`, `MarkdownViewTest` | Test del plugin |
+
+### Cosa resta nel core
+
+**Decisione (07/12/2026):** il server MCP resta nel core.
+
+Il server MCP (`McpService`, `McpHttpServer`, `McpProtocol`, `TesseraTools`, `TerminalTools`,
+`AssistantTerminals`, la pagina "Assistenti" e la finestra delle attività). È un'interfaccia per
+qualsiasi assistente esterno, anche senza il pannello, e `TesseraTools` usa a fondo SSH, file e
+vault: portarlo fuori richiederebbe di esporre quasi tutto il core come API. Il plugin lo usa tramite
+`AssistantServer`:
+
+```java
+public interface AssistantServer {
+    Optional<Server> running();          // oggi ClaudeCode.Server: url, token, panelToken, otherServers
+    boolean enabled();
+    void enable() throws IOException;    // oggi in offerServer
+    String problem();
+    void showActivity();
+    Optional<String> hostName(String id);
+}
+```
+
+In un secondo momento si può aggiungere un punto di estensione `McpToolProvider`, perché anche i
+plugin offrano strumenti agli assistenti.
+
+### Risultato atteso
+
+Con il plugin disattivato: nessun pulsante "✦", nessuna scorciatoia `Ctrl+Shift+B`, i tab Claude
+salvati non vengono riaperti (vengono saltati con un avviso nel log), il server MCP funziona come
+prima. Con il plugin attivo il comportamento è identico a oggi.
+
+## 5. Pagina "Plugin" nelle impostazioni
+
+- Elenco: nome, versione, integrato/esterno, stato (attivo, disattivato, incompatibile, errore con
+  il messaggio).
+- Attiva/disattiva (salvato in `disabledPlugins`); l'API e il core non sono plugin, quindi non serve
+  un elenco `FORCE_ENABLE`.
+- "Installa da file…": copia il JAR in `data()/plugins/`, dopo aver letto il manifest e mostrato
+  l'avviso sui permessi. "Rimuovi" per i plugin esterni.
+- Ogni modifica chiede il riavvio, come in Tabby.
+
+## 6. Fasi
+
+| Fase | Contenuto | Verifica |
+|---|---|---|
+| P1 | Progetto Gradle multi-modulo con `plugin-api` vuoto; nessun cambio di comportamento | Build e test come prima; il pacchetto `.deb` parte |
+| P2 | `PluginLoader`, `PluginHost`, descrittori, controllo della versione dell'API, `disabledPlugins`, `--safe-mode`, `TESSERA_PLUGINS` | Test con JAR di prova: integrato, esterno, duplicato, incompatibile, che lancia eccezioni |
+| P3 | Punti di estensione nel core: `CommandRegistry` con migrazione delle scorciatoie, toolbar, pannelli laterali, restorer, pagine delle impostazioni, testi e store per plugin | Test di unità sul registro e sulla migrazione; test UI con un plugin finto |
+| P4 | Spostamento del pannello AI in `plugins/assistant`, `AssistantServer` nel core, pulizia di `TesseraApp` | `ClaudePaneTest` e `MarkdownViewTest` passano nel nuovo modulo; prova manuale con plugin attivo e disattivato; layout salvato con un tab Claude |
+| P5 | Pagina "Plugin": elenco, attiva/disattiva, installa e rimuovi | Test UI della pagina; installazione di un JAR di esempio |
+| P6 | Documentazione per chi scrive plugin (`docs/PLUGIN.md`), plugin di esempio minimo, packaging (il plugin integrato dentro l'app di jpackage), nuova versione minore | Pacchetto `.deb` installato e provato |
+
+## 7. Rischi
+
+- **Scorciatoie salvate.** I nomi dell'enum sono nei file degli utenti: la migrazione di `CLAUDE` va
+  provata con un file vecchio.
+- **Class loader e JavaFX.** JavaFX è sul module path, l'app sul classpath: i JAR esterni devono
+  vedere JavaFX attraverso il class loader dell'app. Da provare presto, in P2.
+- **Funzionalità preview.** Tessera gira su JDK 27 con `--enable-preview`. I plugin vanno compilati
+  per Java 27 o precedente e **senza** `--enable-preview`: le classi che usano funzionalità preview
+  funzionano solo sulla stessa versione esatta del JDK, e smetterebbero di caricarsi al primo
+  aggiornamento del runtime incluso nel pacchetto. Il `PluginLoader` scarta con un messaggio chiaro i
+  JAR con classi preview o compilati per un Java più recente, e la documentazione per chi scrive
+  plugin lo dice.
+- **Fogli di stile.** `getResource` del plugin va risolto con il suo class loader; i CSS del core
+  restano dove sono.
+- **API troppo larga.** Ogni metodo esposto diventa un impegno. Si parte dal minimo che serve al
+  pannello AI e si allarga solo per esigenze reali.
+- **Sicurezza.** Nessun isolamento: un plugin può leggere il vault sbloccato. Va detto nella pagina
+  dei plugin e nella documentazione.
