@@ -1042,11 +1042,23 @@ class FilesPaneTest {
         await("no question", () -> answers.questions.size() == 1);
         assertTrue(answers.questions.getFirst().contains("leggimi"));
         assertEquals(1, rows());
+        // Skipping the only file that was chosen leaves nothing to transfer, so nothing starts.
         answers.conflict = Optional.of(Conflict.SKIP);
         answers.files = List.of(readme);
+        int beforeSkip = rows();
+        press("files-upload");
+        await("no second question", () -> answers.questions.size() == 2);
+        run(() -> { });
+        assertEquals(beforeSkip, rows());
+        assertEquals("ciao", Files.readString(remote.resolve("leggimi")));
+
+        // With a new file too, the existing one is skipped and the new one is sent.
+        var fresh = Files.writeString(local.resolve("nuovo.txt"), "fresco");
+        answers.files = List.of(readme, fresh);
         press("files-upload");
         awaitDetails(0, "saltati: 1");
         assertEquals("ciao", Files.readString(remote.resolve("leggimi")));
+        assertEquals("fresco", Files.readString(remote.resolve("nuovo.txt")));
 
         var target = Files.createDirectory(directory.resolve("scaricati"));
         Files.writeString(target.resolve("leggimi"), "locale");
@@ -1069,6 +1081,16 @@ class FilesPaneTest {
         int before = rows();
         run(() -> removeButton(row(0)).fire());
         assertEquals(before - 1, rows());
+    }
+
+    @Test
+    void startsNothingWhenSkippingLeavesNothingToTransfer() {
+        assertTrue(FilesPane.allSkipped(Conflict.SKIP, List.of("a", "b"), List.of("a", "b"), 2));
+        // A new file is still sent.
+        assertFalse(FilesPane.allSkipped(Conflict.SKIP, List.of("a"), List.of("a", "c"), 2));
+        // A folder that exists is merged, so it may receive new files.
+        assertFalse(FilesPane.allSkipped(Conflict.SKIP, List.of("a", "cartella"), List.of("a"), 2));
+        assertFalse(FilesPane.allSkipped(Conflict.REPLACE, List.of("a"), List.of("a"), 1));
     }
 
     @Test

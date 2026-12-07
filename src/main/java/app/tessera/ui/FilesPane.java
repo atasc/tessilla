@@ -1044,7 +1044,10 @@ final class FilesPane extends VBox implements AutoCloseable {
         } finally {
             rows.getChildren().remove(check);
         }
-        conflict.ifPresent(chosen -> follow(transfers.upload(sources, target, chosen)));
+        conflict.filter(chosen -> !allSkipped(chosen, existing,
+                        sources.stream().filter(source -> !Files.isDirectory(source))
+                                .map(source -> source.getFileName().toString()).toList(), sources.size()))
+                .ifPresent(chosen -> follow(transfers.upload(sources, target, chosen)));
     }
 
     private void download() {
@@ -1071,8 +1074,10 @@ final class FilesPane extends VBox implements AutoCloseable {
         var existing = chosen.stream().map(RemoteFile::name)
                 .filter(name -> Files.exists(target.resolve(name), LinkOption.NOFOLLOW_LINKS))
                 .toList();
-        conflict(existing, tr("filesPane.existIn", target)).ifPresent(conflict ->
-                follow(transfers.download(chosen, target, conflict)));
+        conflict(existing, tr("filesPane.existIn", target))
+                .filter(conflict -> !allSkipped(conflict, existing,
+                        chosen.stream().filter(file -> !file.folder()).map(RemoteFile::name).toList(), chosen.size()))
+                .ifPresent(conflict -> follow(transfers.download(chosen, target, conflict)));
     }
 
     /** Downloads into a folder that is empty. When everything is complete, calls the action with its row. */
@@ -1088,6 +1093,17 @@ final class FilesPane extends VBox implements AutoCloseable {
 
     void removeRow(TaskRow row) {
         rows.getChildren().remove(row);
+    }
+
+    /**
+     * Whether skipping leaves nothing to transfer: every chosen item is a file that exists. A folder
+     * that exists is still merged, so it may receive new files.
+     *
+     * @param files names of the chosen items that are not folders
+     * @param count how many items were chosen
+     */
+    static boolean allSkipped(Conflict conflict, List<String> existing, List<String> files, int count) {
+        return conflict == Conflict.SKIP && files.size() == count && existing.containsAll(files);
     }
 
     /** Without conflicts, files created by others in the meantime are kept. */
