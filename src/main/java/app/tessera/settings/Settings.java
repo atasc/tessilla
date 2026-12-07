@@ -3,10 +3,10 @@ package app.tessera.settings;
 import app.tessera.i18n.Language;
 
 import java.util.Collections;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 import static app.tessera.i18n.Texts.tr;
 
@@ -39,7 +39,13 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
     /** Leaves more channels for other terminals. */
     public static final int DEFAULT_TRANSFERS = 6;
 
+    /** The default preferences, with the commands of Tessera only: see {@link #defaults()}. */
     public static final Settings DEFAULT = new Settings("", 14, 15, true, Theme.SYSTEM, defaultShortcuts());
+
+    /** The default preferences, with the shortcuts of the commands registered until now, also by plugins. */
+    public static Settings defaults() {
+        return DEFAULT.withShortcuts(defaultShortcuts());
+    }
 
     /** Preferences with the default colors, number of files, language, confirmation and editors. */
     public Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
@@ -64,7 +70,7 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
         if (transfers < MIN_TRANSFERS || transfers > MAX_TRANSFERS) {
             throw new IllegalArgumentException(tr("settings.transfersRange", MIN_TRANSFERS, MAX_TRANSFERS));
         }
-        var sorted = new EnumMap<Command, Shortcut>(Command.class);
+        var sorted = new TreeMap<Command, Shortcut>();
         sorted.putAll(shortcuts);
         shortcuts = Collections.unmodifiableMap(sorted);
         var owners = new HashMap<Shortcut, Command>();
@@ -97,15 +103,22 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
                 language, confirmClose, newEditors);
     }
 
+    public Settings withShortcuts(Map<Command, Shortcut> newShortcuts) {
+        return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, newShortcuts, transfers,
+                language, confirmClose, editors);
+    }
+
     public Settings withConfirmClose(boolean newConfirmClose) {
         return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
                 language, newConfirmClose, editors);
     }
 
     public static Map<Command, Shortcut> defaultShortcuts() {
-        var shortcuts = new EnumMap<Command, Shortcut>(Command.class);
+        var shortcuts = new TreeMap<Command, Shortcut>();
         for (var command : Command.values()) {
-            shortcuts.put(command, command.defaultShortcut());
+            if (command.defaultShortcut() != null) {
+                shortcuts.put(command, command.defaultShortcut());
+            }
         }
         return shortcuts;
     }

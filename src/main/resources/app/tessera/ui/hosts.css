@@ -188,3 +188,7 @@
 .hosts-pane .favorite-button:favorite .ikonli-font-icon {
     -fx-icon-color: -tessera-accent;
 }
+
+.hosts-pane .plugin-name {
+    -fx-font-weight: bold;
+}

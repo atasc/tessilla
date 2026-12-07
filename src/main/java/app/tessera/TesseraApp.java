@@ -9,7 +9,6 @@ import app.tessera.files.LocalPrograms;
 import app.tessera.files.PartialFiles;
 import app.tessera.files.Places;
 import app.tessera.files.Scratch;
-import app.tessera.mcp.ClaudeCode;
 import app.tessera.mcp.McpActivity;
 import app.tessera.mcp.McpService;
 import app.tessera.mcp.McpSettings;
@@ -47,10 +46,19 @@ import app.tessera.ui.EditorsPane;
 import app.tessera.ui.FileTools;
 import app.tessera.ui.HostsPane;
 import app.tessera.mcp.TerminalTools;
+import app.tessera.plugin.AppServices;
+import app.tessera.plugin.PluginHost;
+import app.tessera.plugin.PluginManager;
+import app.tessera.plugin.PluginLoader;
+import app.tessera.plugin.PluginSettings;
+import app.tessera.plugin.ProgramSessions;
+import app.tessera.plugin.api.AppWindow;
+import app.tessera.plugin.api.AssistantServer;
+import app.tessera.plugin.api.Dialogs;
 import app.tessera.ui.ActivityWindow;
 import app.tessera.ui.AssistantTerminals;
-import app.tessera.ui.ClaudePane;
 import app.tessera.ui.McpPane;
+import app.tessera.ui.PluginsPane;
 import app.tessera.ui.ProgramLauncher;
 import app.tessera.ui.SettingsPane;
 import app.tessera.ui.SettingsTabs;
@@ -64,7 +72,6 @@ import app.tessera.vault.Fprintd;
 import app.tessera.vault.QuickUnlock;
 import app.tessera.vault.Vault;
 import app.tessera.workspace.LayoutStore;
-import app.tessera.workspace.TabId;
 import app.tessera.workspace.SavedWorkspace;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
@@ -73,6 +80,7 @@ import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -81,6 +89,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.input.InputEvent;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -91,12 +100,11 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.InstantSource;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -138,7 +146,7 @@ public final class TesseraApp extends Application {
             new AutoLock(vault, lockAfter(Settings.DEFAULT), InstantSource.system(), Platform::runLater);
     private final SettingsStore settingsStore = new SettingsStore(SettingsStore.defaultFile());
     private final Themes themes = new Themes();
-    private Settings settings = Settings.DEFAULT;
+    private Settings settings = Settings.defaults();
     /** Color schemes of the hosts that have their own, by the key of their sessions. */
     private Map<String, TerminalColors> schemes = Map.of();
     private final CloudSync cloudSync =
@@ -175,15 +183,11 @@ public final class TesseraApp extends Application {
     private final McpService assistants = new McpService(McpSettings.defaultFile(),
             new McpActivity(McpActivity.defaultFile()), new AssistantBackend(),
             AppVersion.current());
-    /** What the user sent to Claude, in any window. */
-    private final TextHistory chatHistory = TextHistory.forClaude();
     /** Asks for the command to run in the terminals of a tab, with the ones run before. */
     private final CommandDialog commands = new CommandDialog(
             () -> current().stage(), themes::install, TextHistory.forCommands());
-    /** The conversations with Claude, one for each window that opened one. */
-    private final Map<WorkspaceView, ClaudePane> claudePanes = new HashMap<>();
-    /** Claude Code in a terminal, with the tools of Tessera. */
-    private final ClaudeCode claude = ClaudeCode.ofUser(assistants::running);
+    /** The plugins, started before the windows open. */
+    private PluginHost plugins;
 
     @Override
     public void start(Stage stage) {
@@ -191,6 +195,8 @@ public final class TesseraApp extends Application {
         Runtime.getRuntime().addShutdownHook(new Thread(fileTools.scratch()::close, "scratch"));
         startAutomaticLock();
         startSynchronization();
+        // Before the settings, which have the shortcuts of their commands.
+        startPlugins();
         var settingsProblem = loadSettings();
         themes.set(settings.theme());
         themes.setColors(settings.colors());
@@ -207,12 +213,30 @@ public final class TesseraApp extends Application {
                 tr("app.settingsUnreadableDetails", problem)));
     }
 
+    /**
+     * Starts the plugins. With {@code --safe-mode} only the built-in ones start; and also when the list
+     * of the disabled ones cannot be read, because the user may have turned off one that does not work.
+     */
+    private void startPlugins() {
+        boolean safeMode = getParameters().getRaw().contains("--safe-mode");
+        var disabled = PluginSettings.DEFAULT.disabled();
+        try {
+            disabled = PluginSettings.load(PluginSettings.defaultFile()).disabled();
+        } catch (IOException e) {
+            LOG.warn("Could not read the settings of the plugins: only the built-in ones start", e);
+            safeMode = true;
+        }
+        plugins = new PluginHost(PluginLoader.ofUser(), disabled, safeMode, new PluginServices());
+        plugins.start();
+    }
+
     // --- Main windows ---
 
     private MainWindow openWindow(Stage stage) {
         var workspace = new WorkspaceView(sessions.local(), Appearance.defaults(),
                 question -> !settings.confirmClose() || confirm(stage, question, tr("common.close")),
                 stage::close);
+        var pluginWindow = new PluginWindow(stage, workspace);
         workspace.setFileTools(fileTools);
         workspace.setTextPrompt(commands::ask);
         workspace.setWindows(windows);
@@ -220,7 +244,7 @@ public final class TesseraApp extends Application {
                 connections(workspace)::items);
         workspace.addIconCommand(Command.HOSTS, FontAwesomeSolid.SERVER, this::showHosts);
         var lock = workspace.addIconCommand(Command.LOCK_VAULT, FontAwesomeSolid.LOCK_OPEN, vault::lock);
-        workspace.addIconCommand(Command.CLAUDE, "✦", () -> toggleClaude(workspace));
+        addPluginCommands(workspace, pluginWindow);
         workspace.addIconCommand(Command.SETTINGS, "⋮", () -> showPreferences(current().stage()));
         workspace.addShortcut(Command.CREDENTIALS, () -> showCredentials(current().stage()));
         workspace.addShortcut(Command.NEW_WINDOW, () -> windows.open().newTab());
@@ -238,7 +262,7 @@ public final class TesseraApp extends Application {
             stage.setX(previous.getX() + WINDOW_OFFSET);
             stage.setY(previous.getY() + WINDOW_OFFSET);
         }
-        var window = new MainWindow(stage, workspace, vaultChanges);
+        var window = new MainWindow(stage, workspace, vaultChanges, pluginWindow);
         mainWindows.add(window);
         lastUsed = window;
         prepare(stage);
@@ -287,12 +311,10 @@ public final class TesseraApp extends Application {
         }
         window.vaultChanges().close();
         window.workspace().close();
-        var claudePane = claudePanes.remove(window.workspace());
-        if (claudePane != null) {
-            claudePane.close();
-        }
+        window.plugins().closed();
         if (last) {
             assistants.close();
+            plugins.stop();
             if (activityWindow != null) {
                 activityWindow.close();
             }
@@ -464,6 +486,10 @@ public final class TesseraApp extends Application {
         editorsPane = editors;
         settingsTabs = new SettingsTabs(preferences, colors, editors, credentials, backup, cloud);
         settingsTabs.addAssistants(assistantsPane);
+        settingsTabs.addPlugins(new PluginsPane(plugins.plugins(), pluginManager(), () -> choosePlugin(window),
+                (question, action) -> confirm(window, question, action)));
+        var pluginPages = pluginPages();
+        pluginPages.forEach(settingsTabs::addPage);
         window.initOwner(owner);
         window.setTitle(tr("app.settingsTitle"));
         window.setScene(themes.install(new Scene(settingsTabs, 620, 660)));
@@ -472,6 +498,7 @@ public final class TesseraApp extends Application {
             backup.close();
             cloud.close();
             assistantsPane.close();
+            pluginPages.values().forEach(TesseraApp::closePage);
             settingsWindow = null;
             settingsTabs = null;
             preferencesPane = null;
@@ -534,73 +561,17 @@ public final class TesseraApp extends Application {
 
     private ActivityWindow activityWindow;
 
+    /** A saved tab whose kind is not known, like one of a plugin that is not loaded, keeps its place. */
     private TerminalSession.Factory restore(String key) {
-        return key.equals(ClaudeCode.KEY) ? claude.factory() : sessions.restore(key);
-    }
-
-    /**
-     * Shows the conversation with Claude beside the tabs of a window, or moves the keyboard to it.
-     * When the keyboard is already there, hides it: the conversation goes on, and comes back.
-     */
-    private void toggleClaude(WorkspaceView workspace) {
-        var stage = (Stage) workspace.getScene().getWindow();
-        var pane = claudePanes.get(workspace);
-        if (pane != null && workspace.sidePanel().isPresent()) {
-            if (pane.isFocusWithin()) {
-                workspace.setSidePanel(null);
-            } else {
-                pane.focusInput();
-            }
-            return;
+        var program = plugins.extensions().restorer(key);
+        if (program.isPresent()) {
+            return ProgramSessions.of(program.get().get());
         }
-        if (pane == null) {
-            offerServer(stage);
-            pane = new ClaudePane(claude::chat, chatHistory, workspace::focusedTitle,
-                    () -> workspace.openTab(claude.factory()), () -> signIn(workspace),
-                    this::hostName, () -> activityWindow().show(current().stage()),
-                    () -> workspace.setSidePanel(null));
-            claudePanes.put(workspace, pane);
-        }
-        workspace.setSidePanel(pane);
-        pane.focusInput();
-    }
-
-    /** The name of the saved host with this id, which is what Claude passes to the tools. */
-    private Optional<String> hostName(String id) {
         try {
-            var wanted = UUID.fromString(id);
-            return sessions.hosts().stream().filter(host -> host.id().equals(wanted))
-                    .map(HostProfile::name).findFirst();
-        } catch (IllegalArgumentException | IOException _) {
-            return Optional.empty();
-        }
-    }
-
-    /** Signs in to Claude in a tab, which closes when it worked: the panel goes on by itself. */
-    private void signIn(WorkspaceView workspace) {
-        var tab = new AtomicReference<TabId>();
-        tab.set(workspace.openTab(claude.signIn(() -> Platform.runLater(() -> {
-            workspace.dropTab(tab.get());
-            var pane = claudePanes.get(workspace);
-            if (pane != null) {
-                pane.signedIn();
-            }
-        }))));
-    }
-
-    /** Without the server Claude cannot use the hosts, so this offers to start it. */
-    private void offerServer(Stage owner) {
-        var current = assistants.settings();
-        if (!current.enabled() && confirm(owner, tr("claudeCode.enableServer"), tr("claudeCode.enable"))) {
-            try {
-                assistants.apply(new McpSettings(true, current.port(), current.confirmConnections(),
-                        current.otherServers(), current.token()));
-            } catch (IOException e) {
-                LOG.warn("Could not save the settings of the MCP server", e);
-            }
-            if (!assistants.problem().isEmpty()) {
-                showError(owner, tr("claudeCode.serverProblem"), assistants.problem());
-            }
+            return sessions.restore(key);
+        } catch (IllegalArgumentException e) {
+            LOG.warn("A saved tab cannot be opened again: {}", e.getMessage());
+            return ProgramSessions.unavailable(key);
         }
     }
 
@@ -609,6 +580,159 @@ public final class TesseraApp extends Application {
             activityWindow = new ActivityWindow(assistants.activity(), themes::install);
         }
         return activityWindow;
+    }
+
+    // --- Plugins ---
+
+    /** The buttons of the commands of plugins, before that of the settings, and their shortcuts. */
+    private void addPluginCommands(WorkspaceView workspace, PluginWindow window) {
+        for (var entry : plugins.extensions().commands()) {
+            Runnable action = () -> {
+                try {
+                    entry.action().accept(window);
+                } catch (RuntimeException e) {
+                    LOG.warn("The command {} of a plugin failed", entry.command(), e);
+                }
+            };
+            plugins.extensions().button(entry.command()).ifPresentOrElse(
+                    symbol -> workspace.addIconCommand(entry.command(), symbol, action),
+                    () -> workspace.addShortcut(entry.command(), action));
+        }
+    }
+
+    /** Null if the list of the plugins turned off cannot be read. */
+    private PluginManager pluginManager() {
+        try {
+            return new PluginManager(PluginSettings.defaultFile(), PluginLoader.defaultFolder(), plugins.plugins());
+        } catch (IOException e) {
+            LOG.warn("Could not read the settings of the plugins", e);
+            return null;
+        }
+    }
+
+    private Optional<Path> choosePlugin(Stage owner) {
+        var chooser = new FileChooser();
+        chooser.setTitle(tr("pluginsPane.chooseJar"));
+        chooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter(tr("pluginsPane.jarFilter"), "*.jar"),
+                new FileChooser.ExtensionFilter(tr("app.allFiles"), "*"));
+        return openWithLastFolder(chooser, owner);
+    }
+
+    /** The pages of the plugins for the settings window, by title; one that fails is left out. */
+    private Map<String, Node> pluginPages() {
+        var pages = new LinkedHashMap<String, Node>();
+        for (var page : plugins.extensions().pages()) {
+            try {
+                pages.put(page.title(), page.page().get());
+            } catch (RuntimeException e) {
+                LOG.warn("A plugin could not create its page of the settings", e);
+            }
+        }
+        return pages;
+    }
+
+    private static void closePage(Node page) {
+        if (page instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (Exception e) {
+                LOG.warn("A plugin could not close its page of the settings", e);
+            }
+        }
+    }
+
+    /** What every plugin receives from the application. */
+    private final class PluginServices implements AppServices {
+
+        private final app.tessera.plugin.api.Windows windows = new app.tessera.plugin.api.Windows() {
+            @Override
+            public List<AppWindow> all() {
+                return mainWindows.stream().<AppWindow>map(MainWindow::plugins).toList();
+            }
+
+            @Override
+            public Optional<AppWindow> current() {
+                return Optional.ofNullable(lastUsed).map(MainWindow::plugins);
+            }
+        };
+
+        private final Dialogs dialogs = new Dialogs() {
+            @Override
+            public boolean confirm(Window owner, String question, String action) {
+                return TesseraApp.this.confirm(owner, question, action);
+            }
+
+            @Override
+            public void showError(Window owner, String header, String details) {
+                TesseraApp.this.showError(owner, header, details);
+            }
+
+            @Override
+            public Scene style(Scene scene) {
+                return themes.install(scene);
+            }
+        };
+
+        @Override
+        public app.tessera.plugin.api.Windows windows() {
+            return windows;
+        }
+
+        @Override
+        public Dialogs dialogs() {
+            return dialogs;
+        }
+
+        @Override
+        public AssistantServer assistants() {
+            return assistantServer;
+        }
+
+        private final AssistantServer assistantServer = new AssistantServer() {
+            @Override
+            public Optional<Server> running() {
+                return assistants.running();
+            }
+
+            @Override
+            public boolean enabled() {
+                return assistants.settings().enabled();
+            }
+
+            @Override
+            public void enable() throws IOException {
+                var current = assistants.settings();
+                assistants.apply(new McpSettings(true, current.port(), current.confirmConnections(),
+                        current.otherServers(), current.token()));
+            }
+
+            @Override
+            public String problem() {
+                return assistants.problem();
+            }
+
+            @Override
+            public void showActivity() {
+                activityWindow().show(current().stage());
+            }
+
+            @Override
+            public Optional<String> hostName(String id) {
+                return TesseraApp.this.hostName(id);
+            }
+        };
+    }
+
+    /** The name of the saved host with this id, which is what assistants pass to the tools. */
+    private Optional<String> hostName(String id) {
+        try {
+            var wanted = UUID.fromString(id);
+            return sessions.hosts().stream().filter(host -> host.id().equals(wanted))
+                    .map(HostProfile::name).findFirst();
+        } catch (IllegalArgumentException | IOException _) {
+            return Optional.empty();
+        }
     }
 
     /** What assistants use: the same hosts, vault and connections as the terminals. */
@@ -684,7 +808,7 @@ public final class TesseraApp extends Application {
         return Duration.ofMinutes(settings.lockMinutes());
     }
 
-    private void showError(Stage owner, String header, String text) {
+    private void showError(Window owner, String header, String text) {
         var alert = new Alert(Alert.AlertType.ERROR, text);
         alert.initOwner(owner);
         themes.install(alert.getDialogPane().getScene());
@@ -773,7 +897,7 @@ public final class TesseraApp extends Application {
         return Optional.ofNullable(chooser.showOpenDialog(owner)).map(File::toPath);
     }
 
-    private boolean confirm(Stage owner, String question, String action) {
+    private boolean confirm(Window owner, String question, String action) {
         var proceed = new ButtonType(action, ButtonBar.ButtonData.OK_DONE);
         var keep = new ButtonType(tr("common.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE);
         var alert = new Alert(Alert.AlertType.CONFIRMATION, question, proceed, keep);

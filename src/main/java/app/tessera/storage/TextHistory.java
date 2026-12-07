@@ -13,8 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Texts that the user wrote and can use again, the oldest first: the messages sent to Claude, the
- * commands run in every terminal. Shared by the windows, and kept after a restart in a file that
+ * Texts that the user wrote and can use again, the oldest first, like the commands run in every
+ * terminal. Shared by the windows, and kept after a restart in a file that
  * only its owner can read, because they may name hosts and paths. Thread-safe.
  */
 public final class TextHistory {
@@ -46,12 +46,6 @@ public final class TextHistory {
                 LOG.warn("Could not read {}", what, e);
             }
         }
-    }
-
-    /** The messages sent to Claude. */
-    public static TextHistory forClaude() {
-        return new TextHistory(UserDirectories.state().resolve("claude-history.json"),
-                "the messages sent to Claude");
     }
 
     /** The commands run in every terminal of a tab. */

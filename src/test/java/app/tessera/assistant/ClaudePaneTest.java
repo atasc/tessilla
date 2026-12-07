@@ -1,9 +1,7 @@
-package app.tessera.ui;
+package app.tessera.assistant;
 
-import app.tessera.storage.TextHistory;
-import app.tessera.mcp.ClaudeChat;
-import app.tessera.mcp.FakeClaude;
 import app.tessera.settings.Theme;
+import app.tessera.ui.Themes;
 import app.tessera.testing.Fx;
 import javafx.event.Event;
 import javafx.scene.Node;
@@ -65,7 +63,7 @@ class ClaudePaneTest {
     Path directory;
 
     private final Themes themes = new Themes();
-    private final TextHistory history = new TextHistory(null, "the messages of the test");
+    private final History history = new History();
     private ClaudePane pane;
     private Stage stage;
     private boolean closed;

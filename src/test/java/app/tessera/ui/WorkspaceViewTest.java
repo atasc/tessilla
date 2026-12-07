@@ -44,7 +44,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.TreeMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -291,7 +291,7 @@ class WorkspaceViewTest {
         var hosts = new int[1];
         run(() -> view.addCommand(Command.HOSTS, () -> hosts[0]++));
         int columns = sessions.getFirst().size().columns();
-        var shortcuts = new EnumMap<>(Settings.defaultShortcuts());
+        var shortcuts = new TreeMap<>(Settings.defaultShortcuts());
         shortcuts.put(Command.NEW_TAB, Shortcut.parse("Ctrl+Alt+F5"));
         shortcuts.remove(Command.HOSTS);
         run(() -> view.apply(new Settings("", 24, 15, true, Theme.SYSTEM, shortcuts)));

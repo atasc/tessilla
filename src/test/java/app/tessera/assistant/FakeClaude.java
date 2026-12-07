@@ -1,4 +1,4 @@
-package app.tessera.mcp;
+package app.tessera.assistant;
 
 import java.io.IOException;
 import java.nio.file.Files;

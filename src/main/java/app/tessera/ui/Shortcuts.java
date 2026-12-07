@@ -6,14 +6,14 @@ import javafx.scene.Node;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 /** Runs commands from their shortcuts before the terminal sees any part of them. */
 final class Shortcuts {
 
-    private final Map<Command, Runnable> actions = new EnumMap<>(Command.class);
+    private final Map<Command, Runnable> actions = new HashMap<>();
     private Map<Command, Shortcut> shortcuts = Map.of();
     private KeyCode handled;
 

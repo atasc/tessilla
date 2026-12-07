@@ -124,6 +124,10 @@ is made for Ubuntu 24.04 and Linux Mint 22; M5 in the plan lists what is still o
 [`docs/PIANO.md`](docs/PIANO.md) is the development plan: decisions, architecture, what each milestone
 covers, the shortcuts and what is still open. It is written in Italian.
 
+[`docs/PLUGIN.md`](docs/PLUGIN.md) explains how to write a plugin, which adds commands, buttons, side
+panels, tabs and settings pages; [`examples/hello`](examples/hello) is a minimal one. Plugins are
+managed in **Settings → Plugins**.
+
 ## Contributing
 
 Issues and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says how the code is

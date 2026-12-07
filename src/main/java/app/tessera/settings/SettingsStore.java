@@ -12,7 +12,6 @@ import tools.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -26,6 +25,8 @@ public final class SettingsStore {
     private static final int VERSION = 1;
     /** Saved for a command whose shortcut was removed by the user. */
     private static final String NONE = "";
+    /** Commands of Tessera that became commands of plugins, by their old names. */
+    private static final Map<String, String> RENAMED = Map.of("CLAUDE", "assistant.toggle");
 
     /** Only the shortcuts that differ from the default ones are saved, so new defaults take effect. */
     private record Contents(int version, String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
@@ -54,7 +55,7 @@ public final class SettingsStore {
     /** Returns the saved preferences, or the default ones if there is no file. */
     public Settings load() throws IOException {
         if (!Files.exists(file)) {
-            return Settings.DEFAULT;
+            return Settings.defaults();
         }
         return parse(Files.readAllBytes(file), file);
     }
@@ -101,36 +102,57 @@ public final class SettingsStore {
     public void save(Settings settings) throws IOException {
         // Fails if the current file is not valid, so nothing the user wrote by hand is lost.
         load();
-        PrivateFile.replace(file, format(settings));
+        var unknown = unknownShortcuts();
+        if (unknown.isEmpty()) {
+            PrivateFile.replace(file, format(settings));
+        } else {
+            var shortcuts = new TreeMap<>(unknown);
+            shortcuts.putAll(writeShortcuts(settings.shortcuts()));
+            PrivateFile.replace(file, format(settings, shortcuts));
+        }
     }
 
     /** The preferences as they are saved. */
     public static byte[] format(Settings settings) {
+        return format(settings, writeShortcuts(settings.shortcuts()));
+    }
+
+    private static byte[] format(Settings settings, Map<String, String> shortcuts) {
         return JSON.writeValueAsBytes(new Contents(VERSION, settings.fontFamily(),
                 settings.fontSize(), settings.lockMinutes(), settings.restoreLayout(), settings.theme(),
-                settings.colors(), writeShortcuts(settings.shortcuts()), settings.transfers(),
+                settings.colors(), shortcuts, settings.transfers(),
                 settings.language(), settings.confirmClose(), settings.editors()));
     }
 
     /**
      * A shortcut chosen by the user wins over a default one. Otherwise, a command added by a new
-     * version could make the file invalid.
+     * version could make the file invalid. The commands of plugins that are not loaded are left out
+     * here, and kept in the file by {@link #save}.
      */
-    private static Map<Command, Shortcut> readShortcuts(Map<String, String> changed) {
-        var shortcuts = new EnumMap<Command, Shortcut>(Command.class);
-        shortcuts.putAll(Settings.defaultShortcuts());
-        changed.forEach((name, text) -> {
-            var command = Command.valueOf(name);
+    private static Map<Command, Shortcut> readShortcuts(Map<String, String> saved) {
+        var changed = new TreeMap<Command, String>();
+        saved.forEach((savedName, text) -> {
+            var name = RENAMED.getOrDefault(savedName, savedName);
+            var command = Command.find(name);
+            if (command.isPresent()) {
+                changed.put(command.get(), text);
+            } else if (name.indexOf('.') < 0) {
+                // Not the command of a plugin: the file is wrong.
+                throw new IllegalArgumentException("No command named " + name);
+            }
+        });
+        var shortcuts = new TreeMap<>(Settings.defaultShortcuts());
+        changed.forEach((command, text) -> {
             if (text.equals(NONE)) {
                 shortcuts.remove(command);
             } else {
                 shortcuts.put(command, Shortcut.parse(text));
             }
         });
-        var chosen = changed.keySet().stream().map(Command::valueOf).map(shortcuts::get)
+        var chosen = changed.keySet().stream().map(shortcuts::get)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         shortcuts.entrySet().removeIf(entry ->
-                !changed.containsKey(entry.getKey().name()) && chosen.contains(entry.getValue()));
+                !changed.containsKey(entry.getKey()) && chosen.contains(entry.getValue()));
         return shortcuts;
     }
 
@@ -139,11 +161,28 @@ public final class SettingsStore {
         for (var command : Command.values()) {
             var shortcut = shortcuts.get(command);
             if (shortcut == null) {
-                changed.put(command.name(), NONE);
+                if (command.defaultShortcut() != null) {
+                    changed.put(command.name(), NONE);
+                }
             } else if (!shortcut.equals(command.defaultShortcut())) {
                 changed.put(command.name(), shortcut.toString());
             }
         }
         return changed;
+    }
+
+    /** The shortcuts in the file of commands that are not known now, because their plugin is not loaded. */
+    private Map<String, String> unknownShortcuts() throws IOException {
+        var unknown = new TreeMap<String, String>();
+        if (Files.exists(file)
+                && JSON.readTree(Files.readAllBytes(file)).get("shortcuts") instanceof ObjectNode saved) {
+            for (var entry : saved.properties()) {
+                var name = RENAMED.getOrDefault(entry.getKey(), entry.getKey());
+                if (Command.find(name).isEmpty() && entry.getValue().isString()) {
+                    unknown.put(name, entry.getValue().asString());
+                }
+            }
+        }
+        return unknown;
     }
 }

@@ -1,0 +1,38 @@
+plugins {
+    id 'java-library'
+}
+
+group = 'app.tessera'
+version = rootProject.version
+
+base {
+    archivesName = 'tessera-plugin-api'
+}
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(27)
+    }
+}
+
+// Without --enable-preview, unlike the application: classes that use preview features load only on the
+// exact Java version that compiled them, and plugins must keep working when the bundled runtime changes.
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 27
+    options.compilerArgs.add('-Xlint:all')
+}
+
+// The package of Tessera collects the license of every JAR it bundles from the JAR itself.
+tasks.named('jar') {
+    from([rootProject.file('LICENSE'), rootProject.file('NOTICE')]) { into('META-INF') }
+}
+
+// JavaFX comes with Tessera, so plugins compile against it without bundling it.
+dependencies {
+    compileOnly files(rootProject.configurations.javafx)
+}

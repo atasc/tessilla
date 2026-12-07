@@ -31,7 +31,6 @@ import javafx.scene.layout.BorderPane;
 import org.kordamp.ikonli.Ikon;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -67,7 +66,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
     private final Shortcuts shortcuts = new Shortcuts();
 
-    private final Map<Command, Button> buttons = new EnumMap<>(Command.class);
+    private final Map<Command, Button> buttons = new HashMap<>();
 
     private Appearance appearance;
     private ColorSettings colors = ColorSettings.DEFAULT;
