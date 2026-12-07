@@ -3,6 +3,7 @@ package app.tessera.plugin;
 import app.tessera.plugin.PluginLoader.Candidate;
 import app.tessera.plugin.PluginStatus.State;
 import app.tessera.plugin.api.PluginInfo;
+import app.tessera.plugin.api.PluginStore;
 import app.tessera.plugin.api.TesseraPlugin;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,6 +16,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 import static app.tessera.i18n.Texts.tr;
 
@@ -29,13 +31,16 @@ public final class PluginHost {
     private static final Comparator<PluginStatus> ORDER =
             Comparator.comparing((PluginStatus status) -> !status.builtIn()).thenComparing(PluginStatus::id);
 
-    private record Running(PluginInfo info, TesseraPlugin plugin, ClassLoader loader) {
+    private record Running(PluginInfo info, TesseraPlugin plugin, HostContext context, ClassLoader loader) {
     }
 
     private final PluginLoader loader;
     private final Set<String> disabled;
     private final boolean safeMode;
     private final ClassVersions versions;
+    private final Extensions extensions;
+    private final AppServices services;
+    private final Function<String, PluginStore> stores;
     private final List<PluginStatus> statuses = new ArrayList<>();
     private final List<Running> running = new ArrayList<>();
     private boolean started;
@@ -44,15 +49,24 @@ public final class PluginHost {
      * @param disabled the ids of the plugins that the user turned off
      * @param safeMode whether to leave out every external plugin
      */
-    public PluginHost(PluginLoader loader, Set<String> disabled, boolean safeMode) {
-        this(loader, disabled, safeMode, ClassVersions.current());
+    public PluginHost(PluginLoader loader, Set<String> disabled, boolean safeMode, AppServices services) {
+        this(loader, disabled, safeMode, ClassVersions.current(), services, Folders::of);
     }
 
-    PluginHost(PluginLoader loader, Set<String> disabled, boolean safeMode, ClassVersions versions) {
+    PluginHost(PluginLoader loader, Set<String> disabled, boolean safeMode, ClassVersions versions,
+               AppServices services, Function<String, PluginStore> stores) {
         this.loader = loader;
         this.disabled = Set.copyOf(disabled);
         this.safeMode = safeMode;
         this.versions = versions;
+        this.extensions = new Extensions();
+        this.services = services;
+        this.stores = stores;
+    }
+
+    /** What the plugins added, once they started. */
+    public Extensions extensions() {
+        return extensions;
     }
 
     /** Finds the plugins and starts those that can be. Called once. */
@@ -121,6 +135,7 @@ public final class PluginHost {
             }
         }
         ClassLoader classes = null;
+        HostContext context = null;
         try {
             classes = loader.open(candidate);
             var type = Class.forName(descriptor.className(), true, classes);
@@ -129,19 +144,24 @@ public final class PluginHost {
                 return status(candidate, State.FAILED, tr("plugins.notAPlugin", descriptor.className()));
             }
             var plugin = type.asSubclass(TesseraPlugin.class).getConstructor().newInstance();
-            plugin.start(new HostContext(info));
-            running.add(new Running(info, plugin, classes));
+            context = new HostContext(info, classes, extensions, services, stores.apply(info.id()));
+            plugin.start(context);
+            context.started();
+            running.add(new Running(info, plugin, context, classes));
             return status(candidate, State.ACTIVE, "");
         } catch (Exception | LinkageError e) {
             var cause = e instanceof InvocationTargetException invocation && invocation.getCause() != null
                     ? invocation.getCause() : e;
             LOG.warn("Could not start the plugin {}", info.id(), cause);
+            if (context != null) {
+                context.undo();
+            }
             close(classes);
             return status(candidate, State.FAILED, tr("plugins.failed", describe(cause)));
         }
     }
 
-    /** Stops the plugins in the reverse order. */
+    /** Stops the plugins in the reverse order, and takes away what they registered. */
     public void stop() {
         for (var plugin : running.reversed()) {
             try {
@@ -149,6 +169,7 @@ public final class PluginHost {
             } catch (Exception | LinkageError e) {
                 LOG.warn("Could not stop the plugin {}", plugin.info().id(), e);
             }
+            plugin.context().undo();
             close(plugin.loader());
         }
         running.clear();

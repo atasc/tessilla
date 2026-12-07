@@ -24,7 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Base64;
-import java.util.EnumMap;
+import java.util.TreeMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -75,7 +75,7 @@ class BackupTest {
         vault.addAll(List.of(login, key));
         vault.lock();
         data.hosts().addAll(List.of(bastion, web));
-        var shortcuts = new EnumMap<>(Settings.defaultShortcuts());
+        var shortcuts = new TreeMap<>(Settings.defaultShortcuts());
         shortcuts.remove(Command.COPY);
         shortcuts.put(Command.HOSTS, Shortcut.parse("Alt+F2"));
         data.apply(new Settings("", 20, 7, false, Theme.DARK, shortcuts));

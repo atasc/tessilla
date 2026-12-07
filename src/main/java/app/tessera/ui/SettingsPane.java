@@ -24,9 +24,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Function;
 
 import static app.tessera.i18n.Texts.tr;
@@ -56,8 +56,8 @@ public final class SettingsPane extends BorderPane {
     private final TextField transfers = new TextField();
     private final CheckBox restoreLayout = new CheckBox(tr("settingsPane.restore"));
     private final CheckBox confirmClose = new CheckBox(tr("settingsPane.confirmClose"));
-    private final Map<Command, TextField> shortcutFields = new EnumMap<>(Command.class);
-    private final Map<Command, Shortcut> shortcuts = new EnumMap<>(Command.class);
+    private final Map<Command, TextField> shortcutFields = new TreeMap<>();
+    private final Map<Command, Shortcut> shortcuts = new TreeMap<>();
     private final Label error = new Label();
     /** What the form shows if nothing has been changed. */
     private Settings shown;
@@ -113,7 +113,7 @@ public final class SettingsPane extends BorderPane {
                 onClose.run();
             }
         });
-        var buttons = new HBox(8, button(tr("settingsPane.defaults"), "default-settings", () -> show(Settings.DEFAULT)),
+        var buttons = new HBox(8, button(tr("settingsPane.defaults"), "default-settings", () -> show(Settings.defaults())),
                 version, button(tr("common.cancel"), "cancel-settings", onClose), save);
         buttons.getStyleClass().add("settings-buttons");
 
@@ -177,7 +177,8 @@ public final class SettingsPane extends BorderPane {
 
     private TextField shortcutField(Command command) {
         var field = new TextField();
-        field.setId("shortcut-" + command.name());
+        // The names of the commands of plugins have dots, which an id cannot have.
+        field.setId("shortcut-" + command.name().replace('.', '_'));
         field.setEditable(false);
         field.setPromptText(tr("settingsPane.none"));
         field.addEventFilter(KeyEvent.KEY_PRESSED, event -> {

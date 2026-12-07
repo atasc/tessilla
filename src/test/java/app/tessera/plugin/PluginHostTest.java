@@ -56,8 +56,7 @@ class PluginHostTest {
         var builtIn = TestPlugins.jar(folder.resolve("app"), "zeta");
         TestPlugins.jar(installed, "alpha");
         TestPlugins.jar(installed, "zeta");
-        var host = new PluginHost(new PluginLoader(TestPlugins.application(builtIn), List.of(installed)), Set.of(),
-                false);
+        var host = host(TestPlugins.application(builtIn), Set.of(), false, installed);
         host.start();
         assertEquals(List.of("zeta started", "alpha started"), PluginEvents.takeAll());
         var statuses = host.plugins();
@@ -108,8 +107,7 @@ class PluginHostTest {
     void inSafeModeOnlyTheBuiltInPluginsStart() {
         var builtIn = TestPlugins.jar(folder.resolve("app"), "zeta");
         TestPlugins.jar(installed, "alpha");
-        var host = new PluginHost(new PluginLoader(TestPlugins.application(builtIn), List.of(installed)), Set.of(),
-                true);
+        var host = host(TestPlugins.application(builtIn), Set.of(), true, installed);
         host.start();
         assertEquals(List.of("zeta started"), PluginEvents.takeAll());
         assertEquals(State.SAFE_MODE, status(host, "alpha").state());
@@ -150,7 +148,7 @@ class PluginHostTest {
     void leavesOutThePluginsCompiledForALaterJava() {
         TestPlugins.jar(installed, "alpha");
         var host = new PluginHost(new PluginLoader(TestPlugins.application(), List.of(installed)), Set.of(), false,
-                new ClassVersions(21));
+                new ClassVersions(21), AppServices.NONE, TestPlugins::noStore);
         host.start();
         assertEquals(List.of(), PluginEvents.takeAll());
         assertEquals(tr("plugins.newerJava", "demo/alpha/Plugin.class", 27, 21), status(host, "alpha").problem());
@@ -233,7 +231,12 @@ class PluginHostTest {
     }
 
     private static PluginHost host(Set<String> disabled, boolean safeMode, Path... places) {
-        return new PluginHost(new PluginLoader(TestPlugins.application(), List.of(places)), disabled, safeMode);
+        return host(TestPlugins.application(), disabled, safeMode, places);
+    }
+
+    private static PluginHost host(ClassLoader application, Set<String> disabled, boolean safeMode, Path... places) {
+        return new PluginHost(new PluginLoader(application, List.of(places)), disabled, safeMode,
+                ClassVersions.current(), AppServices.NONE, TestPlugins::noStore);
     }
 
     private static PluginStatus status(PluginHost host, String id) {

@@ -44,6 +44,11 @@ public final class Texts {
         return values.length == 0 ? text : fill(text, values);
     }
 
+    /** Replaces {0}, {1} and so on in a text, like {@link #tr}: also for the texts of plugins. */
+    public static String format(String text, Object... values) {
+        return values.length == 0 ? text : fill(text, values);
+    }
+
     /** In one pass, because a value can contain something like {1}. */
     private static String fill(String text, Object[] values) {
         var result = new StringBuilder();
