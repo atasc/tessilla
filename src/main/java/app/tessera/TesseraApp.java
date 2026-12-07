@@ -112,7 +112,12 @@ public final class TesseraApp extends Application {
     private static final double WINDOW_OFFSET = 30;
     private static final javafx.util.Duration LAYOUT_SAVE_DELAY = javafx.util.Duration.seconds(1);
 
-    static void main(String[] args) {
+    /**
+     * Public, because with JavaFX on the module path the Java launcher starts a subclass of
+     * Application by itself, without calling a main method that is not public: the language would
+     * then never be chosen.
+     */
+    public static void main(String[] args) {
         Texts.use(language());
         launch(TesseraApp.class, args);
     }
