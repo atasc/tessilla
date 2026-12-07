@@ -110,6 +110,10 @@
  * paragraph and not three words. JavaFX makes them 0.916em, smaller than everything around them,
  * sets no line spacing and barely any padding, which is tiring to read. They keep a dark background
  * in both themes, as tooltips do everywhere, so they read as a note over the window.
+ *
+ * No shadow: it makes the window of the tooltip larger than what it shows, up to under the
+ * pointer, and then the window behind sees the pointer leave and JavaFX closes the tooltip a moment
+ * after it opened. A thin border sets it apart instead.
  */
 .tooltip {
     -fx-font-size: 13px;
@@ -117,8 +121,9 @@
     -fx-background-color: rgba(20, 24, 31, 0.96);
     -fx-background-radius: 6;
     -fx-background-insets: 0;
+    -fx-border-color: rgba(255, 255, 255, 0.18);
+    -fx-border-radius: 6;
     -fx-padding: 9 12 10 12;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 10, 0, 0, 3);
 }
 
 /* A paragraph of help needs the lines apart to be read; one short line does not mind. */
