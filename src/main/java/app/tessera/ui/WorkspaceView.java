@@ -380,6 +380,11 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         frames.get(pane).terminal().requestFocus();
     }
 
+    /** Shows a tab and gives the keyboard to its pane in use, even from the side panel. */
+    public void focusTab(TabId tab) {
+        focusPane(workspace.tab(tab).focused());
+    }
+
     /** Gives a tab a name of its own; an empty one gives it back the title of its terminal. */
     void renameTab(TabId tab, String name) {
         apply(workspace.rename(tab, name));

@@ -51,6 +51,8 @@ final class PluginWindow implements AppWindow {
     @Override
     public Tab openTab(Program program) {
         var tab = workspace.openTab(ProgramSessions.of(program));
+        // Opened from a button of the plugin, often in the side panel: what the user types goes to the program.
+        workspace.focusTab(tab);
         return () -> workspace.dropTab(tab);
     }
 
