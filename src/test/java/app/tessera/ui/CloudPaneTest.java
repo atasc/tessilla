@@ -56,6 +56,9 @@ class CloudPaneTest {
     private final Themes themes = new Themes();
     private Settings settings = Settings.DEFAULT;
     private boolean answer = true;
+    /** What the dialog of the master password would get: null when the user gives up. */
+    private String typedMaster;
+    private int unlockQuestions;
     private WebDavServer server;
     private Vault vault;
     private CloudSync sync;
@@ -104,6 +107,16 @@ class CloudPaneTest {
         pane = new CloudPane(sync, vault, () -> { }, (question, action) -> {
             questions.add(action + ": " + question);
             return answer;
+        }, () -> {
+            unlockQuestions++;
+            if (typedMaster != null) {
+                try {
+                    vault.unlock(typedMaster);
+                } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            }
+            return vault.state() == Vault.State.UNLOCKED;
         });
         stage.setScene(themes.install(new Scene(pane, 620, 660)));
     }
@@ -192,10 +205,30 @@ class CloudPaneTest {
         awaitCredential("Credenziale associata (vault bloccato)");
         press("sync-save");
         assertEquals("", error(), "the credential must be kept while the vault is locked");
+        assertTrue(visible("sync-unlock"));
+
+        // Sync now asks for the master password first; giving up synchronizes nothing.
         press("sync-now");
-        assertTrue(status().contains("Sblocca il vault"), status());
-        vault.unlock(MASTER);
+        assertEquals(1, unlockQuestions);
+        assertEquals(Vault.State.LOCKED, vault.state());
+        assertFalse(server.files.containsKey(FILE));
+
+        typedMaster = MASTER;
+        press("sync-unlock");
+        assertEquals(2, unlockQuestions);
         awaitCredential("cloud (anna)");
+        await(State.DONE);
+        assertTrue(server.files.containsKey(FILE));
+        assertTrue(Fx.waitUntil(() -> {
+            try {
+                return !visible("sync-unlock");
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }, 5_000));
+        press("sync-now");
+        assertEquals(2, unlockQuestions, "an unlocked vault needs no password");
+        await(State.DONE);
 
         server.files.put(FILE, SettingsStore.format(Settings.DEFAULT));
         press("sync-remove");

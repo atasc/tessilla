@@ -1,6 +1,7 @@
 package app.tessera.ui;
 
 import app.tessera.backup.BackupService;
+import app.tessera.backup.TestData;
 import app.tessera.settings.ColorSettings;
 import app.tessera.settings.Settings;
 import app.tessera.settings.Theme;
@@ -56,14 +57,16 @@ class SettingsTabsTest {
 
     @BeforeEach
     void open() throws Exception {
+        var data = new TestData(directory.resolve("data"));
         vault = TestVaults.at(directory.resolve("vault.json"));
         vault.create(PASSWORD);
         vault.lock();
         run(() -> {
             credentials = new CredentialsPane(vault, _ -> List.of(), "anna", _ -> Optional.empty(), _ -> true);
-            backup = new BackupPane(new BackupService(null, vault), vault, _ -> Optional.empty(), Optional::empty);
+            backup = new BackupPane(new BackupService(data, vault), vault, _ -> Optional.empty(), Optional::empty);
             cloud = new CloudPane(new CloudSync(new SyncStore(directory.resolve("sync.json"),
-                    directory.resolve("sync-state.json")), vault, null, Runnable::run), vault, () -> { }, (_, _) -> true);
+                    directory.resolve("sync-state.json")), vault, null, Runnable::run), vault, () -> { }, (_, _) -> true,
+                    () -> false);
             tabs = new SettingsTabs(new SettingsPane(Settings.DEFAULT, List.of(), _ -> { }, () -> { }),
                     new ColorsPane(ColorSettings.DEFAULT, false, _ -> { }, _ -> true),
                     new EditorsPane(app.tessera.settings.EditorSettings.DEFAULT, List.of(), _ -> { }), credentials, backup,

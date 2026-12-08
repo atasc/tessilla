@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 
 import static app.tessera.i18n.Texts.tr;
 import static app.tessera.ui.Forms.button;
@@ -47,6 +48,7 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
     private final CloudSync sync;
     private final Vault vault;
     private final BiPredicate<String, String> confirmation;
+    private final BooleanSupplier unlock;
     private final Vault.Subscription subscription;
 
     private final CheckBox enabled = new CheckBox(tr("cloudPane.automatic"));
@@ -62,15 +64,19 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
     private final Button keepLocal = button(tr("cloudPane.keepLocal"), "sync-keep-local", this::keepLocal);
     private final Button useRemote = button(tr("cloudPane.useRemote"), "sync-use-remote", this::useRemote);
     private final Button remove = button(tr("cloudPane.remove"), "sync-remove", this::remove);
+    private final Button unlockButton = button(tr("cloudPane.unlock"), "sync-unlock", this::unlockAndSync);
 
     /**
      * @param onCredentials shows the credentials
      * @param confirmation  asks the user a question, given the name of the action, and returns whether to go on
+     * @param unlock        asks for the master password, and returns whether the vault is unlocked
      */
-    public CloudPane(CloudSync sync, Vault vault, Runnable onCredentials, BiPredicate<String, String> confirmation) {
+    public CloudPane(CloudSync sync, Vault vault, Runnable onCredentials, BiPredicate<String, String> confirmation,
+                     BooleanSupplier unlock) {
         this.sync = sync;
         this.vault = vault;
         this.confirmation = confirmation;
+        this.unlock = unlock;
 
         enabled.setId("sync-enabled");
         url.setId("sync-url");
@@ -116,14 +122,14 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
         HBox.setHgrow(spacer, Priority.ALWAYS);
         var buttons = new HBox(8, remove, spacer, now, save);
         buttons.setAlignment(Pos.CENTER_LEFT);
-        for (var button : List.of(keepLocal, useRemote)) {
+        for (var button : List.of(keepLocal, useRemote, unlockButton)) {
             button.managedProperty().bind(button.visibleProperty());
         }
         var title = new Label(tr("cloudPane.title"));
         title.getStyleClass().add("page-title");
         var content = new VBox(12, title,
                 wrapped(tr("cloudPane.help")),
-                form, buttons, status, new HBox(8, keepLocal, useRemote));
+                form, buttons, status, new HBox(8, unlockButton, keepLocal, useRemote));
         content.getStyleClass().add("settings-content");
         var scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
@@ -132,7 +138,10 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
         setCenter(scroll);
         setBottom(error);
 
-        subscription = vault.onChange(() -> Platform.runLater(() -> updateCredentials(selectedCredential())));
+        subscription = vault.onChange(() -> Platform.runLater(() -> {
+            updateCredentials(selectedCredential());
+            showStatus();
+        }));
         sync.setOnChange(this::showStatus);
         showConfig();
         showStatus();
@@ -177,6 +186,8 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
         remove.setDisable(!configured);
         keepLocal.setVisible(conflict);
         useRemote.setVisible(conflict && current.canUseRemote());
+        // The password of the server is in the vault.
+        unlockButton.setVisible(configured && vault.state() == Vault.State.LOCKED);
     }
 
     private void save() {
@@ -196,7 +207,18 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
     /** Uses what is saved, which can be different from what is in the form. */
     private void syncNow() {
         error.setText("");
+        // Without the password it would only say to unlock the vault.
+        if (vault.state() == Vault.State.LOCKED && !unlock.getAsBoolean()) {
+            return;
+        }
         sync.syncNow();
+    }
+
+    private void unlockAndSync() {
+        error.setText("");
+        if (unlock.getAsBoolean()) {
+            sync.syncNow();
+        }
     }
 
     private void keepLocal() {

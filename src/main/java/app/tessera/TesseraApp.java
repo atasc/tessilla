@@ -66,6 +66,7 @@ import app.tessera.ui.ProgramLauncher;
 import app.tessera.ui.SettingsPane;
 import app.tessera.ui.SettingsTabs;
 import app.tessera.ui.Themes;
+import app.tessera.ui.UnlockDialog;
 import app.tessera.ui.WindowFileDialogs;
 import app.tessera.ui.WindowPrompts;
 import app.tessera.ui.Windows;
@@ -490,7 +491,8 @@ public final class TesseraApp extends Application {
         var backup = new BackupPane(new BackupService(new AppData(), vault), vault,
                 name -> chooseBackupTarget(window, name), () -> chooseBackup(window));
         var cloud = new CloudPane(cloudSync, vault, () -> showCredentials(owner),
-                (question, action) -> confirm(window, question, action));
+                (question, action) -> confirm(window, question, action),
+                () -> UnlockDialog.ask(window, themes::install, vault, tr("cloudPane.unlockHelp")));
         var assistantsPane = new McpPane(assistants, (question, action) -> confirm(window, question, action),
                 () -> activityWindow().show(window));
         preferencesPane = preferences;
