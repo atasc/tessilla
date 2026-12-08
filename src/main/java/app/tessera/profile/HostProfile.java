@@ -103,6 +103,12 @@ public record HostProfile(UUID id, String name, String group, String host, int p
         }
     }
 
+    /** The same host, which logs in with a credential of the vault. */
+    public HostProfile withCredential(UUID newCredential) {
+        return new HostProfile(id, name, group, host, port, user, auth, keyFile, jump, newCredential, forwards,
+                reuse, files, startCommand, colors, sudoPassword);
+    }
+
     /** A different host with the same settings. */
     HostProfile copy(String newName) {
         return new HostProfile(UUID.randomUUID(), newName, group, host, port, user, auth, keyFile, jump,

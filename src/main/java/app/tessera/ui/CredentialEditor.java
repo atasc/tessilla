@@ -1,5 +1,6 @@
 package app.tessera.ui;
 
+import app.tessera.ssh.SshKeys;
 import app.tessera.vault.Credential;
 import app.tessera.vault.Credential.KeyCredential;
 import app.tessera.vault.Credential.PasswordCredential;
@@ -12,6 +13,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -21,6 +23,7 @@ import javafx.scene.layout.Region;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import static app.tessera.i18n.Texts.tr;
@@ -42,18 +45,27 @@ final class CredentialEditor extends GridPane {
     private final PasswordField passphrase = new PasswordField();
     private final CheckBox withoutPassphrase = new CheckBox(tr("credentialEditor.noPassphrase"));
 
+    /**
+     * The key pair to make: where, and with which passphrase.
+     *
+     * @param passphrase empty for a key without one
+     */
+    record NewKey(Path file, Secret passphrase) {
+    }
+
     /** @param existing the credential to change, or null to create one */
     CredentialEditor(Credential existing, String defaultUser, Function<String, Optional<Path>> keyChooser) {
-        this(existing, null, defaultUser, keyChooser);
+        this(existing, null, defaultUser, keyChooser, null);
     }
 
     /**
      * @param existing the credential to change or to copy, or null to create one
      * @param copyName the name of the copy, or null to change {@code existing}. The copy keeps its
      *                 secrets unless others are typed.
+     * @param generate makes a new key pair, see {@link #newKey}; null to leave the button out
      */
     CredentialEditor(Credential existing, String copyName, String defaultUser,
-                     Function<String, Optional<Path>> keyChooser) {
+                     Function<String, Optional<Path>> keyChooser, Consumer<CredentialEditor> generate) {
         this.existing = existing;
         this.copy = copyName != null;
         getStyleClass().add("form");
@@ -90,6 +102,15 @@ final class CredentialEditor extends GridPane {
         browse.setOnAction(_ -> keyChooser.apply(keyFile.getText())
                 .ifPresent(path -> keyFile.setText(path.toString())));
         HBox.setHgrow(keyFile, Priority.ALWAYS);
+        var keyRow = new HBox(8, keyFile, browse);
+        if (generate != null) {
+            var make = new Button(tr("credentialEditor.generate"));
+            make.setId("generate-key");
+            make.setMinWidth(USE_PREF_SIZE);
+            make.setTooltip(new Tooltip(tr("credentialEditor.generateHelp")));
+            make.setOnAction(_ -> generate.accept(this));
+            keyRow.getChildren().add(make);
+        }
 
         // Fixed rows: getRowCount() ignores hidden ones. Only one type is visible, so they share row 3.
         row(0, tr("common.name"), name);
@@ -98,7 +119,7 @@ final class CredentialEditor extends GridPane {
         var isKey = type.valueProperty().isEqualTo(keyType);
         show(row(3, tr("common.password"), password), isKey.not());
         show(row(3, tr("credentialEditor.privateKey"), tr("credentialEditor.privateKeyHelp"),
-                new HBox(8, keyFile, browse)), isKey);
+                keyRow), isKey);
         show(row(4, tr("credentialEditor.passphrase"), tr("credentialEditor.passphraseHelp"),
                 passphrase), isKey);
         show(row(5, "", withoutPassphrase), isKey);
@@ -125,6 +146,24 @@ final class CredentialEditor extends GridPane {
             throw new IllegalArgumentException(tr("credentialEditor.passphraseMissing"));
         }
         return new KeyCredential(id, name.getText(), user.getText(), keyFile.getText(), chosen);
+    }
+
+    /**
+     * What a new key pair needs, from the form. An empty file becomes {@code suggested}, which is
+     * then shown. A new key wants its passphrase typed, or the box that says it has none.
+     */
+    NewKey newKey(String suggested) {
+        if (keyFile.getText().isBlank()) {
+            keyFile.setText(suggested);
+        }
+        var file = SshKeys.file(keyFile.getText());
+        if (withoutPassphrase.isSelected()) {
+            return new NewKey(file, new Secret(""));
+        }
+        if (passphrase.getText().isEmpty()) {
+            throw new IllegalArgumentException(tr("credentialEditor.newKeyPassphrase"));
+        }
+        return new NewKey(file, new Secret(passphrase.getText()));
     }
 
     void focusFirst() {

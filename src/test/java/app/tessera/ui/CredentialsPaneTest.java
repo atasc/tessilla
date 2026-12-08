@@ -309,6 +309,103 @@ class CredentialsPaneTest {
     }
 
     @Test
+    void makesAKeyAndInstallsItOnAHost() throws Exception {
+        var made = new java.util.ArrayList<String>();
+        var installed = new java.util.ArrayList<String>();
+        var used = new java.util.ArrayList<String>();
+        var web = new HostProfile(UUID.randomUUID(), "web", "", "10.0.0.1", 22, "root", AuthMethod.AUTO, "",
+                null, null);
+        var db = new HostProfile(UUID.randomUUID(), "db", "", "10.0.0.2", 22, "anna", AuthMethod.AUTO, "",
+                null, null);
+        var tools = new CredentialsPane.KeyTools() {
+            @Override
+            public String suggestedFile() {
+                return "/home/anna/.ssh/id_ed25519";
+            }
+
+            @Override
+            public void generate(Path file, app.tessera.vault.Secret passphrase) {
+                made.add(file + " " + passphrase.reveal());
+            }
+
+            @Override
+            public List<HostProfile> hosts() {
+                return List.of(web, db);
+            }
+
+            @Override
+            public boolean install(UUID host, KeyCredential key) {
+                installed.add(host + " " + key.keyFile());
+                return installed.size() == 1;
+            }
+
+            @Override
+            public void use(UUID host, UUID credential) {
+                used.add(host + " " + credential);
+            }
+        };
+        run(() -> {
+            pane.close();
+            pane = new CredentialsPane(vault, null, _ -> users, "anna", _ -> Optional.empty(), _ -> answer, tools);
+            stage.getScene().setRoot(pane);
+        });
+        visibleList = null;
+        createVault();
+        addPassword("web");
+        select(0);
+        assertTrue(get(() -> pane.lookup("#install-key").isDisabled()), "only keys can be installed");
+
+        press("new-credential");
+        write("credential-name", "chiave");
+        run(() -> this.<String>combo("credential-type").setValue("Chiave privata"));
+        press("generate-key");
+        assertTrue(error().startsWith("Scrivi la passphrase della nuova chiave"), error());
+        assertEquals("/home/anna/.ssh/id_ed25519", get(() -> field("credential-key").getText()));
+        write("credential-passphrase", "frase");
+        press("generate-key");
+        assertTrue(Fx.waitUntil(() -> notice().contains("id_ed25519.pub"), 10_000), notice());
+        assertEquals(List.of("/home/anna/.ssh/id_ed25519 frase"), made);
+        Fx.save(Fx.snapshot(pane), "vault-key-generated");
+        press("save-credential");
+        awaitNode("new-credential");
+        var key = (KeyCredential) vault.credentials().orElseThrow().stream()
+                .filter(item -> item.name().equals("chiave")).findFirst().orElseThrow();
+        assertEquals("anna", key.user());
+
+        run(() -> list().getSelectionModel().select(list().getItems().indexOf(key)));
+        press("install-key");
+        awaitNode("install-host");
+        assertTrue(get(() -> pane.lookup("#confirm-install").isDisabled()), "a host must be chosen");
+        run(() -> this.<HostProfile>combo("install-host").setValue(web));
+        Fx.save(Fx.snapshot(pane), "vault-key-install");
+        press("confirm-install");
+        // The credential is anna, the host root: the key would go to another user.
+        assertTrue(error().contains("root"), error());
+        assertEquals(List.of(), installed);
+
+        run(() -> ((CheckBox) pane.lookup("#install-use")).setSelected(false));
+        press("confirm-install");
+        awaitNode("new-credential");
+        assertTrue(Fx.waitUntil(() -> notice().contains("installata per root@web"), 10_000), notice());
+        assertEquals(List.of(web.id() + " /home/anna/.ssh/id_ed25519"), installed);
+        assertEquals(List.of(), used);
+        assertEquals(key.id(), get(() -> ((Credential) list().getSelectionModel().getSelectedItem()).id()));
+
+        press("install-key");
+        awaitNode("install-host");
+        run(() -> this.<HostProfile>combo("install-host").setValue(db));
+        press("confirm-install");
+        awaitNode("new-credential");
+        assertTrue(Fx.waitUntil(() -> notice().contains("era già"), 10_000), notice());
+        assertTrue(notice().contains("db adesso usa questa credenziale"), notice());
+        assertEquals(List.of(db.id() + " " + key.id()), used);
+    }
+
+    private String notice() {
+        return get(() -> ((Label) pane.lookup("#credential-notice")).getText());
+    }
+
+    @Test
     void rowsDoNotOverlapWhenTheTypeChanges() throws Exception {
         createVault();
         press("new-credential");
