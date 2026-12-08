@@ -1,0 +1,107 @@
+name: Release
+
+# Builds the packages on every system, because jpackage builds only for the one it runs on.
+# A tag v* also publishes them in a GitHub release; a manual run only keeps them as artifacts.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # Git Bash on Windows, so that every step runs the same way.
+    shell: bash
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-24.04
+            tasks: packageDeb packageRpm
+          - name: macos-arm64
+            os: macos-15
+            tasks: packageMac
+          - name: macos-x64
+            os: macos-15-intel
+            tasks: packageMac
+          - name: windows-x64
+            os: windows-2025
+            tasks: packageExe
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the version
+        run: |
+          version=$(sed -n "s/^version = '\(.*\)'$/\1/p" build.gradle)
+          version=${version%-SNAPSHOT}
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::The tag $GITHUB_REF_NAME does not match the version $version in build.gradle"
+            exit 1
+          fi
+
+      - name: Install rpmbuild
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends rpm
+
+      - name: Install WiX
+        if: runner.os == 'Windows'
+        # WiX 7 asks to accept its maintenance fee terms, which jpackage cannot do: stay on 6.
+        run: |
+          dotnet tool install --global wix --version 6.0.2
+          wix extension add --global WixToolset.UI.wixext/6.0.2 WixToolset.Util.wixext/6.0.2
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '27'
+          distribution: temurin
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the packages
+        run: ./gradlew ${{ matrix.tasks }} --no-daemon
+
+      - name: Zip the app
+        if: runner.os == 'macOS'
+        # ditto keeps the links and the permissions inside the app.
+        run: |
+          ditto -c -k --keepParent build/distributions/Tessera.app \
+            "build/distributions/Tessera-$VERSION-${{ matrix.name }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tessera-${{ matrix.name }}
+          path: |
+            build/distributions/*.deb
+            build/distributions/*.rpm
+            build/distributions/*.zip
+            build/distributions/*.exe
+          if-no-files-found: error
+
+  release:
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Tessera ${GITHUB_REF_NAME#v}" --generate-notes
