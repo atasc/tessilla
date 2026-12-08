@@ -145,6 +145,13 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
         sync.setOnChange(() -> { });
     }
 
+    /** Shows the saved settings again, after they changed elsewhere: what was typed is lost. */
+    public void reload() {
+        error.setText("");
+        showConfig();
+        showStatus();
+    }
+
     private void showConfig() {
         var config = sync.config();
         enabled.setSelected(config.map(SyncSettings::enabled).orElse(false));

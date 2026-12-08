@@ -31,6 +31,7 @@ import app.tessera.storage.DocumentsFolder;
 import app.tessera.storage.LastFolder;
 import app.tessera.storage.TextHistory;
 import app.tessera.sync.CloudSync;
+import app.tessera.sync.SyncSettings;
 import app.tessera.sync.SyncStore;
 import app.tessera.terminal.Appearance;
 import app.tessera.terminal.LocalTerminal;
@@ -168,6 +169,7 @@ public final class TesseraApp extends Application {
     private SettingsPane preferencesPane;
     private ColorsPane colorsPane;
     private EditorsPane editorsPane;
+    private CloudPane cloudPane;
     private final List<MainWindow> mainWindows = new ArrayList<>();
     private final LastFolder lastFolder = new LastFolder(LastFolder.defaultFile());
     private final FileTools fileTools = new FileTools(
@@ -489,6 +491,7 @@ public final class TesseraApp extends Application {
         preferencesPane = preferences;
         colorsPane = colors;
         editorsPane = editors;
+        cloudPane = cloud;
         settingsTabs = new SettingsTabs(preferences, colors, editors, credentials, backup, cloud);
         settingsTabs.addAssistants(assistantsPane);
         settingsTabs.addPlugins(new PluginsPane(plugins.plugins(), pluginManager(), () -> choosePlugin(window),
@@ -509,6 +512,7 @@ public final class TesseraApp extends Application {
             preferencesPane = null;
             colorsPane = null;
             editorsPane = null;
+            cloudPane = null;
         });
         prepare(window);
         window.show();
@@ -560,6 +564,19 @@ public final class TesseraApp extends Application {
         public void hostsChanged() {
             if (hostsPane != null) {
                 hostsPane.reload();
+            }
+        }
+
+        @Override
+        public Optional<SyncSettings> sync() throws IOException {
+            return cloudSync.saved();
+        }
+
+        @Override
+        public void applySync(SyncSettings imported) throws IOException {
+            cloudSync.configure(imported);
+            if (cloudPane != null) {
+                cloudPane.reload();
             }
         }
     }
