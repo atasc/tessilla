@@ -7,6 +7,7 @@ import app.tessera.settings.Settings;
 import app.tessera.settings.Shortcut;
 import app.tessera.settings.Theme;
 import app.tessera.ssh.AuthMethod;
+import app.tessera.sync.SyncSettings;
 import app.tessera.vault.Credential;
 import app.tessera.vault.Credential.KeyCredential;
 import app.tessera.vault.Credential.PasswordCredential;
@@ -42,13 +43,15 @@ class BackupTest {
     private static final String PASSWORD = "password-principale";
     private static final String OTHER_PASSWORD = "un'altra-password";
     private static final String SECRET = "SEGRETO-di-prova";
-    private static final Parts ALL = new Parts(true, true, true);
+    private static final Parts ALL = new Parts(true, true, true, true);
 
     private final Credential login = new PasswordCredential(UUID.randomUUID(), "web", "anna", new Secret(SECRET));
     private final Credential key =
             new KeyCredential(UUID.randomUUID(), "Chiave", "root", "~/.ssh/chiave", new Secret(SECRET + "2"));
     private final HostProfile bastion = host(UUID.randomUUID(), "bastion", null, null);
     private final HostProfile web = host(UUID.randomUUID(), "web", bastion.id(), login.id());
+    private final SyncSettings sync = new SyncSettings(true, "https://dav.example.test/remote.php", "/Tessera",
+            login.id(), 120);
 
     @TempDir
     Path directory;
@@ -79,6 +82,7 @@ class BackupTest {
         shortcuts.remove(Command.COPY);
         shortcuts.put(Command.HOSTS, Shortcut.parse("Alt+F2"));
         data.apply(new Settings("", 20, 7, false, Theme.DARK, shortcuts));
+        data.applySync(sync);
     }
 
     @Test
@@ -89,6 +93,8 @@ class BackupTest {
         assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
         var text = Files.readString(file);
         assertTrue(text.contains("bastion.test"));
+        assertTrue(text.contains("dav.example.test"));
+        assertTrue(text.contains("\"version\" : 2"), text);
         for (var secret : List.of(SECRET, PASSWORD)) {
             assertFalse(text.contains(secret));
             assertFalse(text.contains(Base64.getEncoder().withoutPadding().encodeToString(secret.getBytes(UTF_8))));
@@ -99,8 +105,10 @@ class BackupTest {
         assertEquals(2, other.importCredentials(backup, PASSWORD, false));
         assertEquals(2, other.importHosts(backup, false));
         other.importSettings(backup);
+        other.importSync(backup);
 
         assertEquals(data.settings(), new TestData(directory.resolve("to")).settings());
+        assertEquals(Optional.of(sync), new TestData(directory.resolve("to")).sync());
         assertEquals(data.hosts().hosts(), new TestData(directory.resolve("to")).hosts().hosts());
         assertEquals(1, otherData.hostChanges);
         otherVault.lock();
@@ -150,7 +158,7 @@ class BackupTest {
         otherVault.lock();
         assertThrows(IllegalArgumentException.class, () -> other.check(backup, ALL, false));
         assertThrows(IOException.class, () -> other.importCredentials(backup, PASSWORD, false));
-        other.check(backup, new Parts(true, true, false), false);
+        other.check(backup, new Parts(true, true, false, true), false);
     }
 
     /** Here the saved bastion needs a jump host, so the host in the backup would need two. */
@@ -174,21 +182,48 @@ class BackupTest {
         var broken = Files.writeString(directory.resolve("to/settings.json"), "{");
         assertThrows(IOException.class, () -> other.check(backup, ALL, false));
         assertThrows(IOException.class, () -> other.create(ALL));
-        other.check(backup, new Parts(false, true, true), false);
+        other.check(backup, new Parts(false, true, true, true), false);
         assertEquals("{", Files.readString(broken));
     }
 
     @Test
+    void refusesToReplaceASyncThatIsNotValid() throws Exception {
+        var backup = service.create(ALL);
+        Files.createDirectories(directory.resolve("to"));
+        var broken = Files.writeString(directory.resolve("to/sync.json"), "{");
+        assertThrows(IOException.class, () -> other.check(backup, ALL, false));
+        assertThrows(IOException.class, () -> other.importSync(backup));
+        other.check(backup, new Parts(true, true, true, false), false);
+        assertEquals("{", Files.readString(broken));
+        assertFalse(other.hasSync());
+        assertTrue(service.hasSync());
+    }
+
+    /** The versions before the synchronization refuse unknown parts, so without it nothing changes. */
+    @Test
+    void withoutTheSyncTheVersionsBeforeCanStillReadIt() throws Exception {
+        service.create(new Parts(true, true, true, false)).save(file);
+        var text = Files.readString(file);
+        assertTrue(text.contains("\"version\" : 1"), text);
+        assertFalse(text.contains("sync"), text);
+        assertEquals(Optional.empty(), Backup.load(file).sync());
+    }
+
+    @Test
     void exportsOnlyTheChosenParts() throws Exception {
-        service.create(new Parts(false, true, false)).save(file);
+        service.create(new Parts(false, true, false, false)).save(file);
         var backup = Backup.load(file);
         assertEquals(Optional.empty(), backup.settings());
         assertEquals(data.hosts().hosts(), backup.hosts().orElseThrow());
         assertEquals(Optional.empty(), backup.vault());
-        assertThrows(IllegalArgumentException.class, () -> service.create(new Parts(false, false, false)));
-        assertThrows(IllegalArgumentException.class, () -> other.create(new Parts(false, false, true)));
+        assertEquals(Optional.empty(), backup.sync());
+        assertEquals(Optional.of(sync), service.create(new Parts(false, false, false, true)).sync());
+        assertThrows(IllegalArgumentException.class, () -> service.create(new Parts(false, false, false, false)));
+        assertThrows(IllegalArgumentException.class, () -> other.create(new Parts(false, false, true, false)));
+        // Nothing to synchronize there, so nothing to export.
+        assertThrows(IllegalArgumentException.class, () -> other.create(new Parts(false, false, false, true)));
         assertThrows(IllegalArgumentException.class,
-                () -> other.check(backup, new Parts(false, false, false), false));
+                () -> other.check(backup, new Parts(false, false, false, false), false));
     }
 
     @Test
@@ -207,7 +242,11 @@ class BackupTest {
             "", "null", "[]", "{", "{}",
             "{\"type\":\"altro\",\"version\":1}",
             "{\"type\":\"tessera-backup\",\"version\":1}",
-            "{\"type\":\"tessera-backup\",\"version\":2,\"hosts\":{\"version\":1,\"hosts\":[]}}",
+            "{\"type\":\"tessera-backup\",\"version\":3,\"hosts\":{\"version\":1,\"hosts\":[]}}",
+            "{\"type\":\"tessera-backup\",\"version\":2,\"sync\":{\"version\":1}}",
+            "{\"type\":\"tessera-backup\",\"version\":2,\"sync\":{\"version\":1,\"enabled\":true,"
+                    + "\"url\":\"http://dav.example.test\",\"folder\":\"\",\"credential\":"
+                    + "\"7d8f8a52-35a4-4f1c-9a3e-2d6b1f0c9e11\",\"intervalSeconds\":60}}",
             "{\"type\":\"tessera-backup\",\"version\":1,\"hosts\":{\"version\":9,\"hosts\":[]}}",
             "{\"type\":\"tessera-backup\",\"version\":1,\"hosts\":[]}",
             "{\"type\":\"tessera-backup\",\"version\":1,\"settings\":{}}",

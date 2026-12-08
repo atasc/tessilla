@@ -2,6 +2,7 @@ package app.tessera.backup;
 
 import app.tessera.profile.ProfileStore;
 import app.tessera.settings.Settings;
+import app.tessera.sync.SyncSettings;
 import app.tessera.vault.Vault;
 
 import java.io.IOException;
@@ -29,10 +30,16 @@ public final class BackupService {
 
         /** Called after the hosts change. */
         void hostsChanged();
+
+        /** Where the preferences are synchronized, if anywhere. Fails if their file is not valid. */
+        Optional<SyncSettings> sync() throws IOException;
+
+        /** Saves and applies the synchronization, in place of the current one. */
+        void applySync(SyncSettings sync) throws IOException;
     }
 
     /** The parts to export or import. */
-    public record Parts(boolean settings, boolean hosts, boolean credentials) {
+    public record Parts(boolean settings, boolean hosts, boolean credentials, boolean sync) {
     }
 
     private final Data data;
@@ -47,7 +54,8 @@ public final class BackupService {
         var backup = new Backup(
                 parts.settings() ? Optional.of(data.settings()) : Optional.empty(),
                 parts.hosts() ? Optional.of(data.hosts().hosts()) : Optional.empty(),
-                parts.credentials() ? vault.copy() : Optional.empty());
+                parts.credentials() ? vault.copy() : Optional.empty(),
+                parts.sync() ? data.sync() : Optional.empty());
         if (backup.isEmpty()) {
             throw new IllegalArgumentException(tr("backupService.nothingToExport"));
         }
@@ -56,7 +64,7 @@ public final class BackupService {
 
     /** Fails if the chosen parts cannot be imported, for every reason that can be known before starting. */
     public void check(Backup backup, Parts parts, boolean replace) throws IOException {
-        if (!parts.settings() && !parts.hosts() && !parts.credentials()) {
+        if (!parts.settings() && !parts.hosts() && !parts.credentials() && !parts.sync()) {
             throw new IllegalArgumentException(tr("backupService.nothingToImport"));
         }
         if (parts.credentials() && vault.state() == Vault.State.LOCKED) {
@@ -68,6 +76,10 @@ public final class BackupService {
         }
         if (parts.hosts()) {
             data.hosts().checkMerge(backup.hosts().orElseThrow(), replace);
+        }
+        if (parts.sync()) {
+            // As for the preferences: a file that is not valid is not replaced.
+            data.sync();
         }
     }
 
@@ -90,5 +102,20 @@ public final class BackupService {
 
     public void importSettings(Backup backup) throws IOException {
         data.apply(backup.settings().orElseThrow());
+    }
+
+    /** Replaces the synchronization. It needs its credential: import the vault first. */
+    public void importSync(Backup backup) throws IOException {
+        data.applySync(backup.sync().orElseThrow());
+    }
+
+    /** Whether there is a synchronization to export. */
+    public boolean hasSync() {
+        try {
+            return data.sync().isPresent();
+        } catch (IOException _) {
+            // Exporting it would fail: the Cloud tab says why.
+            return false;
+        }
     }
 }
