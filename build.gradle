@@ -29,7 +29,7 @@ def junitVersion = providers.gradleProperty('junitVersion').get()
 
 // JavaFX and GhosttyFX select native artifacts through Maven profiles, which Gradle ignores.
 // The platform of the machine that runs Gradle is chosen, so that "run" works on Linux, macOS and Windows.
-// The Debian package is built on Linux x86_64. GhosttyFX has no Windows build for ARM.
+// The Linux packages are built on Linux x86_64. GhosttyFX has no Windows build for ARM.
 def os = org.gradle.internal.os.OperatingSystem.current()
 def arm = System.getProperty('os.arch') in ['aarch64', 'arm64']
 def javafxPlatform = os.macOsX ? (arm ? 'mac-aarch64' : 'mac')
@@ -238,7 +238,7 @@ tasks.register('ideArguments') {
     }
 }
 
-// --- Debian package ---
+// --- Linux packages ---
 
 def licensesDirectory = layout.buildDirectory.dir('package/licenses')
 def packageInput = layout.buildDirectory.dir('package/input')
@@ -357,7 +357,7 @@ def collectLicenses = tasks.register('collectLicenses', CollectLicenses) {
 }
 
 def preparePackage = tasks.register('preparePackage', Sync) {
-    description = 'Puts together the files of the Debian package and of the macOS app.'
+    description = 'Puts together the files of the packages.'
     into(packageInput)
     from(tasks.named('jar'))
     from(configurations.runtimeClasspath)
@@ -365,6 +365,16 @@ def preparePackage = tasks.register('preparePackage', Sync) {
     from(configurations.javafx) { into('javafx') }
     from('LICENSE', 'NOTICE')
     from(collectLicenses) { into('licenses') }
+}
+
+/** Options of jpackage shared by the Debian and the RPM package. */
+def linuxPackageOptions = { String type ->
+    jpackageOptions(type, 'tessera', file('packaging/tessera.png').path) + [
+        '--license-file', file('LICENSE').path,
+        '--about-url', 'https://github.com/atasc/tessera',
+        '--linux-app-category', 'utils', '--linux-menu-group', 'System;TerminalEmulator;', '--linux-shortcut',
+        '--resource-dir', file('packaging/jpackage').path,
+    ]
 }
 
 tasks.register('packageDeb', Exec) {
@@ -375,14 +385,26 @@ tasks.register('packageDeb', Exec) {
     dependsOn(preparePackage)
     def destination = layout.buildDirectory.dir('distributions').get().asFile
     doFirst { destination.mkdirs() }
-    commandLine(jpackageOptions('deb', 'tessera', file('packaging/tessera.png').path) + [
-        '--license-file', file('LICENSE').path,
-        '--about-url', 'https://github.com/atasc/tessera',
+    commandLine(linuxPackageOptions('deb') + [
         '--linux-deb-maintainer', 'atasc@users.noreply.github.com',
-        '--linux-app-category', 'utils', '--linux-menu-group', 'System;TerminalEmulator;', '--linux-shortcut',
-        '--resource-dir', file('packaging/jpackage').path,
         // jpackage cannot see what the native libraries inside the JARs need. GTK brings the others.
         '--linux-package-deps', 'libgtk-3-0t64 | libgtk-3-0, libgl1, libxxf86vm1, libfontconfig1',
+        '--dest', destination.path,
+    ])
+}
+
+tasks.register('packageRpm', Exec) {
+    group = 'distribution'
+    description = 'Builds the RPM package, which needs rpmbuild. Use -PruntimeJdk=/path to choose the JDK 27 to bundle.'
+    onlyIf('Linux only') { org.gradle.internal.os.OperatingSystem.current().linux }
+    dependsOn(preparePackage)
+    def destination = layout.buildDirectory.dir('distributions').get().asFile
+    doFirst { destination.mkdirs() }
+    commandLine(linuxPackageOptions('rpm') + [
+        '--linux-rpm-license-type', 'Apache-2.0',
+        // The same libraries as the Debian package, named by the files they provide,
+        // so that Fedora and openSUSE, which name their packages differently, both find them.
+        '--linux-package-deps', 'libgtk-3.so.0()(64bit), libGL.so.1()(64bit), libXxf86vm.so.1()(64bit), libfontconfig.so.1()(64bit)',
         '--dest', destination.path,
     ])
 }
