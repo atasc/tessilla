@@ -6,7 +6,10 @@ import app.tessera.settings.Settings;
 import app.tessera.settings.SettingsStore;
 import app.tessera.storage.JsonStateFile;
 import app.tessera.storage.PrivateFile;
+import app.tessera.sync.SyncSettings;
+import app.tessera.sync.SyncStore;
 import app.tessera.vault.Vault;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -21,25 +24,31 @@ import static app.tessera.i18n.Texts.tr;
 
 /**
  * Data of Tessera in a single file. Each part is optional and has the same format as its own file:
- * preferences and hosts are readable, the vault stays encrypted with its master password.
+ * preferences, hosts and synchronization are readable, the vault stays encrypted with its master password.
  *
  * @param vault the encrypted file of the vault
+ * @param sync  where the preferences are synchronized; the password is in the vault
  */
-public record Backup(Optional<Settings> settings, Optional<List<HostProfile>> hosts, Optional<byte[]> vault) {
+public record Backup(Optional<Settings> settings, Optional<List<HostProfile>> hosts, Optional<byte[]> vault,
+                     Optional<SyncSettings> sync) {
 
     public static final String EXTENSION = ".tessera-backup";
 
     private static final String TYPE = "tessera-backup";
+    /** Without synchronization, which came later, a backup stays readable by the versions before it. */
     private static final int VERSION = 1;
+    private static final int VERSION_WITH_SYNC = 2;
     private static final int MAX_BYTES = 32 * 1024 * 1024;
 
     private static final JsonMapper JSON = JsonStateFile.JSON;
 
-    private record Contents(String type, int version, JsonNode settings, JsonNode hosts, JsonNode vault) {
+    /** The versions before the synchronization refuse unknown parts: it is written only when present. */
+    private record Contents(String type, int version, JsonNode settings, JsonNode hosts, JsonNode vault,
+                            @JsonInclude(JsonInclude.Include.NON_NULL) JsonNode sync) {
     }
 
     public boolean isEmpty() {
-        return settings.isEmpty() && hosts.isEmpty() && vault.isEmpty();
+        return settings.isEmpty() && hosts.isEmpty() && vault.isEmpty() && sync.isEmpty();
     }
 
     /** Saves a file that only its owner can read. Replaces only other backups, never different files. */
@@ -51,10 +60,11 @@ public record Backup(Optional<Settings> settings, Optional<List<HostProfile>> ho
                 throw new IOException(tr("backup.notReplaced", file), e);
             }
         }
-        var bytes = JSON.writeValueAsBytes(new Contents(TYPE, VERSION,
+        var bytes = JSON.writeValueAsBytes(new Contents(TYPE, sync.isPresent() ? VERSION_WITH_SYNC : VERSION,
                 settings.map(SettingsStore::format).map(JSON::readTree).orElse(null),
                 hosts.map(ProfileStore::format).map(JSON::readTree).orElse(null),
-                vault.map(JSON::readTree).orElse(null)));
+                vault.map(JSON::readTree).orElse(null),
+                sync.map(SyncStore::format).map(JSON::readTree).orElse(null)));
         if (bytes.length > MAX_BYTES) {
             throw new IOException(tr("backup.tooLarge"));
         }
@@ -82,19 +92,21 @@ public record Backup(Optional<Settings> settings, Optional<List<HostProfile>> ho
         if (contents == null || !TYPE.equals(contents.type())) {
             throw new IOException(tr("backup.notBackup", file));
         }
-        if (contents.version() != VERSION) {
+        if (contents.version() != VERSION && contents.version() != VERSION_WITH_SYNC) {
             throw new IOException(tr("backup.version", file));
         }
         var settings = part(contents.settings());
         var hosts = part(contents.hosts());
         var vault = part(contents.vault());
+        var sync = part(contents.sync());
         if (vault.isPresent()) {
             Vault.checkCopy(vault.get());
         }
         var backup = new Backup(
                 settings.isPresent() ? Optional.of(SettingsStore.parse(settings.get(), file)) : Optional.empty(),
                 hosts.isPresent() ? Optional.of(ProfileStore.parse(hosts.get(), file)) : Optional.empty(),
-                vault);
+                vault,
+                sync.isPresent() ? Optional.of(SyncStore.parse(sync.get(), file)) : Optional.empty());
         if (backup.isEmpty()) {
             throw new IOException(tr("backup.empty", file));
         }

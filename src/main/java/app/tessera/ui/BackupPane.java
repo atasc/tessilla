@@ -78,16 +78,20 @@ public final class BackupPane extends BorderPane implements AutoCloseable {
         var settings = choice(tr("backupPane.settings"), "export-settings");
         var hosts = choice(tr("backupPane.hosts"), "export-hosts");
         var credentials = choice(tr("backupPane.vault"), "export-credentials");
+        var sync = choice(tr("backupPane.sync"), "export-sync");
         settings.setSelected(true);
         hosts.setSelected(true);
         credentials.setSelected(vault.state() != Vault.State.MISSING);
+        boolean hasSync = service.hasSync();
+        sync.setSelected(hasSync);
+        sync.setDisable(!hasSync);
         show(() -> credentials.setDisable(vault.state() == Vault.State.MISSING), () -> { },
                 title(tr("backupPane.export")),
                 wrapped(tr("backupPane.exportHelp")),
-                settings, hosts, credentials,
+                settings, hosts, credentials, sync,
                 wrapped(tr("backupPane.exportWarning")),
                 buttons(button(tr("backupPane.exportButton"), "export-button", () -> export(new Parts(
-                        settings.isSelected(), hosts.isSelected(), isChosen(credentials))))),
+                        settings.isSelected(), hosts.isSelected(), isChosen(credentials), isChosen(sync))))),
                 title(tr("common.import")),
                 wrapped(tr("backupPane.importHelp")),
                 buttons(button(tr("backupPane.choose"), "import-button",
@@ -128,6 +132,9 @@ public final class BackupPane extends BorderPane implements AutoCloseable {
         hosts.setSelected(backup.hosts().isPresent());
         hosts.setDisable(backup.hosts().isEmpty());
         credentials.setSelected(backup.vault().isPresent());
+        var sync = choice(tr("backupPane.replaceSync"), "import-sync");
+        sync.setSelected(backup.sync().isPresent());
+        sync.setDisable(backup.sync().isEmpty());
         var vaultNote = wrapped("");
         vaultNote.setId("import-vault-note");
         var password = new PasswordField();
@@ -152,13 +159,14 @@ public final class BackupPane extends BorderPane implements AutoCloseable {
         var start = button(tr("common.import"), "import-start", () -> {
             var text = password.getText();
             password.clear();
-            startImport(backup, new Parts(isChosen(settings), isChosen(hosts), isChosen(credentials)), text,
-                    replace.isSelected());
+            startImport(backup, new Parts(isChosen(settings), isChosen(hosts), isChosen(credentials),
+                    isChosen(sync)), text, replace.isSelected());
         });
         show(refresh, password::clear,
                 title(tr("backupPane.importTitle")), wrapped(file.toString()),
-                settings, hosts, credentials, vaultNote, passwordLabel, password, replace,
+                settings, hosts, sync, credentials, vaultNote, passwordLabel, password, replace,
                 wrapped(tr("backupPane.replaceHelp")),
+                wrapped(tr(backup.sync().isPresent() ? "backupPane.syncHelp" : "backupPane.noSync")),
                 wrapped(tr("backupPane.trustWarning")),
                 buttons(cancel, start));
     }
@@ -209,6 +217,11 @@ public final class BackupPane extends BorderPane implements AutoCloseable {
             if (parts.settings()) {
                 service.importSettings(backup);
                 done.add(tr("backupPane.doneSettings"));
+            }
+            // After the credentials, which it uses.
+            if (parts.sync()) {
+                service.importSync(backup);
+                done.add(tr("backupPane.doneSync"));
             }
         } catch (IOException | IllegalArgumentException e) {
             showError(done.isEmpty() ? tr("backupPane.notImported", e.getMessage())

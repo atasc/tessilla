@@ -110,6 +110,11 @@ public final class CloudSync implements AutoCloseable {
         return config;
     }
 
+    /** What is saved, read again: unlike {@link #config}, fails if the file is not valid. */
+    public Optional<SyncSettings> saved() throws IOException {
+        return store.load();
+    }
+
     public Status status() {
         return status;
     }
