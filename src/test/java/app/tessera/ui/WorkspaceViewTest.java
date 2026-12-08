@@ -932,6 +932,43 @@ class WorkspaceViewTest {
         assertEquals(0, occurrences(pane, "segreto-inventato"));
     }
 
+    /** As the sign-in to Claude, opened by a button of the side panel: the code pasted goes to the tab. */
+    @Test
+    void aTabOpenedFromTheSidePanelCanTakeTheKeyboard() throws Exception {
+        awaitSessions(1);
+        var button = Fx.call(() -> {
+            var signIn = new Button("Accedi");
+            view.setSidePanel(signIn);
+            return signIn;
+        });
+        // The split pane adds the panel to the scene at the next layout.
+        assertTrue(Fx.waitUntil(() -> {
+            try {
+                return Fx.call(() -> {
+                    button.requestFocus();
+                    return stage.getScene().getFocusOwner() == button;
+                });
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }, 15_000), "the button never had the keyboard");
+        TerminalSession.Factory factory = (columns, rows, _) -> openShell(columns, rows);
+        var opened = Fx.call(() -> view.openTab(factory));
+        awaitSessions(2);
+        Thread.sleep(500);
+        // A tab opened by itself leaves the side panel alone.
+        assertTrue(Fx.call(() -> stage.getScene().getFocusOwner() == button),
+                "keyboard focus: " + Fx.call(() -> stage.getScene().getFocusOwner()));
+
+        run(() -> view.focusTab(opened));
+        var pane = focused();
+        assertEquals(opened, tabOf(pane));
+        assertFocused(pane);
+        setClipboard("codice-incollato");
+        key(KeyCode.V, true, true, false);
+        assertTrue(Fx.waitUntil(() -> occurrences(pane, "codice-incollato") == 1, 15_000), "the paste went nowhere");
+    }
+
     private TerminalView terminalOf(PaneId pane) {
         return view.frame(pane).terminal().view();
     }
