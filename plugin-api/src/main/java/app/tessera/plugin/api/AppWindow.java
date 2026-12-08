@@ -23,7 +23,7 @@ public interface AppWindow {
     /** The title of the terminal the user is looking at, if any. */
     Optional<String> focusedTitle();
 
-    /** Opens a tab with a program, and selects it. */
+    /** Opens a tab with a program, selects it and gives it the keyboard, even from the side panel. */
     Tab openTab(Program program);
 
     /** Runs when the window closes, on the JavaFX thread. */
