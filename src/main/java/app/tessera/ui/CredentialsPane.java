@@ -3,7 +3,9 @@ package app.tessera.ui;
 import app.tessera.profile.HostProfile;
 import app.tessera.profile.ProfileStore;
 import app.tessera.vault.Credential;
+import app.tessera.vault.Credential.KeyCredential;
 import app.tessera.vault.QuickUnlock;
+import app.tessera.vault.Secret;
 import app.tessera.vault.Vault;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
@@ -11,12 +13,14 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.MouseButton;
+import javafx.util.StringConverter;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -27,6 +31,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -51,6 +56,29 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
         List<HostProfile> usersOf(UUID credential) throws IOException;
     }
 
+    /** Makes key pairs, and adds them to the keys that the saved hosts accept. */
+    public interface KeyTools {
+
+        /** Where a new key goes when the form does not say: a free name in the usual folder. */
+        String suggestedFile();
+
+        /** Makes a key pair, and replaces nothing. It can take a second: call it on a background thread. */
+        void generate(Path file, Secret passphrase) throws IOException;
+
+        List<HostProfile> hosts() throws IOException;
+
+        /**
+         * Connects to a saved host as it is now, which may ask the user, and adds the public key of the
+         * credential for the user it logs in as. Call it on a background thread.
+         *
+         * @return false if the host had the key already
+         */
+        boolean install(UUID host, KeyCredential key) throws IOException;
+
+        /** Makes the host log in with the credential from now on. */
+        void use(UUID host, UUID credential) throws IOException;
+    }
+
     private interface Action {
         void run() throws IOException;
     }
@@ -60,6 +88,8 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
     private final String defaultUser;
     private final Function<String, Optional<Path>> keyChooser;
     private final Predicate<String> confirmation;
+    /** Null to leave out the keys. */
+    private final KeyTools keys;
     private final Vault.Subscription subscription;
     /** Null without the fingerprint. */
     private final QuickUnlock quick;
@@ -69,6 +99,8 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
 
     private final ListView<Credential> list = new ListView<>();
     private final Label error = new Label();
+    /** What an action that ended well did. */
+    private final Label notice = new Label();
     private final Node listPage;
 
     private Vault.State shown;
@@ -85,7 +117,15 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
     public CredentialsPane(Vault vault, QuickUnlock quick, HostLookup hosts, String defaultUser,
                            Function<String, Optional<Path>> keyChooser,
                            Predicate<String> confirmation) {
+        this(vault, quick, hosts, defaultUser, keyChooser, confirmation, null);
+    }
+
+    /** @param keys makes keys and installs them on the hosts; null to leave that out */
+    public CredentialsPane(Vault vault, QuickUnlock quick, HostLookup hosts, String defaultUser,
+                           Function<String, Optional<Path>> keyChooser,
+                           Predicate<String> confirmation, KeyTools keys) {
         this.vault = vault;
+        this.keys = keys;
         this.quick = quick;
         this.hosts = hosts;
         this.defaultUser = defaultUser;
@@ -108,9 +148,11 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
 
         error.setId("credential-error");
         Messages.message(error, Messages.Kind.ERROR);
+        notice.setId("credential-notice");
+        Messages.message(notice, Messages.Kind.SUCCESS);
         getStyleClass().add("hosts-pane");
         getStylesheets().add(HostsPane.class.getResource("hosts.css").toExternalForm());
-        setBottom(error);
+        setBottom(new VBox(4, notice, error));
         subscription = vault.onChange(() -> Platform.runLater(this::refresh));
         refresh();
         offerQuickUnlock();
@@ -166,6 +208,7 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
         clearPage.run();
         clearPage = clear;
         error.setText("");
+        notice.setText("");
         setCenter(page);
     }
 
@@ -246,9 +289,21 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
         edit.disableProperty().bind(none);
         duplicate.disableProperty().bind(none);
         delete.disableProperty().bind(none);
+        var actions = new HBox(8, button(tr("credentialsPane.new"), "new-credential", () -> showEditor(null)),
+                edit, duplicate, delete);
+        if (keys != null) {
+            var install = button(tr("credentialsPane.install"), "install-key", () -> {
+                if (selected() instanceof KeyCredential key) {
+                    showInstall(key);
+                }
+            });
+            install.setTooltip(new Tooltip(tr("credentialsPane.installHelp")));
+            install.disableProperty().bind(list.getSelectionModel().selectedItemProperty()
+                    .map(item -> !(item instanceof KeyCredential)).orElse(true));
+            actions.getChildren().add(install);
+        }
         return page(title(tr("credentialsPane.title")), list, quickChoice,
-                new HBox(8, button(tr("credentialsPane.new"), "new-credential", () -> showEditor(null)),
-                        edit, duplicate, delete, spacer(),
+                new HBox(8, actions, spacer(),
                         button(tr("credentialsPane.changePasswordMenu"), "change-password", this::showPasswordChange),
                         button(tr("credentialsPane.lock"), "lock-vault", vault::lock)));
     }
@@ -288,7 +343,8 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
         var previous = selectedId();
         var copyName = copy ? ProfileStore.copyName(credential.name(),
                 vault.credentials().orElse(List.of()).stream().map(Credential::name).toList()) : null;
-        var editor = new CredentialEditor(credential, copyName, defaultUser, keyChooser);
+        var editor = new CredentialEditor(credential, copyName, defaultUser, keyChooser,
+                keys == null ? null : this::generate);
         var save = button(tr("common.save"), "save-credential", () -> attempt(() -> {
             var changed = editor.toCredential();
             vault.save(changed);
@@ -300,6 +356,89 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
                 wrap(new Label(tr("credentialsPane.keyHelp"))),
                 buttons(cancelButton(previous), save)), editor::clear);
         editor.focusFirst();
+    }
+
+    /** Makes the key pair that the form describes, and tells where it is. */
+    private void generate(CredentialEditor editor) {
+        CredentialEditor.NewKey wanted;
+        try {
+            error.setText("");
+            notice.setText("");
+            wanted = editor.newKey(keys.suggestedFile());
+        } catch (IllegalArgumentException e) {
+            showError(e);
+            return;
+        }
+        runSlowly(() -> keys.generate(wanted.file(), wanted.passphrase()),
+                () -> notice.setText(tr("credentialsPane.generated", wanted.file() + ".pub")));
+    }
+
+    /** Adds the public key of the credential to the keys that a host accepts. */
+    private void showInstall(KeyCredential key) {
+        List<HostProfile> all;
+        try {
+            all = keys.hosts().stream()
+                    .sorted(Comparator.comparing(HostProfile::name, String.CASE_INSENSITIVE_ORDER)).toList();
+        } catch (IOException e) {
+            showError(e);
+            return;
+        }
+        var host = new ComboBox<HostProfile>();
+        host.setId("install-host");
+        host.getItems().setAll(all);
+        host.setMaxWidth(Double.MAX_VALUE);
+        host.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(HostProfile profile) {
+                return profile == null ? "" : profile.name() + "   " + loginOf(profile) + "@" + profile.host();
+            }
+
+            @Override
+            public HostProfile fromString(String text) {
+                return null;
+            }
+        });
+        var use = new CheckBox(tr("credentialsPane.useOnHost"));
+        use.setId("install-use");
+        use.setSelected(true);
+        use.setWrapText(true);
+        var install = button(tr("credentialsPane.installButton"), "confirm-install", () -> {
+            var chosen = host.getValue();
+            boolean useIt = use.isSelected();
+            var login = loginOf(chosen);
+            if (useIt && !login.equals(key.user())) {
+                showError(new IllegalArgumentException(
+                        tr("credentialsPane.otherUser", key.user(), chosen.name(), login)));
+                return;
+            }
+            var added = new boolean[1];
+            runSlowly(() -> added[0] = keys.install(chosen.id(), key), () -> attempt(() -> {
+                if (useIt) {
+                    keys.use(chosen.id(), key.id());
+                }
+                showList(key.id());
+                notice.setText(tr(added[0] ? "credentialsPane.installed" : "credentialsPane.alreadyInstalled",
+                        key.keyFile(), login + "@" + chosen.name())
+                        + (useIt ? " " + tr("credentialsPane.nowUsed", chosen.name()) : ""));
+            }));
+        });
+        install.setDefaultButton(true);
+        install.disableProperty().bind(host.valueProperty().isNull());
+        showPage(page(title(tr("credentialsPane.installTitle", key.name())),
+                wrap(new Label(tr("credentialsPane.installExplained", key.keyFile()))),
+                new Label(tr("credentialsPane.installHost")), host, use,
+                buttons(cancelButton(key.id()), install)), () -> { });
+        host.requestFocus();
+    }
+
+    /** The user that a saved host logs in as. */
+    private String loginOf(HostProfile profile) {
+        if (profile.credential() == null) {
+            return profile.user();
+        }
+        return vault.credentials().orElse(List.of()).stream()
+                .filter(saved -> saved.id().equals(profile.credential())).map(Credential::user)
+                .findFirst().orElse(profile.user());
     }
 
     private void showPasswordChange() {
@@ -349,6 +488,7 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
 
     private void attempt(Action action) {
         error.setText("");
+        notice.setText("");
         try {
             action.run();
         } catch (IllegalArgumentException | IOException e) {

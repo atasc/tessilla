@@ -27,6 +27,8 @@ import app.tessera.settings.Settings;
 import app.tessera.settings.SettingsStore;
 import app.tessera.settings.TerminalColors;
 import app.tessera.ssh.SshEnvironment;
+import app.tessera.ssh.SshKeys;
+import app.tessera.ssh.SshSession;
 import app.tessera.storage.DocumentsFolder;
 import app.tessera.storage.LastFolder;
 import app.tessera.storage.TextHistory;
@@ -69,8 +71,10 @@ import app.tessera.ui.WindowPrompts;
 import app.tessera.ui.Windows;
 import app.tessera.ui.WorkspaceView;
 import app.tessera.vault.AutoLock;
+import app.tessera.vault.Credential;
 import app.tessera.vault.Fprintd;
 import app.tessera.vault.QuickUnlock;
+import app.tessera.vault.Secret;
 import app.tessera.vault.Vault;
 import app.tessera.workspace.LayoutStore;
 import app.tessera.workspace.SavedWorkspace;
@@ -97,6 +101,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.InstantSource;
@@ -481,7 +486,7 @@ public final class TesseraApp extends Application {
         var credentials = new CredentialsPane(vault, quickUnlock,
                 id -> ProfileStore.open(ProfileStore.defaultFile()).usersOf(id),
                 System.getProperty("user.name"), current -> chooseKey(window, current),
-                question -> confirm(window, question, tr("common.delete")));
+                question -> confirm(window, question, tr("common.delete")), new KeyInstaller(window));
         var backup = new BackupPane(new BackupService(new AppData(), vault), vault,
                 name -> chooseBackupTarget(window, name), () -> chooseBackup(window));
         var cloud = new CloudPane(cloudSync, vault, () -> showCredentials(owner),
@@ -754,6 +759,56 @@ public final class TesseraApp extends Application {
                     .map(HostProfile::name).findFirst();
         } catch (IllegalArgumentException | IOException _) {
             return Optional.empty();
+        }
+    }
+
+    /** Makes keys on this computer, and installs them with the same hosts and connections as the terminals. */
+    private final class KeyInstaller implements CredentialsPane.KeyTools {
+
+        private final UserPrompts prompts;
+
+        private KeyInstaller(Stage window) {
+            prompts = new WindowPrompts(() -> window, themes::install, "");
+        }
+
+        @Override
+        public String suggestedFile() {
+            return SshKeys.suggestedFile(UserDirectories.home());
+        }
+
+        @Override
+        public void generate(Path file, Secret passphrase) throws IOException {
+            String computer;
+            try {
+                computer = InetAddress.getLocalHost().getHostName();
+            } catch (IOException _) {
+                computer = "tessera";
+            }
+            // As ssh-keygen does, so that the servers show whose key it is.
+            SshKeys.generate(file, passphrase, System.getProperty("user.name") + "@" + computer);
+        }
+
+        @Override
+        public List<HostProfile> hosts() throws IOException {
+            return sessions.hosts();
+        }
+
+        @Override
+        public boolean install(UUID host, Credential.KeyCredential key) throws IOException {
+            var publicKey = SshKeys.publicKey(SshKeys.file(key.keyFile()), key.passphrase());
+            try (var session = SshSession.open(sessions.setup(host, prompts), sessions.environment(), prompts)) {
+                return SshKeys.install(session, publicKey);
+            }
+        }
+
+        @Override
+        public void use(UUID host, UUID credential) throws IOException {
+            var store = hostsStore != null ? hostsStore : openHosts();
+            var profile = store.find(host).orElseThrow(() -> new IOException(tr("sessionCatalog.notSaved")));
+            store.save(profile.withCredential(credential));
+            if (hostsPane != null) {
+                hostsPane.reload();
+            }
         }
     }
 
