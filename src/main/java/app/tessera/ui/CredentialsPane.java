@@ -16,6 +16,7 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -92,7 +93,16 @@ public final class CredentialsPane extends BorderPane implements AutoCloseable {
         this.confirmation = confirmation;
 
         list.setId("credential-list");
-        list.setCellFactory(_ -> new Cell());
+        list.setCellFactory(_ -> {
+            var cell = new Cell();
+            // As the Edit button.
+            cell.setOnMouseClicked(event -> {
+                if (event.getButton() == MouseButton.PRIMARY && event.getClickCount() == 2 && !cell.isEmpty()) {
+                    showEditor(cell.getItem());
+                }
+            });
+            return cell;
+        });
         list.setPlaceholder(new Label(tr("credentialsPane.empty")));
         listPage = createListPage();
 
