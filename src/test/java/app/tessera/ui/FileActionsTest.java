@@ -103,6 +103,10 @@ class FileActionsTest {
 
     @AfterEach
     void close() throws Exception {
+        if (server == null) {
+            // Skipped without OpenSSH: nothing was opened.
+            return;
+        }
         Fx.call(() -> {
             pane.close();
             stage.close();
