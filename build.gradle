@@ -287,10 +287,6 @@ abstract class CollectLicenses extends DefaultTask {
     @PathSensitive(PathSensitivity.RELATIVE)
     abstract DirectoryProperty getTexts()
 
-    @InputFile
-    @PathSensitive(PathSensitivity.NONE)
-    abstract RegularFileProperty getOwnLicense()
-
     @OutputDirectory
     abstract DirectoryProperty getOutput()
 
@@ -323,7 +319,7 @@ abstract class CollectLicenses extends DefaultTask {
             }
             folders.getProperty(name)?.split(',')?.each { folder ->
                 files.copy { spec ->
-                    spec.from(folder == 'apache' ? ownLicense : texts.dir(folder))
+                    spec.from(texts.dir(folder))
                     spec.into(target)
                 }
             }
@@ -352,7 +348,6 @@ def collectLicenses = tasks.register('collectLicenses', CollectLicenses) {
         artifacts.collectMany { it.resolvedConfiguration.resolvedArtifacts }.collectEntries { [(it.name): it.file.name] }
     }
     texts = layout.projectDirectory.dir(providers.gradleProperty('licenseTexts').orElse('packaging/licenses'))
-    ownLicense = layout.projectDirectory.file('LICENSE')
     output = licensesDirectory
 }
 
@@ -401,7 +396,7 @@ tasks.register('packageRpm', Exec) {
     def destination = layout.buildDirectory.dir('distributions').get().asFile
     doFirst { destination.mkdirs() }
     commandLine(linuxPackageOptions('rpm') + [
-        '--linux-rpm-license-type', 'Apache-2.0',
+        '--linux-rpm-license-type', 'GPL-3.0-only',
         // The same libraries as the Debian package, named by the files they provide,
         // so that Fedora and openSUSE, which name their packages differently, both find them.
         '--linux-package-deps', 'libgtk-3.so.0()(64bit), libGL.so.1()(64bit), libXxf86vm.so.1()(64bit), libfontconfig.so.1()(64bit)',

@@ -9,6 +9,10 @@ to start from.
 > sandbox: it can read the unlocked vault, the files of the user and every session. Tessera says so
 > before installing one; say so in your own documentation too.
 
+> **A plugin is released under the GPL version 3.** It works through the API of Tessera, in the
+> same process, so it is a work based on Tessera: like Tessera, it can be conveyed only under the
+> GNU General Public License version 3, with its source. See [NOTICE](../NOTICE).
+
 ## What a plugin is
 
 A JAR with:

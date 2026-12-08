@@ -138,6 +138,16 @@ written, what the tests expect and what to put in a report. Security problems go
 
 Copyright 2026 Andrea Tasca.
 
-Tessera is released under the [Apache License 2.0](LICENSE); see also [NOTICE](NOTICE). The libraries
-it uses keep their own licenses, whose copies are in `packaging/licenses` and in the packages that the
-build produces.
+Tessera is free software, released under the [GNU General Public License version 3](LICENSE) only
+(GPL-3.0-only). You can use, study, change and share it; whoever conveys it, changed or not, must
+convey its source under the same license. [NOTICE](NOTICE) has the details:
+
+- the license covers the whole program, the plugin API included: a plugin is a work based on
+  Tessera, and it can be conveyed only under the GPL version 3;
+- an additional permission allows combining Tessera with pty4j, which is under the Eclipse Public
+  License 1.0;
+- the name "Tessera" and its logo are not under the GPL: a modified version must use another name
+  and another logo.
+
+The libraries it uses keep their own licenses, whose copies are in `packaging/licenses` and in the
+packages that the build produces.

@@ -2,6 +2,9 @@ Where the license files in this folder come from. They are unmodified copies.
 
 The other libraries include their license in their JAR, and the build copies it from there.
 
+apache/LICENSE
+    https://www.apache.org/licenses/LICENSE-2.0.txt
+    For the libraries under the Apache License 2.0 whose JAR does not include it.
 color-schemes/iterm2-color-schemes-LICENSE
     https://github.com/mbadolato/iTerm2-Color-Schemes/blob/9653166f7f5ff8ca99b15f77cb1911cd372aa4c4/LICENSE
     It covers the collection. The rights on each scheme, if any, belong to its author.
