@@ -19,8 +19,11 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -73,7 +76,7 @@ class CredentialsPaneTest {
                         return Optional.of(Path.of("/tmp/chiave"));
                     }, _ -> answer);
             stage = new Stage();
-            new IsolatedInput(stage);
+            input = new IsolatedInput(stage);
             stage.setTitle("Tessera UI test");
             stage.setScene(themes.install(new Scene(pane, 620, 520)));
             stage.show();
@@ -209,6 +212,45 @@ class CredentialsPaneTest {
         select(1);
         press("duplicate-credential");
         assertEquals("chiave (copia 2)", get(() -> field("credential-name").getText()));
+    }
+
+    @Test
+    void aDoubleClickOnACredentialEditsIt() throws Exception {
+        createVault();
+        vault.addAll(List.of(new PasswordCredential(UUID.randomUUID(), "web", "anna",
+                        new app.tessera.vault.Secret("segreta")),
+                new PasswordCredential(UUID.randomUUID(), "posta", "marco", new app.tessera.vault.Secret("altra"))));
+        awaitList(2);
+
+        // Only a double click with the left button, on a credential.
+        click(1, MouseButton.PRIMARY, 1);
+        click(1, MouseButton.SECONDARY, 2);
+        click(5, MouseButton.PRIMARY, 2);
+        assertTrue(get(() -> pane.lookup("#credential-name") == null), "the editor opened too soon");
+
+        // The list is in alphabetical order: the second row is "web".
+        click(1, MouseButton.PRIMARY, 2);
+        assertEquals("web", get(() -> field("credential-name").getText()));
+        assertEquals("anna", get(() -> field("credential-user").getText()));
+        press("cancel-credential");
+        assertEquals(2, vault.credentials().orElseThrow().size());
+    }
+
+    /** Clicks the cell at a row of the list, which may be empty. */
+    private void click(int row, MouseButton button, int count) throws Exception {
+        run(() -> {
+            pane.applyCss();
+            pane.layout();
+            var cell = list().lookupAll(".list-cell").stream()
+                    .map(node -> (ListCell<?>) node)
+                    .filter(candidate -> candidate.getIndex() == row)
+                    .findFirst().orElseThrow(() -> new AssertionError("no cell at row " + row));
+            input.send(cell, new MouseEvent(MouseEvent.MOUSE_CLICKED, 5, 5, 5, 5, button, count,
+                    false, false, false, false, button == MouseButton.PRIMARY, false,
+                    button == MouseButton.SECONDARY, true, false, true, null));
+            pane.applyCss();
+            pane.layout();
+        });
     }
 
     private void awaitList(int size) throws Exception {
@@ -441,6 +483,7 @@ class CredentialsPaneTest {
     }
 
     private ListView<?> visibleList;
+    private IsolatedInput input;
 
     /** The list is the same object even when another page is shown. */
     private ListView<?> list() {
