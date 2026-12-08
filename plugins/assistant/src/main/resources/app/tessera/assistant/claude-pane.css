@@ -208,6 +208,14 @@
     -fx-text-fill: -tessera-text;
 }
 
+.claude-server-problem {
+    -fx-background-color: -tessera-warning-fill;
+    -fx-border-color: -tessera-warning-line;
+    -fx-border-width: 0 0 1 0;
+    -fx-text-fill: -tessera-warning-strong;
+    -fx-padding: 6 10 6 10;
+}
+
 .claude-signed-in {
     -fx-background-color: -tessera-success-fill;
     -fx-border-color: -tessera-success-line;

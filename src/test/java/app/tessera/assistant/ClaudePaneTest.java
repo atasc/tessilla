@@ -75,6 +75,32 @@ class ClaudePaneTest {
         Fx.start();
     }
 
+    /** Why the server of Tessera is not running, as the pane reads it. */
+    private volatile String serverProblem = "";
+
+    /** As in a second instance of Tessera, which cannot start the server. */
+    @Test
+    void saysWhenClaudeCannotUseTessera() throws Exception {
+        assertFalse(Fx.call(() -> pane.lookup("#claude-server-problem").isVisible()));
+        serverProblem = "La porta 47821 è già in uso.";
+        Fx.call(() -> {
+            pane.focusInput();
+            return null;
+        });
+        assertTrue(Fx.call(() -> pane.lookup("#claude-server-problem").isVisible()));
+        assertEquals("Qui Claude non può usare i terminali e gli host di Tessera. La porta 47821 è già in uso.",
+                Fx.call(() -> ((Label) pane.lookup("#claude-server-problem")).getText()));
+        Fx.save(Fx.snapshot(pane), "claude-pane-server-problem");
+
+        // Started from the settings meanwhile.
+        serverProblem = "";
+        Fx.call(() -> {
+            pane.focusInput();
+            return null;
+        });
+        assertFalse(Fx.call(() -> pane.lookup("#claude-server-problem").isVisible()));
+    }
+
     @BeforeEach
     void open() throws Exception {
         var fake = new FakeClaude(directory);
@@ -82,7 +108,7 @@ class ClaudePaneTest {
             pane = new ClaudePane(listener -> new ClaudeChat(fake.launcher(), listener), history,
                     () -> Optional.of("anna@dev-5"), () -> { }, () -> signIns++,
                     id -> id.equals(DEV_6) ? Optional.of("dev-6") : Optional.empty(), () -> activities++,
-                    () -> closed = true);
+                    () -> closed = true, () -> serverProblem);
             stage = new Stage();
             stage.setScene(themes.install(new Scene(pane, 460, 760)));
             stage.show();
@@ -190,7 +216,7 @@ class ClaudePaneTest {
             pane.close();
             pane = new ClaudePane(listener -> new ClaudeChat(fake.launcher(), listener), history,
                     Optional::empty, () -> { }, () -> signIns++, _ -> Optional.empty(), () -> activities++,
-                    () -> closed = true);
+                    () -> closed = true, () -> serverProblem);
             stage.getScene().setRoot(pane);
             ((TextArea) pane.lookup("#claude-input")).setText("accedi");
             ((Button) pane.lookup("#claude-send")).fire();

@@ -73,7 +73,8 @@ public final class AssistantPlugin implements TesseraPlugin {
             offerServer(window.stage());
             pane = new ClaudePane(claude::chat, history, window::focusedTitle,
                     () -> window.openTab(claude.program()), () -> signIn(window),
-                    assistants::hostName, assistants::showActivity, () -> window.setSidePanel(null));
+                    assistants::hostName, assistants::showActivity, () -> window.setSidePanel(null),
+                    assistants::problem);
             panes.put(window, pane);
             window.onClose(() -> {
                 var closed = panes.remove(window);

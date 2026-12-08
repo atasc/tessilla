@@ -60,6 +60,9 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     private final HBox status;
     private final Map<String, ToolRow> tools = new HashMap<>();
     private final Node welcome;
+    /** Says why Claude cannot use Tessera, while the server is not running. */
+    private final Label serverNotice = new Label();
+    private final Supplier<String> serverProblem;
     /** The answer while Claude writes it, shown as plain text until it is complete. */
     private Label writing;
     private final StringBuilder written = new StringBuilder();
@@ -87,11 +90,14 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
      * @param signIn    opens a terminal where the user signs in to Claude
      * @param hostNames the name of the saved host with an id, which Claude uses and the user does not know
      * @param showActivity shows what the assistants have done, in its own window
+     * @param serverProblem why the server of Tessera is not running although it is enabled, or empty
      */
     public ClaudePane(Function<Consumer<Event>, ClaudeChat> chats, History history,
                       Supplier<Optional<String>> activeTab, Runnable openInTab, Runnable signIn,
-                      Function<String, Optional<String>> hostNames, Runnable showActivity, Runnable onClose) {
+                      Function<String, Optional<String>> hostNames, Runnable showActivity, Runnable onClose,
+                      Supplier<String> serverProblem) {
         this.hostNames = hostNames;
+        this.serverProblem = serverProblem;
         this.chat = chats.apply(event -> Platform.runLater(() -> handle(event)));
         this.history = history;
         this.signIn = signIn;
@@ -188,7 +194,15 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
         bottom.getStyleClass().add("claude-input-area");
         updateContext();
 
-        setTop(header);
+        serverNotice.setId("claude-server-problem");
+        serverNotice.setWrapText(true);
+        serverNotice.setMinHeight(USE_PREF_SIZE);
+        serverNotice.setMaxWidth(Double.MAX_VALUE);
+        serverNotice.managedProperty().bind(serverNotice.visibleProperty());
+        serverNotice.getStyleClass().add("claude-server-problem");
+        updateServerNotice();
+
+        setTop(new VBox(header, serverNotice));
         setCenter(scroll);
         setBottom(bottom);
         setMinWidth(280);
@@ -197,7 +211,15 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
 
     public void focusInput() {
         updateContext();
+        updateServerNotice();
         input.requestFocus();
+    }
+
+    /** The server can be started, or stopped, in the settings while the panel stays open. */
+    private void updateServerNotice() {
+        var problem = serverProblem.get();
+        serverNotice.setText(problem.isEmpty() ? "" : tr("claudePane.serverProblem", problem));
+        serverNotice.setVisible(!problem.isEmpty());
     }
 
     private void updateContext() {
@@ -271,6 +293,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
             return;
         }
         browsed = null;
+        updateServerNotice();
         history.add(text);
         updateContext();
         var tab = context.isVisible() && context.isSelected() ? activeTab.get() : Optional.<String>empty();
