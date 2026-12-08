@@ -57,23 +57,37 @@ public final class SyncStore {
         if (!Files.exists(config)) {
             return Optional.empty();
         }
-        try {
-            var contents = JSON.readValue(Files.readAllBytes(config), Config.class);
-            if (contents == null || contents.version() != VERSION) {
-                throw new IOException(tr("syncStore.version", config));
-            }
-            return Optional.of(new SyncSettings(contents.enabled(), contents.url(), contents.folder(),
-                    contents.credential(), contents.intervalSeconds()));
-        } catch (JacksonException | IllegalArgumentException | NullPointerException e) {
-            throw new IOException(tr("syncStore.invalid", config), e);
-        }
+        return Optional.of(parse(Files.readAllBytes(config), config));
     }
 
     void save(SyncSettings settings) throws IOException {
         // Fails if the current file is not valid, so nothing the user wrote by hand is lost.
         load();
-        PrivateFile.replace(config, JSON.writeValueAsBytes(new Config(VERSION, settings.enabled(), settings.url(),
-                settings.folder(), settings.credential(), settings.intervalSeconds())));
+        PrivateFile.replace(config, format(settings));
+    }
+
+    /** The settings as in their file, also used by backups. */
+    public static byte[] format(SyncSettings settings) {
+        return JSON.writeValueAsBytes(new Config(VERSION, settings.enabled(), settings.url(), settings.folder(),
+                settings.credential(), settings.intervalSeconds()));
+    }
+
+    /**
+     * Reads settings in the format of their file.
+     *
+     * @param source the file they come from, named in the errors
+     */
+    public static SyncSettings parse(byte[] json, Path source) throws IOException {
+        try {
+            var contents = JSON.readValue(json, Config.class);
+            if (contents == null || contents.version() != VERSION) {
+                throw new IOException(tr("syncStore.version", source));
+            }
+            return new SyncSettings(contents.enabled(), contents.url(), contents.folder(),
+                    contents.credential(), contents.intervalSeconds());
+        } catch (JacksonException | IllegalArgumentException | NullPointerException e) {
+            throw new IOException(tr("syncStore.invalid", source), e);
+        }
     }
 
     /** Forgets everything on this computer. The file on the server stays. */

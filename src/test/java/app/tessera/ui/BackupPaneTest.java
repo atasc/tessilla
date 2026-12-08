@@ -6,6 +6,7 @@ import app.tessera.profile.HostProfile;
 import app.tessera.settings.Settings;
 import app.tessera.settings.Theme;
 import app.tessera.ssh.AuthMethod;
+import app.tessera.sync.SyncSettings;
 import app.tessera.testing.Fx;
 import app.tessera.testing.IsolatedInput;
 import app.tessera.vault.Credential.PasswordCredential;
@@ -44,6 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BackupPaneTest {
 
     private static final String PASSWORD = "password-principale";
+    private static final UUID CLOUD = UUID.randomUUID();
 
     @TempDir
     Path directory;
@@ -69,8 +71,9 @@ class BackupPaneTest {
                 null, null));
         var fromVault = TestVaults.at(directory.resolve("from/vault.json"));
         fromVault.create(PASSWORD);
-        fromVault.save(new PasswordCredential(UUID.randomUUID(), "web", "anna", new Secret("segreta")));
-        new BackupService(from, fromVault).create(new BackupService.Parts(true, true, true)).save(file);
+        fromVault.save(new PasswordCredential(CLOUD, "web", "anna", new Secret("segreta")));
+        from.applySync(new SyncSettings(true, "https://dav.example.test", "/Tessera", CLOUD, 60));
+        new BackupService(from, fromVault).create(new BackupService.Parts(true, true, true, true)).save(file);
 
         vault = TestVaults.at(directory.resolve("to/vault.json"));
         data = new TestData(directory.resolve("to"));
@@ -101,6 +104,7 @@ class BackupPaneTest {
             Fx.save(Fx.snapshot(pane), "backup-import-" + theme);
         }
         assertTrue(text("import-vault-note").contains("Verrà creato"));
+        assertTrue(get(() -> choice("import-sync").isSelected() && !choice("import-sync").isDisable()));
 
         type("password-sbagliata");
         press("import-start");
@@ -110,11 +114,14 @@ class BackupPaneTest {
         assertEquals(Vault.State.MISSING, vault.state());
         assertEquals(List.of(), data.hosts().hosts());
         assertEquals(Settings.DEFAULT, data.settings());
+        assertEquals(Optional.empty(), data.sync());
 
         type(PASSWORD);
         press("import-start");
         await(() -> text("backup-notice").startsWith("Importazione completata"));
-        assertEquals("Importazione completata (credenziali: 1, host: 1, preferenze)", text("backup-notice"));
+        assertEquals("Importazione completata (credenziali: 1, host: 1, preferenze, sincronizzazione cloud)",
+                text("backup-notice"));
+        assertEquals(CLOUD, data.sync().orElseThrow().credential());
         assertEquals(1, vault.credentials().orElseThrow().size());
         assertEquals(1, data.hosts().hosts().size());
         assertEquals(1, data.hostChanges);
@@ -139,12 +146,14 @@ class BackupPaneTest {
 
         // The rest needs no password.
         press("import-start");
-        assertEquals("Importazione completata (host: 1, preferenze)", text("backup-notice"));
+        assertEquals("Importazione completata (host: 1, preferenze, sincronizzazione cloud)", text("backup-notice"));
         assertEquals(Vault.State.LOCKED, vault.state());
     }
 
     @Test
     void exportsTheChosenPartsAndExplainsProblems() throws Exception {
+        // Nothing is synchronized here.
+        assertTrue(get(() -> choice("export-sync").isDisable()));
         for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
             run(() -> themes.set(theme));
             Fx.save(Fx.snapshot(pane), "backup-start-" + theme);
