@@ -65,7 +65,8 @@ class SettingsTabsTest {
             credentials = new CredentialsPane(vault, _ -> List.of(), "anna", _ -> Optional.empty(), _ -> true);
             backup = new BackupPane(new BackupService(data, vault), vault, _ -> Optional.empty(), Optional::empty);
             cloud = new CloudPane(new CloudSync(new SyncStore(directory.resolve("sync.json"),
-                    directory.resolve("sync-state.json")), vault, null, Runnable::run), vault, () -> { }, (_, _) -> true);
+                    directory.resolve("sync-state.json")), vault, null, Runnable::run), vault, () -> { }, (_, _) -> true,
+                    () -> false);
             tabs = new SettingsTabs(new SettingsPane(Settings.DEFAULT, List.of(), _ -> { }, () -> { }),
                     new ColorsPane(ColorSettings.DEFAULT, false, _ -> { }, _ -> true),
                     new EditorsPane(app.tessera.settings.EditorSettings.DEFAULT, List.of(), _ -> { }), credentials, backup,

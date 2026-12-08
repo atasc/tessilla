@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.net.BindException;
 import java.nio.file.Path;
 import java.util.Optional;
 
@@ -94,7 +95,9 @@ public final class McpService implements AutoCloseable {
                         new McpProtocol(tools.allTools(), version, TesseraTools.instructions(), activity));
             } catch (IOException | RuntimeException e) {
                 LOG.warn("Could not start the MCP server", e);
-                problem = tr("mcp.notStarted", settings.port(), e.getMessage());
+                // Usually Tessera itself, open twice: only the first one has the server.
+                problem = e instanceof BindException ? tr("mcp.portInUse", settings.port())
+                        : tr("mcp.notStarted", settings.port(), e.getMessage());
                 tools.close();
                 tools = null;
             }
