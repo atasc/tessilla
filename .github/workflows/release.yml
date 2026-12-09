@@ -41,7 +41,7 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Read the version
         run: |
@@ -66,12 +66,12 @@ jobs:
           dotnet tool install --global wix --version 6.0.2
           wix extension add --global WixToolset.UI.wixext/6.0.2 WixToolset.Util.wixext/6.0.2
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           java-version: '27'
           distribution: ${{ matrix.java }}
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Build the packages
         run: ./gradlew ${{ matrix.tasks }} --no-daemon
@@ -83,7 +83,7 @@ jobs:
           ditto -c -k --keepParent build/distributions/Tessera.app \
             "build/distributions/Tessera-$VERSION-${{ matrix.name }}.zip"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tessera-${{ matrix.name }}
           path: |
@@ -101,7 +101,7 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
