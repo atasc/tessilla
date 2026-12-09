@@ -27,11 +27,11 @@ jobs:
             java: temurin
           - name: macos-arm64
             os: macos-15
-            tasks: packageMac
+            tasks: packageDmg
             java: temurin
           - name: macos-x64
             os: macos-15-intel
-            tasks: packageMac
+            tasks: packageDmg
             # Temurin publishes no JDK 27 for Intel Macs.
             java: zulu
           - name: windows-x64
@@ -76,12 +76,12 @@ jobs:
       - name: Build the packages
         run: ./gradlew ${{ matrix.tasks }} --no-daemon
 
-      - name: Zip the app
+      - name: Name the disk image after the processor
         if: runner.os == 'macOS'
-        # ditto keeps the links and the permissions inside the app.
+        # Both Macs build Tessera-<version>.dmg, which would meet in the release.
         run: |
-          ditto -c -k --keepParent build/distributions/Tessera.app \
-            "build/distributions/Tessera-$VERSION-${{ matrix.name }}.zip"
+          mv "build/distributions/Tessera-$VERSION.dmg" \
+            "build/distributions/Tessera-$VERSION-${{ matrix.name }}.dmg"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -89,7 +89,7 @@ jobs:
           path: |
             build/distributions/*.deb
             build/distributions/*.rpm
-            build/distributions/*.zip
+            build/distributions/*.dmg
             build/distributions/*.exe
           if-no-files-found: error
 

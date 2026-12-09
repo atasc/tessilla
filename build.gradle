@@ -449,6 +449,20 @@ tasks.register('packageMac', Exec) {
     ])
 }
 
+tasks.register('packageDmg', Exec) {
+    group = 'distribution'
+    description = 'Builds a disk image with Tessera.app, to drag into Applications. Mac only.'
+    onlyIf('macOS only') { org.gradle.internal.os.OperatingSystem.current().macOsX }
+    dependsOn('packageMac')
+    def destination = layout.buildDirectory.dir('distributions').get().asFile
+    def image = new File(destination, "Tessera-${packageVersion}.dmg")
+    // jpackage refuses to overwrite an existing image.
+    doFirst { image.delete() }
+    commandLine("${runtimeJdk()}/bin/jpackage", '--type', 'dmg', '--name', 'Tessera',
+            '--app-version', packageVersion, '--vendor', 'Tessera',
+            '--app-image', new File(destination, 'Tessera.app').path, '--dest', destination.path)
+}
+
 // --- Windows ---
 
 def windowsIcon = layout.buildDirectory.file('package/windows/tessera.ico')
