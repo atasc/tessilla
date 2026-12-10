@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import static app.tessilla.i18n.Texts.tr;
@@ -53,6 +54,10 @@ public final class SettingsPane extends BorderPane {
    * What the form shows if nothing has been changed.
    */
   private Settings shown;
+  /**
+   * Receives the web addresses to open.
+   */
+  private Consumer<String> browser = WebLinks::browse;
 
   /**
    * @param fonts   fixed-width fonts to choose from
@@ -97,16 +102,23 @@ public final class SettingsPane extends BorderPane {
     Messages.message(error, Messages.Kind.ERROR);
     var version = new Label("Tessilla " + AppVersion.current());
     version.setId("app-version");
-    version.getStyleClass().add("app-version");
-    version.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
-    HBox.setHgrow(version, Priority.ALWAYS);
+    var website = new Hyperlink(WebLinks.WEBSITE.substring("https://".length()));
+    website.setId("app-website");
+    website.setOnAction(_ -> {
+      website.setVisited(false);
+      browser.accept(WebLinks.WEBSITE);
+    });
+    var about = new HBox(4, version, website);
+    about.getStyleClass().add("app-version");
+    about.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+    HBox.setHgrow(about, Priority.ALWAYS);
     var save = button(tr("common.save"), "save-settings", () -> {
       if (save(onSave)) {
         onClose.run();
       }
     });
     var buttons = new HBox(8, button(tr("settingsPane.defaults"), "default-settings", () -> show(Settings.defaults())),
-        version, button(tr("common.cancel"), "cancel-settings", onClose), save);
+        about, button(tr("common.cancel"), "cancel-settings", onClose), save);
     buttons.getStyleClass().add("settings-buttons");
 
     getStyleClass().add("hosts-pane");
@@ -123,6 +135,13 @@ public final class SettingsPane extends BorderPane {
     restoreLayout.setId("settings-restore");
     confirmClose.setId("settings-confirm-close");
     load(current);
+  }
+
+  /**
+   * Changes how web addresses are opened. For the tests.
+   */
+  void setBrowser(Consumer<String> action) {
+    browser = action;
   }
 
   /**

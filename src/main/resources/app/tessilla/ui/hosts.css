@@ -139,7 +139,20 @@
 
 .settings-buttons .app-version {
   -fx-alignment: center;
+}
+
+.settings-buttons .app-version .label {
   -fx-text-fill: -tessilla-text-muted;
+}
+
+.settings-buttons .app-version .hyperlink {
+  -fx-padding: 0;
+  -fx-border-color: transparent;
+  -fx-text-fill: -tessilla-accent;
+}
+
+.settings-buttons .app-version .hyperlink:hover {
+  -fx-underline: true;
 }
 
 .hosts-pane .import-detail {

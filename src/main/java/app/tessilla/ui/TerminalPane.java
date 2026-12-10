@@ -94,7 +94,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
   /**
    * Receives the web addresses to open.
    */
-  private Consumer<String> browser = TerminalPane::browse;
+  private Consumer<String> browser = WebLinks::browse;
   /**
    * Where the mouse is in the terminal, or null if it is elsewhere.
    */
@@ -195,24 +195,6 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     } catch (IllegalArgumentException _) {
       return false;
     }
-  }
-
-  private static void browse(String address) {
-    Thread.ofPlatform().daemon().name("tessilla-open-link").start(() -> {
-      try {
-        // macOS has "open" instead of "xdg-open".
-        var opener = System.getProperty("os.name", "").startsWith("Mac") ? "open" : "xdg-open";
-        var process = new ProcessBuilder(opener, address).redirectErrorStream(true)
-            .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
-        if (process.waitFor() != 0) {
-          LOG.warn("{} could not open a link, exit code {}", opener, process.exitValue());
-        }
-      } catch (IOException e) {
-        LOG.warn("Could not open a link", e);
-      } catch (InterruptedException _) {
-        Thread.currentThread().interrupt();
-      }
-    });
   }
 
   /**

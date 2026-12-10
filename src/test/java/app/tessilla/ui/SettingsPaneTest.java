@@ -13,6 +13,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 import static app.tessilla.testing.Fx.get;
@@ -161,6 +162,16 @@ class SettingsPaneTest {
   void showsTheVersionOfTheBuild() {
     assertEquals("Tessilla " + System.getProperty("tessilla.expectedVersion"),
         get(() -> ((Label) pane.lookup("#app-version")).getText()));
+  }
+
+  @Test
+  void opensTheWebsite() throws Exception {
+    var opened = new ArrayList<String>();
+    run(() -> pane.setBrowser(opened::add));
+    var link = (Hyperlink) get(() -> pane.lookup("#app-website"));
+    assertEquals("tessilla.app", get(link::getText));
+    run(link::fire);
+    assertEquals(List.of("https://tessilla.app"), opened);
   }
 
   @Test
