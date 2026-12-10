@@ -473,10 +473,12 @@ e dopo una sospensione.
   la scrive nelle risorse (`version.properties`).
 - **Pacchetto:** `./gradlew packageDeb` crea `build/distributions/tessilla_0.27.0_amd64.deb`, con runtime
   Java e JavaFX nel module path. `-PruntimeJdk=/percorso` sceglie il JDK 27 da includere.
-- **Icona:** `packaging/icons/tessilla-source.png` (1680 pixel, sfondo trasparente) è usata da finestre,
+- **Icona:** `packaging/icons/tessilla-source.png` (1312 pixel, sfondo trasparente) è usata da finestre,
   barra delle applicazioni e pacchetti. `render.sh` ne ricava con ImageMagick i PNG da 16 a 512 pixel,
   da cui nascono anche le icone per Windows e macOS. Con X11 JavaFX passa al desktop solo quella da 128
   pixel, che il desktop adatta.
+  Le icone precedenti, con le tessere, sono in `packaging/icons/previous/`: per ripristinarle si copia
+  `previous/tessilla-source.png` su `tessilla-source.png` e si lancia `render.sh`.
 - **Licenze:** quelle delle librerie stanno in `licenses/` dentro il pacchetto. I testi che mancano nei
   JAR sono copie originali in `packaging/licenses`, con le fonti in `SOURCES.txt`. Se una libreria non
   ha una licenza, il pacchetto non viene creato. Le librerie native contengono anche simdutf, Highway,
