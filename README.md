@@ -14,11 +14,34 @@ The terminal itself is [Ghostty](https://ghostty.org), embedded through
 [GhosttyFX](https://github.com/vlaaad/ghosttyfx): programs that use the mouse, OSC sequences, links
 and the clipboard behave as they do in a native terminal.
 
-Tessilla is still before its first release: it is used every day on Linux, and everything below works,
-but the version number is going to keep moving.
+Tessilla is still before version 1.0: it is used every day on Linux, and everything below works, but
+the version number is going to keep moving.
 
 Until version 0.28 Tessilla was called Tessera. At its first start it moves the folders of Tessera
 (`~/.config/tessera` and the others) to its own, so hosts, vault and settings stay as they were.
+
+## Download
+
+The packages of every version are in the [releases](https://github.com/atasc/tessilla/releases);
+the latest is [Tessilla 0.29.0](https://github.com/atasc/tessilla/releases/latest). Each one includes
+its own Java runtime, so nothing else needs to be installed.
+
+| System                     | Package                              |
+|----------------------------|--------------------------------------|
+| Ubuntu, Debian, Linux Mint | `tessilla_<version>_amd64.deb`       |
+| Fedora, RHEL               | `tessilla-<version>-1.x86_64.rpm`    |
+| macOS, Apple Silicon       | `Tessilla-<version>-macos-arm64.dmg` |
+| macOS, Intel               | `Tessilla-<version>-macos-x64.dmg`   |
+| Windows                    | `Tessilla-<version>.exe`             |
+
+On Ubuntu, for example:
+
+```bash
+sudo apt install ./tessilla_0.29.0_amd64.deb
+```
+
+Linux is where Tessilla is used every day; the packages for macOS and Windows are built the same way,
+but are not tested yet.
 
 ## What it does
 
