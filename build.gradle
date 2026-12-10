@@ -253,7 +253,7 @@ def runtimeJdk = {
 def jpackageOptions = { String type, String name, String icon ->
     [
         "${runtimeJdk()}/bin/jpackage", '--type', type, '--name', name, '--app-version', packageVersion,
-        '--description', 'Gestore di terminali locali e SSH', '--vendor', 'Tessilla',
+        '--description', 'Terminal and SSH manager', '--vendor', 'Tessilla',
         '--copyright', 'Copyright 2026 Andrea Tasca',
         '--icon', icon,
         '--input', packageInput.get().asFile.path,

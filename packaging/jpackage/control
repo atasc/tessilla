@@ -1,0 +1,21 @@
+Package: APPLICATION_PACKAGE
+Version: APPLICATION_VERSION_WITH_RELEASE
+Section: APPLICATION_SECTION
+Maintainer: APPLICATION_MAINTAINER
+Priority: optional
+Architecture: APPLICATION_ARCH
+Provides: APPLICATION_PACKAGE
+Description: APPLICATION_DESCRIPTION
+ Tessilla keeps local shells and SSH sessions in tabs and splits, which you
+ rearrange by dragging them, in one window or in several.
+ .
+ Beside an SSH terminal it opens a file manager for the remote host, to browse,
+ edit and transfer files over SFTP or SCP. Saved hosts keep their passwords and
+ keys in an encrypted vault, with their forwarded ports and their colors.
+ .
+ The terminal is Ghostty, so programs that use the mouse, links and the
+ clipboard behave as in a native terminal. An MCP server lets AI assistants
+ work on your hosts, and plugins add new panels.
+Depends: PACKAGE_DEFAULT_DEPENDENCIES PACKAGE_CUSTOM_DEPENDENCIES
+Installed-Size: APPLICATION_INSTALLED_SIZE
+APPLICATION_HOMEPAGE
