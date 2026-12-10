@@ -25,6 +25,8 @@
   -fx-min-width: 60;
   -fx-padding: 2 4 2 8;
   -fx-pref-width: 190;
+  /* A tab is clicked to open it, and dragged to move it. */
+  -fx-cursor: hand;
 }
 
 .tab-header:hover {
