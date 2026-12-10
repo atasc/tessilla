@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tessilla — terminal and SSH manager</title>
+  <meta name="description" content="Tessilla keeps local shells and SSH sessions in tabs and splits, with a remote file manager, an encrypted vault and Claude built in. Free software for Linux, macOS and Windows.">
+  <meta property="og:title" content="Tessilla">
+  <meta property="og:description" content="A terminal and SSH manager for the desktop.">
+  <meta property="og:image" content="https://tessilla.app/icon.png">
+  <meta property="og:url" content="https://tessilla.app/">
+  <meta name="theme-color" content="#232136">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    /* Rosé Pine Moon */
+    :root {
+      --base: #232136;
+      --surface: #2a273f;
+      --overlay: #393552;
+      --muted: #6e6a86;
+      --subtle: #908caa;
+      --text: #e0def4;
+      --love: #eb6f92;
+      --gold: #f6c177;
+      --rose: #ea9a97;
+      --pine: #3e8fb0;
+      --foam: #9ccfd8;
+      --iris: #c4a7e7;
+      --hl-low: #2a283e;
+      --hl-med: #44415a;
+      --hl-high: #56526e;
+
+      --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+      --radius: 14px;
+      --gutter: clamp(16px, 4vw, 32px);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--base);
+      color: var(--text);
+      font: 16px/1.6 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--foam); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, kbd, pre { font-family: var(--mono); }
+    code { color: var(--rose); font-size: .92em; }
+    kbd {
+      font-size: .85em; padding: 1px 6px; border-radius: 5px;
+      background: var(--overlay); border: 1px solid var(--hl-high); color: var(--text);
+    }
+    :focus-visible { outline: 2px solid var(--iris); outline-offset: 3px; border-radius: 6px; }
+
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 var(--gutter); }
+
+    /* Navigation */
+    header.nav {
+      position: sticky; top: 0; z-index: 10;
+      background: color-mix(in srgb, var(--base) 82%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--hl-low);
+    }
+    header.nav .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
+    .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; font-size: 18px; }
+    .brand:hover { text-decoration: none; }
+    .brand img { width: 28px; height: 28px; }
+    nav.links { display: flex; gap: 22px; margin-left: auto; font-size: 15px; }
+    nav.links a { color: var(--subtle); }
+    nav.links a:hover { color: var(--text); text-decoration: none; }
+    .gh-link { display: inline-flex; align-items: center; gap: 6px; }
+    .gh-link svg { width: 18px; height: 18px; fill: currentColor; }
+    @media (max-width: 720px) {
+      nav.links a:not(.gh-link) { display: none; }
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 12px 20px; border-radius: 10px; font-weight: 600; font-size: 15px;
+      border: 1px solid transparent; transition: transform .12s ease, background .12s ease;
+    }
+    .btn:hover { text-decoration: none; transform: translateY(-1px); }
+    .btn svg { width: 18px; height: 18px; fill: currentColor; }
+    .btn-primary { background: var(--iris); color: var(--base); }
+    .btn-primary:hover { background: #d3bdf0; }
+    .btn-ghost { background: var(--surface); color: var(--text); border-color: var(--hl-med); }
+    .btn-ghost:hover { background: var(--overlay); }
+
+    /* Hero */
+    .hero { padding: clamp(56px, 9vw, 112px) 0 72px; position: relative; overflow: hidden; }
+    .hero::before {
+      content: ""; position: absolute; inset: -40% -20% auto auto; width: 720px; height: 720px;
+      background: radial-gradient(closest-side, color-mix(in srgb, var(--iris) 18%, transparent), transparent);
+      pointer-events: none;
+    }
+    .hero-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 56px; align-items: center; position: relative; }
+    @media (max-width: 920px) { .hero-grid { grid-template-columns: 1fr; gap: 44px; } }
+    .hero-logo { width: 72px; height: 72px; margin-bottom: 20px; }
+    h1 {
+      font-size: clamp(36px, 5.4vw, 58px); line-height: 1.08; letter-spacing: -.025em; margin: 0 0 20px;
+    }
+    h1 .accent {
+      background: linear-gradient(90deg, var(--gold), var(--rose), var(--iris));
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .lead { font-size: 19px; color: var(--subtle); max-width: 34em; margin: 0 0 32px; }
+    .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+    .version-note { margin-top: 18px; font-size: 14px; color: var(--muted); }
+    .version-note strong { color: var(--subtle); font-weight: 500; }
+
+    /* Terminal mock */
+    .window {
+      background: var(--surface); border: 1px solid var(--hl-med); border-radius: var(--radius);
+      box-shadow: 0 30px 80px -20px rgba(0,0,0,.55); overflow: hidden; min-width: 0;
+    }
+    .titlebar { display: flex; align-items: center; gap: 2px; background: var(--hl-low); padding: 8px 10px 0; }
+    .dots { display: flex; gap: 6px; margin-right: 12px; padding-bottom: 8px; }
+    .dots span { width: 11px; height: 11px; border-radius: 50%; background: var(--hl-high); }
+    .tab {
+      font: 12.5px var(--mono); color: var(--muted); padding: 6px 14px; border-radius: 8px 8px 0 0;
+      white-space: nowrap; display: flex; align-items: center; gap: 7px;
+    }
+    .tab.active { background: var(--surface); color: var(--text); }
+    .tab i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+    .tab-spark { margin-left: auto; color: var(--iris); font-size: 14px; padding: 0 6px 8px; }
+    .panes { display: grid; grid-template-columns: 1.25fr 1fr; min-height: 300px; }
+    .pane { padding: 14px 16px; font: 12.5px/1.65 var(--mono); white-space: pre; overflow: hidden; color: var(--text); }
+    .pane + .pane { border-left: 1px solid var(--hl-med); background: color-mix(in srgb, var(--base) 55%, var(--surface)); }
+    .pane .head { color: var(--muted); border-bottom: 1px solid var(--hl-med); margin: -2px -16px 10px; padding: 0 16px 8px; font-size: 11.5px; }
+    .p { color: var(--iris); } .h { color: var(--foam); } .g { color: var(--gold); }
+    .ok { color: var(--pine); } .err { color: var(--love); } .m { color: var(--muted); } .r { color: var(--rose); }
+    .cursor { display: inline-block; width: 8px; height: 15px; background: var(--love); vertical-align: -3px; animation: blink 1.1s steps(1) infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } html { scroll-behavior: auto; } }
+    @media (max-width: 560px) {
+      .panes { grid-template-columns: 1fr; }
+      .pane + .pane { border-left: 0; border-top: 1px solid var(--hl-med); }
+      .tab:nth-of-type(3) { display: none; }
+    }
+
+    /* Sections */
+    section { padding: 88px 0; }
+    section.alt { background: var(--hl-low); border-block: 1px solid color-mix(in srgb, var(--hl-med) 50%, transparent); }
+    .eyebrow { font: 600 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--rose); margin: 0 0 10px; }
+    h2 { font-size: clamp(28px, 3.6vw, 38px); line-height: 1.15; letter-spacing: -.02em; margin: 0 0 14px; }
+    .section-lead { color: var(--subtle); font-size: 17px; max-width: 42em; margin: 0 0 44px; }
+
+    /* Features */
+    .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    @media (max-width: 920px) { .features { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 600px) { .features { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--surface); border: 1px solid var(--hl-med); border-radius: var(--radius); padding: 24px;
+    }
+    .card h3 { margin: 14px 0 8px; font-size: 18px; }
+    .card p { margin: 0; color: var(--subtle); font-size: 15px; }
+    .icon {
+      width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
+      background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c);
+    }
+    .icon svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* Claude */
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: start; }
+    @media (max-width: 920px) { .split { grid-template-columns: 1fr; } }
+    .split > *, .hero-grid > *, .dl-foot > * { min-width: 0; }
+    .checks { list-style: none; padding: 0; margin: 0 0 28px; display: grid; gap: 14px; }
+    .checks li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; color: var(--subtle); }
+    .checks li::before { content: "✦"; color: var(--iris); }
+    .checks strong { color: var(--text); font-weight: 600; }
+    .chat { padding: 18px; display: grid; gap: 12px; font-size: 14.5px; }
+    .bubble { padding: 12px 14px; border-radius: 12px; max-width: 92%; }
+    .bubble.you { background: var(--overlay); justify-self: end; }
+    .bubble.claude { background: var(--hl-low); border: 1px solid var(--hl-med); }
+    .tool { font: 12.5px var(--mono); color: var(--foam); background: var(--base); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+    .ask { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .ask span { font-size: 12.5px; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--hl-high); color: var(--subtle); }
+    .ask span:first-child { background: var(--pine); border-color: var(--pine); color: var(--text); }
+
+    pre.cmd {
+      background: var(--base); border: 1px solid var(--hl-med); border-radius: 10px;
+      padding: 14px 16px; margin: 0; font-size: 13px; color: var(--text); overflow-x: auto;
+    }
+    pre.cmd .p { user-select: none; }
+
+    /* Download */
+    .downloads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    @media (max-width: 860px) { .downloads { grid-template-columns: 1fr; } }
+    .dl { display: flex; flex-direction: column; gap: 14px; position: relative; }
+    .dl.recommended { border-color: var(--iris); box-shadow: 0 0 0 1px var(--iris) inset; }
+    .dl .badge {
+      position: absolute; top: -11px; right: 18px; font: 600 11px var(--mono); letter-spacing: .05em;
+      background: var(--iris); color: var(--base); padding: 3px 8px; border-radius: 6px; display: none;
+    }
+    .dl.recommended .badge { display: block; }
+    .dl h3 { margin: 0; display: flex; align-items: center; gap: 10px; }
+    .dl h3 svg { width: 24px; height: 24px; fill: var(--c); }
+    .pkg { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    .pkg li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; flex-wrap: wrap; }
+    .pkg li span { color: var(--subtle); }
+    .pkg li code { color: var(--foam); font-size: 12.5px; word-break: break-all; }
+    .dl .status { font-size: 13px; color: var(--muted); margin-top: auto; }
+    .dl .status.tested { color: var(--pine); }
+    .dl .btn { align-self: flex-start; }
+    .dl-foot { margin-top: 28px; color: var(--subtle); font-size: 15px; display: grid; gap: 14px; }
+
+    /* Open source */
+    .oss { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+    @media (max-width: 920px) { .oss { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 520px) { .oss { grid-template-columns: 1fr; } }
+    a.card { color: var(--text); transition: border-color .15s ease, transform .15s ease; display: block; }
+    a.card:hover { text-decoration: none; border-color: var(--c, var(--iris)); transform: translateY(-2px); }
+    a.card h3 { display: flex; align-items: center; justify-content: space-between; }
+    a.card h3::after { content: "↗"; color: var(--muted); font-weight: 400; }
+
+    footer { padding: 40px 0 56px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--hl-low); }
+    footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+    footer .brand { font-size: 15px; color: var(--subtle); }
+    footer nav { display: flex; flex-wrap: wrap; gap: 18px; margin-left: auto; }
+    footer a { color: var(--subtle); }
+  </style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="gh" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></symbol>
+  <symbol id="dl" viewBox="0 0 24 24"><path d="M12 3a1 1 0 011 1v9.59l3.3-3.3a1 1 0 111.4 1.42l-5 5a1 1 0 01-1.4 0l-5-5a1 1 0 111.4-1.42l3.3 3.3V4a1 1 0 011-1zM5 19a1 1 0 100 2h14a1 1 0 100-2H5z"/></symbol>
+</svg>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="icon.png" alt="">Tessilla</a>
+    <nav class="links">
+      <a href="#features">Features</a>
+      <a href="#claude">Claude</a>
+      <a href="#download">Download</a>
+      <a href="#source">Source</a>
+      <a class="gh-link" href="https://github.com/atasc/tessilla"><svg><use href="#gh"/></svg>GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- Hero -->
+  <div class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <img class="hero-logo" src="icon.png" alt="Tessilla logo" width="72" height="72">
+        <h1>Your terminals and SSH hosts, <span class="accent">woven together.</span></h1>
+        <p class="lead">
+          Tessilla keeps local shells and SSH sessions in tabs and splits you rearrange by dragging.
+          Beside each SSH terminal, a file manager for the remote host. Saved hosts keep their
+          credentials in an encrypted vault. And Claude works right next to you.
+        </p>
+        <div class="cta">
+          <a class="btn btn-primary" href="#download"><svg><use href="#dl"/></svg>Download</a>
+          <a class="btn btn-ghost" href="https://github.com/atasc/tessilla"><svg><use href="#gh"/></svg>View on GitHub</a>
+        </div>
+        <p class="version-note" id="version-note">Free software · GPL-3.0 · Linux, macOS and Windows</p>
+      </div>
+
+      <div class="window" aria-hidden="true">
+        <div class="titlebar">
+          <div class="dots"><span></span><span></span><span></span></div>
+          <div class="tab active"><i style="background:var(--foam)"></i>web-01</div>
+          <div class="tab"><i style="background:var(--gold)"></i>db-primary</div>
+          <div class="tab"><i style="background:var(--muted)"></i>local</div>
+          <div class="tab-spark">✦</div>
+        </div>
+        <div class="panes">
+          <div class="pane"><span class="p">deploy</span>@<span class="h">web-01</span>:<span class="g">~</span>$ systemctl status nginx
+<span class="ok">●</span> nginx.service - web server
+   Active: <span class="ok">active (running)</span>
+<span class="p">deploy</span>@<span class="h">web-01</span>:<span class="g">~</span>$ tail -n 4 access.log
+<span class="m">10.0.4.12</span> GET /api/health <span class="ok">200</span>
+<span class="m">10.0.4.12</span> GET /           <span class="ok">200</span>
+<span class="m">10.0.7.31</span> POST /login     <span class="ok">302</span>
+<span class="m">10.0.7.31</span> GET /admin      <span class="err">403</span>
+<span class="p">deploy</span>@<span class="h">web-01</span>:<span class="g">~</span>$ <span class="cursor"></span></div>
+          <div class="pane"><div class="head">sftp · /var/www/site</div><span class="g">▸</span> assets/
+<span class="g">▸</span> config/
+  <span class="r">index.html</span>      <span class="m">4.2 KB</span>
+  <span class="r">robots.txt</span>      <span class="m">  68 B</span>
+  <span class="r">sitemap.xml</span>     <span class="m">1.1 KB</span>
+
+<span class="m">── transfers ──</span>
+<span class="ok">✓</span> release.tar.gz  <span class="m">12 MB</span>
+<span class="h">↻</span> backup.sql      <span class="m">64%</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Features -->
+  <section id="features" class="alt">
+    <div class="wrap">
+      <p class="eyebrow">What it does</p>
+      <h2>Everything a day of shells needs, in one window.</h2>
+      <p class="section-lead">
+        The terminal itself is <a href="https://ghostty.org">Ghostty</a>, embedded through
+        <a href="https://github.com/vlaaad/ghosttyfx">GhosttyFX</a>: programs that use the mouse, OSC
+        sequences, links and the clipboard behave as they do in a native terminal.
+      </p>
+
+      <div class="features">
+        <article class="card" style="--c:var(--iris)">
+          <div class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M12 12h9"/></svg></div>
+          <h3>Tabs and panes</h3>
+          <p>Split in four directions, drag a pane onto another tab or into another window — the session is never restarted. The layout comes back at the next start.</p>
+        </article>
+        <article class="card" style="--c:var(--foam)">
+          <div class="icon"><svg viewBox="0 0 24 24"><path d="M4 17l6-6-6-6M12 19h8"/></svg></div>
+          <h3>SSH that just works</h3>
+          <p>Agent, keys, passwords and MFA; <code>known_hosts</code> checks; jump hosts; reconnection after a drop. Splits share one connection, so they don't log in again.</p>
+        </article>
+        <article class="card" style="--c:var(--gold)">
+          <div class="icon"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M9 13h6M13 11l2 2-2 2"/></svg></div>
+          <h3>Remote files</h3>
+          <p>Local and remote side by side over SFTP, or SCP through <code>sudo su -</code>. Resume transfers, compare and synchronize folders, edit in your own editor.</p>
+        </article>
+        <article class="card" style="--c:var(--love)">
+          <div class="icon"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg></div>
+          <h3>Encrypted vault</h3>
+          <p>Passwords and passphrases under AES-256-GCM, with a key derived by Argon2id. Locks by itself, unlocks with a fingerprint.</p>
+        </article>
+        <article class="card" style="--c:var(--pine)">
+          <div class="icon"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/><circle cx="5" cy="12" r="2"/></svg></div>
+          <h3>Port forwarding</h3>
+          <p>Local, remote and dynamic (SOCKS) forwards, saved per host or opened on the fly while you work.</p>
+        </article>
+        <article class="card" style="--c:var(--rose)">
+          <div class="icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="16" r="3"/></svg></div>
+          <h3>Saved hosts</h3>
+          <p>Groups, search, favorites and quick connect with <code>user@host:port</code>. Import from <code>~/.ssh/config</code> and from Tabby, vault included.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Claude -->
+  <section id="claude">
+    <div class="wrap split">
+      <div>
+        <p class="eyebrow">Claude and MCP</p>
+        <h2>An assistant that uses your terminals the way you do.</h2>
+        <p class="section-lead" style="margin-bottom:28px">
+          Press <kbd>✦</kbd> beside the tabs, or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>, and chat with
+          Claude in a panel next to your terminals. Tessilla is also an <a href="https://modelcontextprotocol.io">MCP</a>
+          server, so a Claude Code running elsewhere can reach your saved hosts.
+        </p>
+        <ul class="checks">
+          <li><span><strong>Works with what you see.</strong> Opens terminals in new tabs or beside others, reads them, types in them — and leaves them to you.</span></li>
+          <li><span><strong>Asks before acting.</strong> Every command waits for Allow, Always allow or Deny.</span></li>
+          <li><span><strong>Secrets stay inside.</strong> Host keys, passwords and confirmations are asked in Tessilla, never through the assistant.</span></li>
+          <li><span><strong>Loopback only.</strong> The server listens on 127.0.0.1 and logs every tool call.</span></li>
+        </ul>
+        <pre class="cmd"><span class="p">$</span> claude mcp add --transport http --scope user tessilla \
+    http://127.0.0.1:47821/mcp --header "Authorization: Bearer &lt;token&gt;"</pre>
+      </div>
+
+      <div class="window" aria-hidden="true">
+        <div class="titlebar">
+          <div class="dots"><span></span><span></span><span></span></div>
+          <div class="tab active"><i style="background:var(--iris)"></i>✦ Claude</div>
+        </div>
+        <div class="chat">
+          <div class="bubble you">Show me the logs of the two web servers side by side.</div>
+          <div class="bubble claude">
+            I'll open a terminal on each host and follow the nginx log.
+            <div class="tool">open_terminal web-01 → split_terminal web-02 right</div>
+            <div class="tool">write_terminal "tail -f /var/log/nginx/access.log"</div>
+            <div class="ask"><span>Allow</span><span>Always allow</span><span>Deny</span></div>
+          </div>
+          <div class="bubble claude">Done — both logs are running in the <code>web</code> tab. They're yours now.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Download -->
+  <section id="download" class="alt">
+    <div class="wrap">
+      <p class="eyebrow">Download</p>
+      <h2>Get Tessilla.</h2>
+      <p class="section-lead">
+        Every package includes its own Java runtime, so nothing else needs to be installed.
+        All versions are on the <a href="https://github.com/atasc/tessilla/releases">GitHub releases page</a>.
+      </p>
+
+      <div class="downloads">
+        <article class="card dl" data-os="linux" style="--c:var(--gold)">
+          <span class="badge">YOUR SYSTEM</span>
+          <h3><svg viewBox="0 0 24 24"><path d="M12 2c-2.2 0-3.6 1.9-3.6 4.6 0 1.4.3 2.4-.5 3.8-.9 1.5-2.9 3.5-2.9 6 0 .9.3 1.6.8 2.1-.6.4-1.3.8-1.3 1.5 0 1 1.4 1.3 3 1.6 1.3.2 2.1.5 3 .5.8 0 1.3-.4 1.5-.9h.1c.2.5.7.9 1.5.9.9 0 1.7-.3 3-.5 1.6-.3 3-.6 3-1.6 0-.7-.7-1.1-1.3-1.5.5-.5.8-1.2.8-2.1 0-2.5-2-4.5-2.9-6-.8-1.4-.5-2.4-.5-3.8C15.6 3.9 14.2 2 12 2zm-1.4 4c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1zm2.8 0c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1zM12 9.2c.9 0 2 .6 2 1 0 .5-1.1 1.2-2 1.2s-2-.7-2-1.2c0-.4 1.1-1 2-1z"/></svg>Linux</h3>
+          <ul class="pkg">
+            <li><span>Ubuntu, Debian, Mint</span><code>.deb</code></li>
+            <li><span>Fedora, RHEL</span><code>.rpm</code></li>
+          </ul>
+          <p class="status tested">✓ Used every day</p>
+          <a class="btn btn-primary" href="https://github.com/atasc/tessilla/releases/latest"><svg><use href="#dl"/></svg>Latest release</a>
+        </article>
+
+        <article class="card dl" data-os="mac" style="--c:var(--text)">
+          <span class="badge">YOUR SYSTEM</span>
+          <h3><svg viewBox="0 0 24 24"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.1 1-4 2.4-1.7 3-.4 7.3 1.2 9.7.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.5-1-2.5-3.8zM14 5.5c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1 .1 2.1-.6 2.8-1.4z"/></svg>macOS</h3>
+          <ul class="pkg">
+            <li><span>Apple Silicon</span><code>macos-arm64.dmg</code></li>
+            <li><span>Intel</span><code>macos-x64.dmg</code></li>
+          </ul>
+          <p class="status">Built the same way, not tested yet</p>
+          <a class="btn btn-ghost" href="https://github.com/atasc/tessilla/releases/latest"><svg><use href="#dl"/></svg>Latest release</a>
+        </article>
+
+        <article class="card dl" data-os="windows" style="--c:var(--foam)">
+          <span class="badge">YOUR SYSTEM</span>
+          <h3><svg viewBox="0 0 24 24"><path d="M3 5.5l7.4-1v7H3zm0 13l7.4 1v-7H3zm8.3 1.1L21 21v-8.5h-9.7zm0-15.2v7.1H21V3z"/></svg>Windows</h3>
+          <ul class="pkg">
+            <li><span>Installer</span><code>.exe</code></li>
+          </ul>
+          <p class="status">Built the same way, not tested yet</p>
+          <a class="btn btn-ghost" href="https://github.com/atasc/tessilla/releases/latest"><svg><use href="#dl"/></svg>Latest release</a>
+        </article>
+      </div>
+
+      <div class="dl-foot">
+        <span>On Ubuntu, for example:</span>
+        <pre class="cmd"><span class="p">$</span> sudo apt install ./tessilla_<span id="deb-version">&lt;version&gt;</span>_amd64.deb</pre>
+        <span>Coming from Tessera? At its first start Tessilla moves your hosts, vault and settings over, so everything stays as it was.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Source -->
+  <section id="source">
+    <div class="wrap">
+      <p class="eyebrow">Open source</p>
+      <h2>Free software, built in the open.</h2>
+      <p class="section-lead">
+        Tessilla is written in Java with JavaFX and released under the GNU General Public License version 3.
+        Everything else lives on GitHub.
+      </p>
+      <div class="oss">
+        <a class="card" style="--c:var(--iris)" href="https://github.com/atasc/tessilla">
+          <h3>Source code</h3>
+          <p>Build it with <code>./gradlew build</code> and run it with <code>./gradlew run</code>.</p>
+        </a>
+        <a class="card" style="--c:var(--love)" href="https://github.com/atasc/tessilla/issues">
+          <h3>Issues</h3>
+          <p>Report a bug or ask for a feature. Security problems go privately through SECURITY.md.</p>
+        </a>
+        <a class="card" style="--c:var(--foam)" href="https://github.com/atasc/tessilla/blob/main/docs/PLUGIN.md">
+          <h3>Plugins</h3>
+          <p>Add commands, buttons, side panels, tabs and settings pages with the plugin API.</p>
+        </a>
+        <a class="card" style="--c:var(--gold)" href="https://github.com/atasc/tessilla/blob/main/CONTRIBUTING.md">
+          <h3>Contributing</h3>
+          <p>How the code is written, what the tests expect and what to put in a pull request.</p>
+        </a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span class="brand"><img src="favicon.png" alt="" width="20" height="20">Tessilla</span>
+    <span>© 2026 Andrea Tasca · GPL-3.0-only</span>
+    <nav>
+      <a href="https://github.com/atasc/tessilla">GitHub</a>
+      <a href="https://github.com/atasc/tessilla/releases">Releases</a>
+      <a href="https://github.com/atasc/tessilla/blob/main/LICENSE">License</a>
+      <a href="https://rosepinetheme.com">Colors: Rosé Pine Moon</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+  // Highlight the visitor's system among the downloads.
+  (function () {
+    var ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent;
+    ua = String(ua).toLowerCase();
+    var os = /win/.test(ua) ? 'windows' : /mac|iphone|ipad/.test(ua) ? 'mac' : /linux|x11|cros/.test(ua) ? 'linux' : null;
+    if (!os) return;
+    var card = document.querySelector('.dl[data-os="' + os + '"]');
+    if (card) card.classList.add('recommended');
+  })();
+
+  // Show the latest version, read from the GitHub releases.
+  fetch('https://api.github.com/repos/atasc/tessilla/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (release) {
+      if (!release || !release.tag_name) return;
+      var version = release.tag_name.replace(/^v/, '');
+      var note = document.getElementById('version-note');
+      note.innerHTML = '';
+      var link = document.createElement('a');
+      link.href = release.html_url;
+      link.innerHTML = '<strong></strong>';
+      link.firstChild.textContent = 'Tessilla ' + version;
+      note.appendChild(link);
+      note.appendChild(document.createTextNode(' · Free software · GPL-3.0 · Linux, macOS and Windows'));
+      document.getElementById('deb-version').textContent = version;
+    })
+    .catch(function () {});
+</script>
+</body>
+</html>
