@@ -3,8 +3,21 @@ name: Build
 on:
   push:
     branches: [main]
+    # Text, documentation and the site do not change the program; the site has its own workflow.
+    paths-ignore: &skipped
+      - '**.md'
+      - 'docs/**'
+      - 'site/**'
+      - '.github/workflows/site.yml'
   pull_request:
+    paths-ignore: *skipped
   workflow_dispatch:
+
+# A newer push on the same branch makes the build of the older one useless: stop it, so that the
+# runners stay free for the others.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
