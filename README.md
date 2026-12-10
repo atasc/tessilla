@@ -4,6 +4,8 @@
 
 A terminal and SSH manager for the desktop, written in Java 27 with JavaFX.
 
+Website: [tessilla.app](https://tessilla.app)
+
 Tessilla keeps local shells and SSH sessions in tabs and splits that you rearrange by dragging them,
 in one window or in several. Beside an SSH terminal it opens a file manager for the remote host, so
 you can browse, edit and transfer files over SFTP or SCP while you work in the shell. Saved hosts
