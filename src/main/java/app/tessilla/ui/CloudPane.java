@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
@@ -188,23 +189,41 @@ public final class CloudPane extends BorderPane implements AutoCloseable {
 
   private void save() {
     attempt.run(() -> {
-      int seconds;
-      try {
-        seconds = Integer.parseInt(interval.getText().strip());
-      } catch (NumberFormatException _) {
-        throw new IllegalArgumentException(tr("cloudPane.notInteger"));
-      }
-      sync.configure(new SyncSettings(enabled.isSelected(), url.getText(), folder.getText(),
-          selectedCredential(), seconds));
+      sync.configure(typed());
       showStatus();
     });
   }
 
   /**
-   * Uses what is saved, which can be different from what is in the form.
+   * The settings in the form. Fails with a message for the user if they are not valid.
+   */
+  private SyncSettings typed() {
+    int seconds;
+    try {
+      seconds = Integer.parseInt(interval.getText().strip());
+    } catch (NumberFormatException _) {
+      throw new IllegalArgumentException(tr("cloudPane.notInteger"));
+    }
+    return new SyncSettings(enabled.isSelected(), url.getText(), folder.getText(), selectedCredential(), seconds);
+  }
+
+  /**
+   * Saves the form first, if it was changed: otherwise the user would synchronize with settings
+   * that are no longer on the screen. Nothing happens if they cannot be saved.
    */
   private void syncNow() {
-    error.setText("");
+    var saved = new boolean[1];
+    attempt.run(() -> {
+      var settings = typed();
+      // Saving starts again from the beginning, so it is avoided when nothing changed.
+      if (!sync.config().equals(Optional.of(settings))) {
+        sync.configure(settings);
+      }
+      saved[0] = true;
+    });
+    if (!saved[0]) {
+      return;
+    }
     // Without the password it would only say to unlock the vault.
     if (vault.state() == Vault.State.LOCKED && !unlock.getAsBoolean()) {
       return;
