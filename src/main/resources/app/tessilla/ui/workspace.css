@@ -1,136 +1,136 @@
 .workspace {
-    -fx-background-color: -tessilla-window;
+  -fx-background-color: -tessilla-window;
 }
 
 /* Menus inherit the styles of the node that opens them: these rules must not reach their labels. */
 .tab-header > .label, .pane-header > .label {
-    -fx-text-fill: -tessilla-text-muted;
+  -fx-text-fill: -tessilla-text-muted;
 }
 
 .tab-bar {
-    -fx-background-color: -tessilla-window;
-    -fx-padding: 5 6 5 6;
-    -fx-spacing: 4;
+  -fx-background-color: -tessilla-window;
+  -fx-padding: 5 6 5 6;
+  -fx-spacing: 4;
 }
 
 .tab-list {
-    -fx-spacing: 4;
+  -fx-spacing: 4;
 }
 
 .tab-header {
-    -fx-background-color: -tessilla-header;
-    -fx-background-radius: 5;
-    -fx-border-color: transparent;
-    -fx-border-width: 2;
-    -fx-min-width: 60;
-    -fx-padding: 2 4 2 8;
-    -fx-pref-width: 190;
+  -fx-background-color: -tessilla-header;
+  -fx-background-radius: 5;
+  -fx-border-color: transparent;
+  -fx-border-width: 2;
+  -fx-min-width: 60;
+  -fx-padding: 2 4 2 8;
+  -fx-pref-width: 190;
 }
 
 .tab-header:hover {
-    -fx-background-color: -tessilla-raised;
+  -fx-background-color: -tessilla-raised;
 }
 
 .tab-header:selected {
-    -fx-background-color: -tessilla-selected;
+  -fx-background-color: -tessilla-selected;
 }
 
 .tab-header:selected > .label {
-    -fx-text-fill: -tessilla-text-strong;
+  -fx-text-fill: -tessilla-text-strong;
 }
 
 .tab-header:gap-before {
-    -fx-border-color: transparent transparent transparent -tessilla-accent;
+  -fx-border-color: transparent transparent transparent -tessilla-accent;
 }
 
 .tab-header:gap-after {
-    -fx-border-color: transparent -tessilla-accent transparent transparent;
+  -fx-border-color: transparent -tessilla-accent transparent transparent;
 }
 
 .tab-header:drop-into {
-    -fx-border-color: -tessilla-accent;
-    -fx-border-radius: 5;
+  -fx-border-color: -tessilla-accent;
+  -fx-border-radius: 5;
 }
 
 .tab-header .text-field {
-    -fx-padding: 1 4 1 4;
+  -fx-padding: 1 4 1 4;
 }
 
 .tab-bar .button, .pane-header .button {
-    -fx-background-color: transparent;
-    -fx-background-radius: 4;
-    -fx-padding: 1 7 1 7;
-    -fx-text-fill: -tessilla-text-muted;
+  -fx-background-color: transparent;
+  -fx-background-radius: 4;
+  -fx-padding: 1 7 1 7;
+  -fx-text-fill: -tessilla-text-muted;
 }
 
 .tab-bar .button:hover, .pane-header .button:hover {
-    -fx-background-color: -tessilla-hover;
-    -fx-text-fill: -tessilla-text-strong;
+  -fx-background-color: -tessilla-hover;
+  -fx-text-fill: -tessilla-text-strong;
 }
 
 .tab-bar .button .ikonli-font-icon, .pane-header .button .ikonli-font-icon {
-    -fx-icon-color: -tessilla-text-muted;
-    -fx-icon-size: 14px;
+  -fx-icon-color: -tessilla-text-muted;
+  -fx-icon-size: 14px;
 }
 
 .tab-bar .button:hover .ikonli-font-icon, .pane-header .button:hover .ikonli-font-icon {
-    -fx-icon-color: -tessilla-text-strong;
+  -fx-icon-color: -tessilla-text-strong;
 }
 
 /* The buttons of the header: see PaneFrame. Off while the session cannot do what they ask. */
 .pane-header .pane-tool {
-    -fx-padding: 1 5 1 5;
+  -fx-padding: 1 5 1 5;
 }
 
 .pane-header .pane-tool:disabled {
-    -fx-opacity: 0.35;
+  -fx-opacity: 0.35;
 }
 
 .layout-area {
-    -fx-background-color: -tessilla-window;
+  -fx-background-color: -tessilla-window;
 }
 
 .pane-header {
-    -fx-background-color: -tessilla-header;
-    -fx-border-color: transparent;
-    -fx-border-width: 2 0 0 0;
-    -fx-padding: 1 4 1 8;
-    /* The header moves the pane: drag it elsewhere. */
-    -fx-cursor: hand;
+  -fx-background-color: -tessilla-header;
+  -fx-border-color: transparent;
+  -fx-border-width: 2 0 0 0;
+  -fx-padding: 1 4 1 8;
+  /* The header moves the pane: drag it elsewhere. */
+  -fx-cursor: hand;
 }
 
 .pane-frame:active .pane-header {
-    -fx-background-color: -tessilla-raised;
-    -fx-border-color: -tessilla-accent;
+  -fx-background-color: -tessilla-raised;
+  -fx-border-color: -tessilla-accent;
 }
 
 .pane-frame:active .pane-header > .label {
-    -fx-text-fill: -tessilla-text-strong;
+  -fx-text-fill: -tessilla-text-strong;
 }
 
 .divider-handle {
-    -fx-background-color: transparent;
+  -fx-background-color: transparent;
 }
 
 .divider-handle:hover, .divider-handle:pressed {
-    -fx-background-color: -tessilla-border;
+  -fx-background-color: -tessilla-border;
 }
 
 .drop-preview {
-    -fx-background-color: -tessilla-drop;
-    -fx-border-color: -tessilla-accent;
-    -fx-border-width: 2;
+  -fx-background-color: -tessilla-drop;
+  -fx-border-color: -tessilla-accent;
+  -fx-border-width: 2;
 }
 
 /* The tabs and the side panel. */
 .workspace-split {
-    -fx-padding: 0;
-    -fx-background-color: transparent;
-    -fx-background-insets: 0;
-    -fx-box-border: transparent;
+  -fx-padding: 0;
+  -fx-background-color: transparent;
+  -fx-background-insets: 0;
+  -fx-box-border: transparent;
 }
 
 .workspace-split > .split-pane-divider {
-    -fx-padding: 0 2 0 2;
-    -fx-background-color: -tessilla-header;
+  -fx-padding: 0 2 0 2;
+  -fx-background-color: -tessilla-header;
 }

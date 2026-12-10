@@ -4,97 +4,97 @@
  * their colors from a few -fx values, redefined below. Terminal colors are in Appearance.
  */
 .root {
-    -tessilla-window: #d9dee6;
-    -tessilla-surface: #fafbfc;
-    -tessilla-header: #e9edf3;
-    -tessilla-raised: #f1f4f8;
-    -tessilla-selected: #ffffff;
-    -tessilla-hover: #c3ccd9;
-    -tessilla-selection: #c5dcf7;
-    -tessilla-border: #8a96a8;
-    -tessilla-text-muted: #4d5868;
-    -tessilla-text: #232a35;
-    -tessilla-text-strong: #0e1116;
-    -tessilla-accent: #a86f0c;
-    -tessilla-drop: rgba(168, 111, 12, 0.2);
-    -tessilla-problem: #c93444;
-    -tessilla-error-text: #b4232f;
-    -tessilla-success-text: #2b7338;
-    -tessilla-overlay: rgba(60, 70, 85, 0.45);
+  -tessilla-window: #d9dee6;
+  -tessilla-surface: #fafbfc;
+  -tessilla-header: #e9edf3;
+  -tessilla-raised: #f1f4f8;
+  -tessilla-selected: #ffffff;
+  -tessilla-hover: #c3ccd9;
+  -tessilla-selection: #c5dcf7;
+  -tessilla-border: #8a96a8;
+  -tessilla-text-muted: #4d5868;
+  -tessilla-text: #232a35;
+  -tessilla-text-strong: #0e1116;
+  -tessilla-accent: #a86f0c;
+  -tessilla-drop: rgba(168, 111, 12, 0.2);
+  -tessilla-problem: #c93444;
+  -tessilla-error-text: #b4232f;
+  -tessilla-success-text: #2b7338;
+  -tessilla-overlay: rgba(60, 70, 85, 0.45);
 
-    -tessilla-success-fill: #effbf2;
-    -tessilla-success-line: #a7dcb4;
-    -tessilla-success-strong: #17692b;
-    -tessilla-info-fill: #eef5ff;
-    -tessilla-info-line: #a9c8f0;
-    -tessilla-info-strong: #1d4f9c;
-    -tessilla-warning-fill: #fff8e1;
-    -tessilla-warning-line: #ecd27f;
-    -tessilla-warning-strong: #8a5a00;
-    -tessilla-error-fill: #fdf0f0;
-    -tessilla-error-line: #f0b3b8;
-    -tessilla-error-strong: #a8202c;
+  -tessilla-success-fill: #effbf2;
+  -tessilla-success-line: #a7dcb4;
+  -tessilla-success-strong: #17692b;
+  -tessilla-info-fill: #eef5ff;
+  -tessilla-info-line: #a9c8f0;
+  -tessilla-info-strong: #1d4f9c;
+  -tessilla-warning-fill: #fff8e1;
+  -tessilla-warning-line: #ecd27f;
+  -tessilla-warning-strong: #8a5a00;
+  -tessilla-error-fill: #fdf0f0;
+  -tessilla-error-line: #f0b3b8;
+  -tessilla-error-strong: #a8202c;
 }
 
 @media (prefers-color-scheme: dark) {
-    .root {
-        -tessilla-window: #0e1116;
-        -tessilla-surface: #14181f;
-        -tessilla-header: #1b212b;
-        -tessilla-raised: #232a35;
-        -tessilla-selected: #2c3645;
-        -tessilla-hover: #3a4657;
-        -tessilla-selection: #34455e;
-        -tessilla-border: #566173;
-        -tessilla-text-muted: #a6b0c0;
-        -tessilla-text: #d5dbe5;
-        -tessilla-text-strong: #f2f5fa;
-        -tessilla-accent: #f0cb85;
-        -tessilla-drop: rgba(240, 203, 133, 0.25);
-        -tessilla-problem: #e5707a;
-        -tessilla-error-text: #f28c95;
-        -tessilla-success-text: #7fc98f;
-        -tessilla-overlay: rgba(14, 17, 22, 0.75);
+  .root {
+    -tessilla-window: #0e1116;
+    -tessilla-surface: #14181f;
+    -tessilla-header: #1b212b;
+    -tessilla-raised: #232a35;
+    -tessilla-selected: #2c3645;
+    -tessilla-hover: #3a4657;
+    -tessilla-selection: #34455e;
+    -tessilla-border: #566173;
+    -tessilla-text-muted: #a6b0c0;
+    -tessilla-text: #d5dbe5;
+    -tessilla-text-strong: #f2f5fa;
+    -tessilla-accent: #f0cb85;
+    -tessilla-drop: rgba(240, 203, 133, 0.25);
+    -tessilla-problem: #e5707a;
+    -tessilla-error-text: #f28c95;
+    -tessilla-success-text: #7fc98f;
+    -tessilla-overlay: rgba(14, 17, 22, 0.75);
 
-        -tessilla-success-fill: #14281b;
-        -tessilla-success-line: #2f6b40;
-        -tessilla-success-strong: #8fdca1;
-        -tessilla-info-fill: #142238;
-        -tessilla-info-line: #315a8f;
-        -tessilla-info-strong: #9cc6f7;
-        -tessilla-warning-fill: #2a2312;
-        -tessilla-warning-line: #7a6222;
-        -tessilla-warning-strong: #f2d27a;
-        -tessilla-error-fill: #2d1618;
-        -tessilla-error-line: #7d3038;
-        -tessilla-error-strong: #f5a3aa;
+    -tessilla-success-fill: #14281b;
+    -tessilla-success-line: #2f6b40;
+    -tessilla-success-strong: #8fdca1;
+    -tessilla-info-fill: #142238;
+    -tessilla-info-line: #315a8f;
+    -tessilla-info-strong: #9cc6f7;
+    -tessilla-warning-fill: #2a2312;
+    -tessilla-warning-line: #7a6222;
+    -tessilla-warning-strong: #f2d27a;
+    -tessilla-error-fill: #2d1618;
+    -tessilla-error-line: #7d3038;
+    -tessilla-error-strong: #f5a3aa;
 
-        -fx-base: #2c3645;
-        -fx-background: #232a35;
-        -fx-control-inner-background: #1b212b;
-        -fx-control-inner-background-alt: #1f2631;
-        -fx-light-text-color: #f2f5fa;
-        -fx-accent: #3b6ea5;
-        -fx-default-button: #3b6ea5;
-        -fx-focus-color: #6ea8e8;
-        -fx-faint-focus-color: #6ea8e822;
-        -fx-box-border: #566173;
-        -fx-text-box-border: #566173;
-        /* By default borders are darker than the control, and would disappear. */
-        -fx-outer-border: derive(-fx-color, 35%);
-        -fx-selection-bar-non-focused: #34455e;
-        -fx-cell-hover-color: #2c3645;
-    }
+    -fx-base: #2c3645;
+    -fx-background: #232a35;
+    -fx-control-inner-background: #1b212b;
+    -fx-control-inner-background-alt: #1f2631;
+    -fx-light-text-color: #f2f5fa;
+    -fx-accent: #3b6ea5;
+    -fx-default-button: #3b6ea5;
+    -fx-focus-color: #6ea8e8;
+    -fx-faint-focus-color: #6ea8e822;
+    -fx-box-border: #566173;
+    -fx-text-box-border: #566173;
+    /* By default borders are darker than the control, and would disappear. */
+    -fx-outer-border: derive(-fx-color, 35%);
+    -fx-selection-bar-non-focused: #34455e;
+    -fx-cell-hover-color: #2c3645;
+  }
 }
 
 .text-input {
-    -fx-prompt-text-fill: -tessilla-text-muted;
+  -fx-prompt-text-fill: -tessilla-text-muted;
 }
 
 /* By default it uses the color of the borders, which is too light in the dark theme. */
 .tab-pane > .tab-header-area > .tab-header-background {
-    -fx-background-color: -tessilla-border, -tessilla-window;
-    -fx-background-insets: 0, 0 0 1 0;
+  -fx-background-color: -tessilla-border, -tessilla-window;
+  -fx-background-insets: 0, 0 0 1 0;
 }
 
 /*
@@ -102,7 +102,7 @@
  * highlighted item that opens them, but have the background of all the other menus.
  */
 .context-menu {
-    -fx-background: -fx-control-inner-background;
+  -fx-background: -fx-control-inner-background;
 }
 
 /*
@@ -120,78 +120,78 @@
  * all in capitals, hard to read.
  */
 .tooltip {
-    -fx-font-family: "System";
-    -fx-font-size: 13px;
-    -fx-text-fill: #f2f5fa;
-    -fx-background-color: rgba(20, 24, 31, 0.96);
-    -fx-background-radius: 6;
-    -fx-background-insets: 0;
-    -fx-border-color: rgba(255, 255, 255, 0.18);
-    -fx-border-radius: 6;
-    -fx-padding: 9 12 10 12;
+  -fx-font-family: "System";
+  -fx-font-size: 13px;
+  -fx-text-fill: #f2f5fa;
+  -fx-background-color: rgba(20, 24, 31, 0.96);
+  -fx-background-radius: 6;
+  -fx-background-insets: 0;
+  -fx-border-color: rgba(255, 255, 255, 0.18);
+  -fx-border-radius: 6;
+  -fx-padding: 9 12 10 12;
 }
 
 /* A paragraph of help needs the lines apart to be read; one short line does not mind. */
 .tooltip .text {
-    -fx-line-spacing: 3;
+  -fx-line-spacing: 3;
 }
 
 /* Menus are in their own window: the icons of the panes do not reach the items. */
 .context-menu .ikonli-font-icon {
-    -fx-icon-color: -tessilla-text;
-    -fx-icon-size: 13px;
+  -fx-icon-color: -tessilla-text;
+  -fx-icon-size: 13px;
 }
 
 /* Outcome of an action: see Messages. Specific enough to win over the colors of each pane. */
 .label.message {
-    -fx-background-radius: 6;
-    -fx-border-radius: 6;
-    -fx-border-width: 1;
-    -fx-padding: 8 12 8 12;
-    -fx-graphic-text-gap: 10;
-    -fx-font-weight: bold;
+  -fx-background-radius: 6;
+  -fx-border-radius: 6;
+  -fx-border-width: 1;
+  -fx-padding: 8 12 8 12;
+  -fx-graphic-text-gap: 10;
+  -fx-font-weight: bold;
 }
 
 .label.message.message-success {
-    -fx-background-color: -tessilla-success-fill;
-    -fx-border-color: -tessilla-success-line;
-    -fx-text-fill: -tessilla-success-strong;
+  -fx-background-color: -tessilla-success-fill;
+  -fx-border-color: -tessilla-success-line;
+  -fx-text-fill: -tessilla-success-strong;
 }
 
 .label.message.message-info {
-    -fx-background-color: -tessilla-info-fill;
-    -fx-border-color: -tessilla-info-line;
-    -fx-text-fill: -tessilla-info-strong;
+  -fx-background-color: -tessilla-info-fill;
+  -fx-border-color: -tessilla-info-line;
+  -fx-text-fill: -tessilla-info-strong;
 }
 
 .label.message.message-warning {
-    -fx-background-color: -tessilla-warning-fill;
-    -fx-border-color: -tessilla-warning-line;
-    -fx-text-fill: -tessilla-warning-strong;
+  -fx-background-color: -tessilla-warning-fill;
+  -fx-border-color: -tessilla-warning-line;
+  -fx-text-fill: -tessilla-warning-strong;
 }
 
 .label.message.message-error {
-    -fx-background-color: -tessilla-error-fill;
-    -fx-border-color: -tessilla-error-line;
-    -fx-text-fill: -tessilla-error-strong;
+  -fx-background-color: -tessilla-error-fill;
+  -fx-border-color: -tessilla-error-line;
+  -fx-text-fill: -tessilla-error-strong;
 }
 
 .label.message .ikonli-font-icon.message-icon {
-    -fx-icon-size: 16px;
+  -fx-icon-size: 16px;
 }
 
 .label.message.message-success .ikonli-font-icon.message-icon {
-    -fx-icon-color: -tessilla-success-strong;
+  -fx-icon-color: -tessilla-success-strong;
 }
 
 .label.message.message-info .ikonli-font-icon.message-icon {
-    -fx-icon-color: -tessilla-info-strong;
+  -fx-icon-color: -tessilla-info-strong;
 }
 
 .label.message.message-warning .ikonli-font-icon.message-icon {
-    -fx-icon-color: -tessilla-warning-strong;
+  -fx-icon-color: -tessilla-warning-strong;
 }
 
 .label.message.message-error .ikonli-font-icon.message-icon {
-    -fx-icon-color: -tessilla-error-strong;
+  -fx-icon-color: -tessilla-error-strong;
 }
