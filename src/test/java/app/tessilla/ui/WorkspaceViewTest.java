@@ -1072,6 +1072,28 @@ class WorkspaceViewTest {
         Fx.call(() -> terminalOf(pane).getTheme().background()));
   }
 
+  /**
+   * The bar of the tabs and the headers take the colors of the chosen scheme: see the images.
+   */
+  @Test
+  void theFrameFollowsTheChosenScheme() throws Exception {
+    split(Side.RIGHT);
+    run(view::newTab);
+    awaitSessions(3);
+    for (var name : List.of("Dracula", "Solarized Light", "Gruvbox Dark", "Nord")) {
+      var scheme = app.tessilla.terminal.ColorSchemes.community().stream()
+          .filter(candidate -> candidate.name().equals(name)).findFirst().orElseThrow();
+      var colors = app.tessilla.settings.ColorSettings.DEFAULT.withScheme(true, scheme);
+      run(() -> {
+        themes.set(Theme.DARK);
+        themes.setColors(colors);
+        view.apply(Settings.DEFAULT.withColors(colors));
+      });
+      layout();
+      save("frame-" + name.replace(' ', '-'));
+    }
+  }
+
   @Test
   void aHostCanHaveItsOwnColors() throws Exception {
     var schemes = app.tessilla.terminal.ColorSchemes.community();

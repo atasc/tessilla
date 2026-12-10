@@ -98,6 +98,68 @@ class ThemesTest {
     }
   }
 
+  @Test
+  void theFrameTakesTheColorsOfTheChosenScheme() throws Exception {
+    var themes = new Themes();
+    var bar = new StackPane();
+    bar.getStyleClass().add("tab-bar");
+    var root = new StackPane(bar);
+    root.getStylesheets().add(WorkspaceView.class.getResource("workspace.css").toExternalForm());
+    var stage = Fx.call(() -> {
+      themes.set(Theme.LIGHT);
+      var window = new Stage();
+      window.setTitle("Tessilla UI test");
+      window.setScene(themes.install(new Scene(root, 300, 200)));
+      window.show();
+      return window;
+    });
+    try {
+      // Without a chosen scheme, the colors of theme.css, in both themes.
+      assertEquals(Color.web("#d9dee6"), background(bar));
+      Fx.call(() -> {
+        themes.set(Theme.DARK);
+        return null;
+      });
+      assertEquals(Color.web("#0e1116"), background(bar));
+
+      Fx.call(() -> {
+        themes.set(Theme.LIGHT);
+        themes.setColors(ROSE_PINE_MOON);
+        return null;
+      });
+      var expected = Color.web("#232136").interpolate(Color.BLACK, 0.35);
+      assertEquals(expected.getRed(), background(bar).getRed(), 0.01);
+      assertEquals(expected.getBlue(), background(bar).getBlue(), 0.01);
+    } finally {
+      Fx.call(() -> {
+        stage.close();
+        return null;
+      });
+    }
+  }
+
+  @Test
+  void theFrameKeepsItsColorsWhenTheTextWouldBeHardToRead() {
+    var scheme = ROSE_PINE_MOON.scheme(false);
+    var frame = Themes.frameStyles(scheme);
+    assertTrue(frame.contains("-tessilla-frame-text-strong: #e0def4;"), frame);
+    var unreadable = new app.tessilla.settings.TerminalColors("Grigio", "#777777", "#707070", "#777777",
+        scheme.colors());
+    assertFalse(Themes.frameStyles(unreadable).contains("-tessilla-frame"), Themes.frameStyles(unreadable));
+    // A cursor like the background does not mark the active pane: the text does.
+    var hidden = new app.tessilla.settings.TerminalColors("Nascosto", "#e0def4", "#232136", "#2a273f",
+        scheme.colors());
+    assertTrue(Themes.frameStyles(hidden).contains("-tessilla-frame-accent: #e0def4;"));
+    assertFalse(css(ColorSettings.DEFAULT, true).contains("-tessilla-frame"));
+  }
+
+  private static Color background(Region region) throws Exception {
+    return Fx.call(() -> {
+      region.getScene().getRoot().applyCss();
+      return (Color) region.getBackground().getFills().getLast().getFill();
+    });
+  }
+
   /**
    * The background of the first item, highlighted, once the menu has its style.
    */

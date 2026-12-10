@@ -2,6 +2,7 @@ package app.tessilla.ui;
 
 import app.tessilla.settings.ColorSettings;
 import app.tessilla.settings.Settings;
+import app.tessilla.settings.TerminalColors;
 import app.tessilla.settings.Theme;
 import app.tessilla.terminal.ColorSchemes;
 import javafx.application.ColorScheme;
@@ -23,7 +24,8 @@ import java.util.Base64;
  * style sheets of their owner, but not its color scheme. Use on the JavaFX thread only.
  *
  * <p>The highlighted item of the menus has the colors of the terminals, when they stand out enough
- * from the menu.
+ * from the menu. When the user chooses a terminal scheme, the frame around the terminals, the bar of
+ * the tabs and the headers of the panes, takes its colors too.
  */
 public final class Themes {
 
@@ -41,6 +43,10 @@ public final class Themes {
    * Below this, the highlighted item would be hard to tell from the others.
    */
   static final double MIN_CONTRAST = 1.6;
+  /**
+   * The least contrast of the names of the tabs, as WCAG asks for large text.
+   */
+  static final double MIN_TEXT_CONTRAST = 3;
 
   private final ObjectProperty<Theme> theme = new SimpleObjectProperty<>(Theme.SYSTEM);
   private final ObjectProperty<ColorSettings> colors = new SimpleObjectProperty<>(Settings.DEFAULT.colors());
@@ -126,6 +132,7 @@ public final class Themes {
    */
   static String menuStyles(ColorSettings colors, boolean dark) {
     var terminal = colors.scheme(dark) == null ? ColorSchemes.tessilla(dark) : colors.scheme(dark);
+    var frame = colors.scheme(dark) == null ? "" : frameStyles(terminal);
     boolean standsOut = contrast(Color.web(terminal.background()), dark ? DARK_MENU : LIGHT_MENU) >= MIN_CONTRAST;
     var css = standsOut ? """
         .context-menu .menu-item:focused {
@@ -142,7 +149,78 @@ public final class Themes {
         }
         """.formatted(terminal.background(), terminal.foreground())
         : "/* The colors of the terminal would not stand out: the menus keep the usual ones. */\n";
+    css += frame;
     return "data:text/css;base64," + Base64.getEncoder().encodeToString(css.getBytes(StandardCharsets.UTF_8));
+  }
+
+  /**
+   * The colors of the frame from a terminal scheme: its background, a little lighter or darker for
+   * each level, its text, and its cursor as the accent. Empty if the text would be hard to read.
+   * The scheme of Tessilla gives the colors of theme.css, so these follow the same steps.
+   */
+  static String frameStyles(TerminalColors scheme) {
+    var background = Color.web(scheme.background());
+    var text = Color.web(scheme.foreground());
+    boolean dark = luminance(background) < luminance(text);
+    Color window;
+    Color header;
+    Color raised;
+    Color selected;
+    Color hover;
+    if (dark) {
+      window = background.interpolate(Color.BLACK, 0.35);
+      header = background.interpolate(text, 0.05);
+      raised = background.interpolate(text, 0.09);
+      selected = background.interpolate(text, 0.14);
+      hover = background.interpolate(text, 0.22);
+    } else {
+      window = background.interpolate(text, 0.12);
+      header = background.interpolate(text, 0.06);
+      raised = background.interpolate(text, 0.03);
+      selected = background;
+      hover = background.interpolate(text, 0.2);
+    }
+    if (!readable(text, window, hover)) {
+      return "/* The text of the terminal would be hard to read: the frame keeps the usual colors. */\n";
+    }
+    // The names of the tabs that are not selected are fainter, as long as they stay readable.
+    var muted = text.interpolate(background, 0.3);
+    if (!readable(muted, window, hover)) {
+      muted = text.interpolate(background, 0.15);
+    }
+    if (!readable(muted, window, hover)) {
+      muted = text;
+    }
+    var cursor = Color.web(scheme.cursor());
+    // The accent marks the active pane: if the cursor is too close to the frame, the text marks it.
+    var accent = contrast(cursor, raised) >= MIN_CONTRAST && contrast(cursor, window) >= MIN_CONTRAST ? cursor : text;
+    return """
+        .root {
+            -tessilla-frame-window: %s;
+            -tessilla-frame-header: %s;
+            -tessilla-frame-raised: %s;
+            -tessilla-frame-selected: %s;
+            -tessilla-frame-hover: %s;
+            -tessilla-frame-text-muted: %s;
+            -tessilla-frame-text-strong: %s;
+            -tessilla-frame-accent: %s;
+        }
+        """.formatted(web(window), web(header), web(raised), web(selected), web(hover), web(muted), web(text),
+        web(accent));
+  }
+
+  private static boolean readable(Color text, Color... backgrounds) {
+    for (var background : backgrounds) {
+      if (contrast(text, background) < MIN_TEXT_CONTRAST) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static String web(Color color) {
+    return String.format("#%02x%02x%02x", Math.round(color.getRed() * 255), Math.round(color.getGreen() * 255),
+        Math.round(color.getBlue() * 255));
   }
 
   /**

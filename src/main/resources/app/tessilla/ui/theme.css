@@ -22,6 +22,19 @@
   -tessilla-success-text: #2b7338;
   -tessilla-overlay: rgba(60, 70, 85, 0.45);
 
+  /*
+   * The frame around the terminals: the bar of the tabs and the headers of the panes. They are the
+   * colors above until the user chooses a terminal scheme, which then gives its own (see Themes).
+   */
+  -tessilla-frame-window: -tessilla-window;
+  -tessilla-frame-header: -tessilla-header;
+  -tessilla-frame-raised: -tessilla-raised;
+  -tessilla-frame-selected: -tessilla-selected;
+  -tessilla-frame-hover: -tessilla-hover;
+  -tessilla-frame-text-muted: -tessilla-text-muted;
+  -tessilla-frame-text-strong: -tessilla-text-strong;
+  -tessilla-frame-accent: -tessilla-accent;
+
   -tessilla-success-fill: #effbf2;
   -tessilla-success-line: #a7dcb4;
   -tessilla-success-strong: #17692b;
