@@ -366,7 +366,7 @@ def preparePackage = tasks.register('preparePackage', Sync) {
 def linuxPackageOptions = { String type ->
     jpackageOptions(type, 'tessilla', file('packaging/tessilla.png').path) + [
         '--license-file', file('LICENSE').path,
-        '--about-url', 'https://github.com/atasc/tessera',
+        '--about-url', 'https://github.com/atasc/tessilla',
         '--linux-app-category', 'utils', '--linux-menu-group', 'System;TerminalEmulator;', '--linux-shortcut',
         '--resource-dir', file('packaging/jpackage').path,
     ]
@@ -557,7 +557,7 @@ tasks.register('packageExe', Exec) {
     }
     commandLine(jpackageOptions('exe', 'Tessilla', windowsIcon.get().asFile.path) + [
         '--license-file', file('LICENSE').path,
-        '--about-url', 'https://github.com/atasc/tessera',
+        '--about-url', 'https://github.com/atasc/tessilla',
         // Installs for the user alone, without asking for an administrator, and lets them choose the folder.
         '--win-per-user-install', '--win-dir-chooser',
         '--win-menu', '--win-menu-group', 'Tessilla', '--win-shortcut', '--win-shortcut-prompt',

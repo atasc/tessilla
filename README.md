@@ -1,6 +1,6 @@
 # Tessilla
 
-[![Build](https://github.com/atasc/tessera/actions/workflows/build.yml/badge.svg)](https://github.com/atasc/tessera/actions/workflows/build.yml)
+[![Build](https://github.com/atasc/tessilla/actions/workflows/build.yml/badge.svg)](https://github.com/atasc/tessilla/actions/workflows/build.yml)
 
 A terminal and SSH manager for the desktop, written in Java 27 with JavaFX.
 
