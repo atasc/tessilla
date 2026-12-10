@@ -646,7 +646,6 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     }
   }
 
-  /** The arguments of a tool, one per line. */
   /**
    * The tools of Tessilla, for people: Claude Code describes only its own.
    */
@@ -696,6 +695,9 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     return copy;
   }
 
+  /**
+   * The arguments of a tool, one per line.
+   */
   static String pretty(JsonNode input) {
     if (input == null || input.isMissingNode() || input.isEmpty()) {
       return "";
