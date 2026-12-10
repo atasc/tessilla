@@ -1,0 +1,23 @@
+# The format of the code, as IntelliJ IDEA applies it with Reformat Code.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+
+[*.java]
+indent_style = space
+indent_size = 2
+tab_width = 2
+max_line_length = 120
+ij_continuation_indent_size = 4
+# Javadoc always on several lines, also when short.
+ij_java_doc_do_not_wrap_if_one_line = false
+# Other packages, then javax and java, then the static imports.
+ij_java_imports_layout = *, |, javax.**, java.**, |, $*
+ij_java_class_count_to_use_import_on_demand = 5
+ij_java_names_count_to_use_import_on_demand = 3
+
+[*.{bat,cmd}]
+end_of_line = crlf
