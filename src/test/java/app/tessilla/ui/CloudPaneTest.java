@@ -233,6 +233,28 @@ class CloudPaneTest {
     assertEquals(2, vault.credentials().orElseThrow().size());
   }
 
+  @Test
+  void syncNowSavesTheFormFirst() throws Exception {
+    write("sync-url", server.url());
+    run(() -> credentials().getSelectionModel().selectFirst());
+    press("sync-save");
+    press("sync-now");
+    await(State.DONE);
+    assertTrue(server.files.containsKey(FILE));
+
+    write("sync-folder", "/Applications/Nuova");
+    press("sync-now");
+    await(State.DONE);
+    assertEquals("/Applications/Nuova", Fx.call(() -> sync.config().orElseThrow().folder()));
+    assertTrue(server.files.containsKey("/Applications/Nuova/" + SyncSettings.FILE_NAME));
+
+    // What cannot be saved is not synchronized either.
+    write("sync-interval", "ogni tanto");
+    press("sync-now");
+    assertTrue(error().contains("intero"), error());
+    assertEquals(SyncSettings.DEFAULT_INTERVAL, Fx.call(() -> sync.config().orElseThrow().intervalSeconds()).intValue());
+  }
+
   @SuppressWarnings("unchecked")
   private ComboBox<Object> credentials() {
     return (ComboBox<Object>) pane.lookup("#sync-credential");
