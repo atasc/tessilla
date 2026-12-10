@@ -5,6 +5,7 @@ import io.github.vlaaad.ghosttyfx.Terminal;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Arrays;
@@ -21,6 +22,9 @@ import java.util.function.Consumer;
  *   <li>{@link #suspendMouse()} gives the mouse back to the screen, which can then select text and
  *       open links, without the program knowing. {@link #resumeMouse()} restores the mode that the
  *       program chose last.</li>
+ *   <li>Shift+Enter reaches the program as Enter, as in the other terminals, unless the program
+ *       asked to tell the two apart. The screen sends {@code CSI 27;2;13~} for it, which programs
+ *       that did not ask, such as a shell or {@code journalctl}, print as text.</li>
  * </ul>
  * The screen must read the output from one thread only.
  */
@@ -36,6 +40,10 @@ public final class ProgramOutput implements DelegatingTerminal {
    * Modes that send the mouse to the program. Setting one replaces the others; resetting any stops it.
    */
   private static final int[] MOUSE_MODES = {9, 1000, 1002, 1003};
+  /**
+   * What the screen sends for Shift+Enter, in the form of the xterm option modifyOtherKeys.
+   */
+  private static final byte[] SHIFT_ENTER = "\033[27;2;13~".getBytes(StandardCharsets.US_ASCII);
 
   private enum State {TEXT, ESCAPE, ESCAPE_INTERMEDIATE, CSI, OSC, OSC_ESCAPE, STRING, STRING_ESCAPE}
 
@@ -55,6 +63,11 @@ public final class ProgramOutput implements DelegatingTerminal {
   private final LinkedBlockingQueue<Item> items = new LinkedBlockingQueue<>();
   private final Stream stream = new Stream();
   private boolean started;
+  /**
+   * Whether the program turned on modifyOtherKeys, and so understands {@link #SHIFT_ENTER}. Read by
+   * the thread that writes to the program.
+   */
+  private volatile boolean otherKeys;
 
   /**
    * @param onCopy receives the text copied by the program, on the thread that reads the output
@@ -70,6 +83,39 @@ public final class ProgramOutput implements DelegatingTerminal {
   @Override
   public Terminal terminal() {
     return terminal;
+  }
+
+  /**
+   * The keys typed, one key in each write, as the screen does.
+   */
+  @Override
+  public OutputStream input() throws Exception {
+    var input = terminal.input();
+    return new OutputStream() {
+      @Override
+      public void write(int value) throws IOException {
+        input.write(value);
+      }
+
+      @Override
+      public void write(byte[] bytes, int offset, int length) throws IOException {
+        if (!otherKeys && Arrays.equals(bytes, offset, offset + length, SHIFT_ENTER, 0, SHIFT_ENTER.length)) {
+          input.write('\r');
+        } else {
+          input.write(bytes, offset, length);
+        }
+      }
+
+      @Override
+      public void flush() throws IOException {
+        input.flush();
+      }
+
+      @Override
+      public void close() throws IOException {
+        input.close();
+      }
+    };
   }
 
   @Override
@@ -262,8 +308,9 @@ public final class ProgramOutput implements DelegatingTerminal {
         }
         case 'P', 'X', '^', '_' -> state = State.STRING;
         case 'c' -> {
-          // A full reset also stops the mouse.
+          // A full reset also stops the mouse, and the keys go back to normal.
           mouseMode = 0;
+          otherKeys = false;
           suspended = false;
           state = State.TEXT;
         }
@@ -273,6 +320,10 @@ public final class ProgramOutput implements DelegatingTerminal {
     }
 
     private void csi(String text, char last) {
+      if (last == 'm' && text.startsWith(">")) {
+        keys(text.substring(1));
+        return;
+      }
       if ((last != 'h' && last != 'l') || !text.startsWith("?")) {
         return;
       }
@@ -290,6 +341,17 @@ public final class ProgramOutput implements DelegatingTerminal {
             suspended = false;
           }
         }
+      }
+    }
+
+    /**
+     * {@code CSI > 4 ; n m} sets modifyOtherKeys to n, and {@code CSI > 4 m} or {@code CSI > m}
+     * resets it.
+     */
+    private void keys(String text) {
+      var parts = text.split(";", -1);
+      if (text.isEmpty() || parts[0].equals("4")) {
+        otherKeys = parts.length > 1 && !parts[1].isEmpty() && !parts[1].equals("0");
       }
     }
 

@@ -444,6 +444,30 @@ class TerminalPaneTest {
     });
   }
 
+  /**
+   * As in the other terminals, where Shift+Enter is a habit: it must not print strange characters.
+   */
+  @Test
+  void shiftEnterReachesTheProgramAsEnter() throws Exception {
+    var captured = Files.createTempFile("tessilla-input", ".bin");
+    try {
+      show((columns, rows, _) -> run(columns, rows, "/bin/sh", "-c",
+          "stty raw -echo; printf pronto; exec cat > \"$0\"", captured.toString()));
+      awaitText("pronto");
+      Fx.call(() -> {
+        fire(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, true, false, false, false));
+        fire(new KeyEvent(KeyEvent.KEY_TYPED, "\r", "", KeyCode.UNDEFINED, true, false, false, false));
+        fire(new KeyEvent(KeyEvent.KEY_RELEASED, "", "", KeyCode.ENTER, true, false, false, false));
+        return pane.view().sendText("x");
+      });
+      assertTrue(Fx.waitUntil(() -> read(captured).endsWith("x"), 15_000), read(captured));
+      // Not the CSI 27;2;13~ of the screen, which a shell or journalctl would print.
+      assertEquals("\rx", read(captured));
+    } finally {
+      Files.deleteIfExists(captured);
+    }
+  }
+
   private void show(TerminalSession.Factory factory) throws Exception {
     Fx.call(() -> {
       pane = new TerminalPane(factory, Appearance.defaults(), () -> {

@@ -26,6 +26,10 @@ class ProgramOutputTest {
    */
   private final LinkedBlockingQueue<Object> pieces = new LinkedBlockingQueue<>();
   private final List<String> copied = new ArrayList<>();
+  /**
+   * What reaches the program.
+   */
+  private final ByteArrayOutputStream typed = new ByteArrayOutputStream();
   private final ProgramOutput output = new ProgramOutput(new Terminal() {
     @Override
     public InputStream output() {
@@ -67,7 +71,7 @@ class ProgramOutputTest {
 
     @Override
     public OutputStream input() {
-      return OutputStream.nullOutputStream();
+      return typed;
     }
 
     @Override
@@ -116,6 +120,31 @@ class ProgramOutputTest {
     output.close();
     assertArrayEquals(all.toByteArray(), stream.readAllBytes());
     assertEquals(-1, stream.read());
+  }
+
+  @Test
+  void sendsShiftEnterAsEnterUnlessTheProgramAskedOtherwise() throws Exception {
+    var stream = output.output();
+    var keys = output.input();
+    var shiftEnter = "\033[27;2;13~".getBytes(StandardCharsets.US_ASCII);
+    keys.write(shiftEnter);
+    keys.write("a\033[13;2u".getBytes(StandardCharsets.US_ASCII));
+    assertEquals("\ra\033[13;2u", typed.toString(StandardCharsets.US_ASCII));
+
+    // modifyOtherKeys, as xterm and vim use it.
+    send("\033[>4;2mx");
+    expect(stream, "\033[>4;2mx");
+    typed.reset();
+    keys.write(shiftEnter);
+    assertEquals("\033[27;2;13~", typed.toString(StandardCharsets.US_ASCII));
+
+    for (var reset : List.of("\033[>4m", "\033[>4;0m", "\033[>m", "\033c")) {
+      send("\033[>4;1m" + reset + "y");
+      expect(stream, "\033[>4;1m" + reset + "y");
+      typed.reset();
+      keys.write(shiftEnter);
+      assertEquals("\r", typed.toString(StandardCharsets.US_ASCII), reset);
+    }
   }
 
   @Test
