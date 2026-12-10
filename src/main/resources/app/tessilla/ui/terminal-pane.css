@@ -145,9 +145,15 @@
   -fx-padding: 1;
 }
 
-.files-pane .table-view .column-header,
+/* A line at the right of each name of column shows where to drag to resize it. */
+.files-pane .table-view .column-header {
+  -fx-background-color: -tessilla-border, -tessilla-raised;
+  -fx-background-insets: 0, 0 1 1 0;
+}
+
 .files-pane .table-view .column-header-background .filler {
-  -fx-background-color: -tessilla-raised;
+  -fx-background-color: -tessilla-border, -tessilla-raised;
+  -fx-background-insets: 0, 0 0 1 0;
 }
 
 .files-pane .table-view .table-row-cell {
