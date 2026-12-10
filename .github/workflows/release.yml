@@ -78,14 +78,14 @@ jobs:
 
       - name: Name the disk image after the processor
         if: runner.os == 'macOS'
-        # Both Macs build Tessera-<version>.dmg, which would meet in the release.
+        # Both Macs build Tessilla-<version>.dmg, which would meet in the release.
         run: |
-          mv "build/distributions/Tessera-$VERSION.dmg" \
-            "build/distributions/Tessera-$VERSION-${{ matrix.name }}.dmg"
+          mv "build/distributions/Tessilla-$VERSION.dmg" \
+            "build/distributions/Tessilla-$VERSION-${{ matrix.name }}.dmg"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: tessera-${{ matrix.name }}
+          name: tessilla-${{ matrix.name }}
           path: |
             build/distributions/*.deb
             build/distributions/*.rpm
@@ -109,4 +109,4 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Tessera ${GITHUB_REF_NAME#v}" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Tessilla ${GITHUB_REF_NAME#v}" --generate-notes

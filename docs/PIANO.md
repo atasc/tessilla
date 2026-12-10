@@ -1,8 +1,9 @@
-# Tessera: piano di sviluppo
+# Tessilla: piano di sviluppo
 
-**Nome.** Una tessera è il pezzo di un mosaico (i pannelli affiancati) e anche ciò che dà accesso
-(le credenziali). Esistono altri software chiamati Tessera: prima di una distribuzione pubblica va
-fatta una verifica su marchio e dominio. Anche `app.tessera` è un package provvisorio.
+**Nome.** Tessilla richiama la tessera, il pezzo di un mosaico (i pannelli affiancati). Fino alla
+versione 0.28 si chiamava Tessera, nome che usano già altri software: Tessilla ha il dominio
+`tessilla.app`, da cui il package `app.tessilla`. Prima di una distribuzione pubblica va fatta una
+verifica sul marchio.
 
 ## 1. Obiettivo della prima versione
 
@@ -10,7 +11,7 @@ fatta una verifica su marchio e dominio. Anche `app.tessera` è un package provv
 2. Gestione di host e credenziali, con segreti cifrati.
 3. Tab, split annidati e spostamento dei pannelli, **senza interrompere le sessioni**.
 
-Tabby è il riferimento per le funzionalità. Tessera è un'implementazione nuova, con architettura,
+Tabby è il riferimento per le funzionalità. Tessilla è un'implementazione nuova, con architettura,
 codice, aspetto e icone propri. La cartella `tabby/` serve solo da consultazione ed è esclusa da
 Git. Se in futuro si riutilizzasse codice di Tabby (licenza MIT), andrebbe mantenuta la sua nota di
 copyright.
@@ -20,7 +21,7 @@ Fuori dalla prima versione: X11, seriale, telnet, plugin, sincronizzazione, logi
 
 ## 2. Cosa abbiamo imparato da Tabby
 
-| Tema | Comportamento osservato | Scelta per Tessera |
+| Tema | Comportamento osservato | Scelta per Tessilla |
 |---|---|---|
 | Tab | Ogni tab di primo livello contiene un albero di split, anche con un solo pannello | Stesso concetto: un workspace per tab |
 | Split | Contenitori orizzontali o verticali, con proporzioni normalizzate | Albero immutabile, separato dalla UI e testabile senza JavaFX |
@@ -55,7 +56,7 @@ Versioni lette dai repository Maven e Gradle il 30/11/2026.
 **Perché GhosttyFX.** Usa `InputStream`, `OutputStream` e `resize()`, quindi la stessa interfaccia
 vale per PTY e SSH. Offre ricerca, link, temi e integrazione con la shell. È però un progetto
 giovane, con versione 0.1 e pochi utilizzatori: il suo uso resta confinato nel package
-`app.tessera.terminal` e nella classe che crea le viste.
+`app.tessilla.terminal` e nella classe che crea le viste.
 
 **Alternative scartate.**
 - JediTermFX 1.1.0: Canvas JavaFX, ma l'ultima versione è di febbraio 2025. È il **piano B**.
@@ -104,17 +105,17 @@ supportata. L'app e le altre librerie restano nel classpath: GhosttyFX e pty4j n
 dal nome del JAR nativo di GhosttyFX non si ricava un nome di modulo valido. `jpackage` (M5) dovrà
 mantenere questa separazione.
 
-`TesseraApp` crea i servizi e li passa nei costruttori. Ogni pannello gestisce la propria sessione.
+`TessillaApp` crea i servizi e li passa nei costruttori. Ogni pannello gestisce la propria sessione.
 
 ```
-app.tessera
+app.tessilla
 ├── layout      albero degli split e operazioni (Java puro)
 ├── workspace   tab, pannelli, focus, proprietà delle sessioni
 ├── ui          finestra, barra dei tab, pannelli, drag & drop, dialoghi
 ├── terminal    adattatori Terminal: LocalTerminal, SshTerminal
 ├── ssh         connessione, autenticazione, known_hosts, jump host
 ├── files       file locali e remoti, trasferimenti con SFTP e SCP
-├── backup      esportazione e importazione dei dati di Tessera
+├── backup      esportazione e importazione dei dati di Tessilla
 ├── sync        sincronizzazione delle preferenze con WebDAV
 ├── mcp         server MCP per Claude e altri assistenti
 ├── importing   lettura di ~/.ssh/config e della configurazione di Tabby
@@ -163,7 +164,7 @@ record Child(LayoutNode node, double weight) {}
   fa nelle impostazioni e sta in `settings.json`, nella cartella di configurazione. I terminali
   seguono il tema della finestra.
 - **Limite:** ai programmi che chiedono al terminale se il tema è chiaro o scuro, GhosttyFX risponde
-  sempre con quello del sistema, anche se in Tessera se ne sceglie un altro.
+  sempre con quello del sistema, anche se in Tessilla se ne sceglie un altro.
 
 ### Thread
 
@@ -181,9 +182,9 @@ record Child(LayoutNode node, double weight) {}
   `PasswordCredential` (utente e password) o `KeyCredential` (utente, percorso della chiave e
   passphrase). L'agent si sceglie nell'host, perché non ha segreti da salvare.
 - Se un host ha una credenziale, questa sostituisce utente, metodo di accesso e chiave dell'host.
-- I profili stanno in `~/.config/tessera/profiles.json`, senza segreti: contengono solo l'ID della
+- I profili stanno in `~/.config/tessilla/profiles.json`, senza segreti: contengono solo l'ID della
   credenziale. I file creati in M3 restano leggibili.
-- I segreti stanno in `~/.local/share/tessera/vault.json`. Si rispettano `XDG_CONFIG_HOME` e
+- I segreti stanno in `~/.local/share/tessilla/vault.json`. Si rispettano `XDG_CONFIG_HOME` e
   `XDG_DATA_HOME`.
 - `RouteResolver` legge le credenziali a ogni connessione, anche con **Riconnetti**. Se serve, chiede
   la password principale nel pannello. Uno sblocco vale per tutti i pannelli in attesa.
@@ -196,7 +197,7 @@ record Child(LayoutNode node, double weight) {}
   1 (circa 0,35-0,4 secondi sul computer di sviluppo). In lettura si accettano solo parametri entro
   limiti fissi (al massimo 512 MiB), controllati prima di usare la memoria.
 - **Memoria:** ogni sblocco lascia circa 256 MiB da liberare. Senza un limite Java allarga l'heap e non
-  restituisce la memoria, quindi Tessera usa `-Xmx768m` (`maxHeap` in `gradle.properties`). Il limite
+  restituisce la memoria, quindi Tessilla usa `-Xmx768m` (`maxHeap` in `gradle.properties`). Il limite
   riguarda solo l'heap, non la memoria nativa. Vedi anche «Memoria dei terminali».
 - **Niente seconda chiave**, diversamente dal progetto iniziale: il vault è piccolo e cifrarlo di
   nuovo è immediato. Cambiare password crea salt e chiave nuovi e cifra di nuovo tutto.
@@ -204,10 +205,10 @@ record Child(LayoutNode node, double weight) {}
 - Le vecchie copie del file si aprono ancora con la password che avevano. Il vault non rileva se il
   file viene sostituito con una sua vecchia copia valida **mentre è bloccato**.
 - Salvataggio in un solo passaggio (`PrivateFile`), con permessi `0600`; le cartelle create hanno
-  `0700`. Se un altro programma ha cambiato il file, Tessera non lo sovrascrive. Il controllo non usa
+  `0700`. Se un altro programma ha cambiato il file, Tessilla non lo sovrascrive. Il controllo non usa
   un blocco del file: due salvataggi nello stesso istante potrebbero sfuggirgli.
 - Blocco manuale (pulsante con il lucchetto in alto a destra o `Ctrl+Shift+L`), dopo 15 minuti senza
-  usare Tessera (modificabili) e alla chiusura. Si usa l'ora del sistema, che avanza anche in
+  usare Tessilla (modificabili) e alla chiusura. Si usa l'ora del sistema, che avanza anche in
   sospensione. Le sessioni aperte restano attive. Il lucchetto è aperto finché il vault si può
   bloccare, chiuso e inattivo quando lo è già o quando non c'è un vault.
 - La password principale ha almeno 10 caratteri e **non si può recuperare**.
@@ -218,7 +219,7 @@ record Child(LayoutNode node, double weight) {}
   KeePassXC. Dopo ogni avvio il vault si apre con la password principale; da lì in poi, al blocco, la
   chiave resta **solo in memoria** e un dito la riusa. Si cancella alla chiusura dell'ultima finestra,
   spegnendo l'opzione o se la password cambia in un'altra istanza.
-  - Le impronte le gestisce fprintd (`/usr/bin/fprintd-list` e `fprintd-verify`): Tessera sa solo se il
+  - Le impronte le gestisce fprintd (`/usr/bin/fprintd-list` e `fprintd-verify`): Tessilla sa solo se il
     dito è uno di quelli registrati con `fprintd-enroll`. La scelta vale per il computer
     (`quick-unlock.json` nella cartella di stato), non si sincronizza né va nei backup.
   - L'opzione compare solo se c'è un lettore con almeno un dito registrato. La richiesta di sblocco per
@@ -226,7 +227,7 @@ record Child(LayoutNode node, double weight) {}
     «Usa l'impronta», per lasciarlo libero agli altri programmi.
   - Dopo 3 dita non riconosciute serve la password principale. La password resta sempre disponibile.
   - Tenere la chiave in memoria non cambia la protezione dei dati su disco, ma un programma che legge
-    la memoria di Tessera può trovarla anche a vault bloccato.
+    la memoria di Tessilla può trovarla anche a vault bloccato.
 
 ### SSH
 
@@ -235,10 +236,10 @@ record Child(LayoutNode node, double weight) {}
 - Host sconosciuto: si mostra l'impronta SHA-256 e si chiede conferma. Chiave revocata:
   connessione sempre bloccata.
 - Chiave cambiata: la connessione viene chiusa e **non c'è un pulsante per ignorare il problema**.
-  Tessera mostra le impronte e il comando per leggere quella sul server. Continua solo se si incolla
+  Tessilla mostra le impronte e il comando per leggere quella sul server. Continua solo se si incolla
   l'impronta verificata altrove; quella mostrata non si può copiare. Vale anche per i jump host.
   - In `known_hosts` sostituisce solo le chiavi di quell'host e di quella porta, dopo aver salvato
-    `known_hosts.tessera-backup`. Non modifica le righe con `*`, `?` o `!` né i file di sistema.
+    `known_hosts.tessilla-backup`. Non modifica le righe con `*`, `?` o `!` né i file di sistema.
   - Si riconnette accettando solo la chiave verificata. Se ne arriva un'altra, si blocca.
 - Password e chiavi non vengono mai inviate prima di aver verificato l'host. Con un jump host si
   verificano entrambe le chiavi e le credenziali di un host non vengono mai provate sull'altro.
@@ -324,7 +325,7 @@ processi attivi.
 - **Link:** un clic apre gli indirizzi `http` e `https` nel browser (`xdg-open`), anche quelli spezzati su
   più righe dal terminale e quelli OSC 8. Anche nei programmi che usano il mouse, come Claude Code: lì il
   puntatore diventa una mano sopra un link, e il programma non riceve il clic, né un trascinamento che
-  parte dal link. GhosttyFX in quel caso non cerca i link, quindi Tessera chiama il suo metodo privato
+  parte dal link. GhosttyFX in quel caso non cerca i link, quindi Tessilla chiama il suo metodo privato
   (`TerminalLinks`); se una versione futura lo cambia, i link restano solo dove li trova GhosttyFX. Gli altri link (`file:`, `ssh:`…) non si aprono, perché un
   programma potrebbe usarli per aprire file locali o avviare programmi. Sopra un link, il tasto destro
   offre anche **Apri link** e **Copia link**.
@@ -332,7 +333,7 @@ processi attivi.
   torna al terminale e si può selezionare testo. La selezione che il programma disegna da sé, senza
   `Maiusc`, è sua: **Copia** non la vede, ma il programma può copiarla con OSC 52. Il programma non riceve
   quei clic. Al rilascio di `Maiusc`, o del tasto del mouse se è ancora premuto, il programma ritrova la
-  sua modalità. GhosttyFX non ha questa funzione: Tessera disattiva per un momento il mouse nel terminale
+  sua modalità. GhosttyFX non ha questa funzione: Tessilla disattiva per un momento il mouse nel terminale
   e lo riattiva, tra una sequenza e l'altra dell'output (`ProgramOutput`).
 - **Copia chiesta dal programma** (OSC 52), per esempio il tasto `c` del login di Claude Code: il testo va
   negli appunti, al massimo 1 MiB. Le richieste di leggere gli appunti non ricevono risposta, e una
@@ -340,7 +341,7 @@ processi attivi.
 - **Stesso comando su più terminali** (menu del terminale o `Ctrl+Shift+X`): una finestrella chiede il
   comando e lo scrive in tutti i terminali **del tab che si sta guardando**, dicendo quanti sono; gli
   altri tab restano come sono e i terminali con la sessione finita vengono saltati. Le frecce `↑` e `↓`
-  ripropongono i comandi già eseguiti (`~/.local/state/tessera/command-history.json`, `TextHistory`),
+  ripropongono i comandi già eseguiti (`~/.local/state/tessilla/command-history.json`, `TextHistory`),
   `Esc` torna a quello che si stava scrivendo. La tastiera non si sposta dal pannello in uso. Con un
   solo terminale la voce di menu è disattivata.
 - **Nome del tab:** quello scelto rinominandolo; altrimenti il nome della connessione, per gli host
@@ -369,7 +370,7 @@ processi attivi.
 | `Ctrl+Shift+S` / `Ctrl+Shift+G` | Mostra o nasconde i file remoti / le porte inoltrate |
 | `Ctrl+Shift+I` | Nuova finestra |
 | `Ctrl+Shift+J` | Sposta il pannello in una nuova finestra |
-| `Ctrl+Shift+Q` | Esci da Tessera, chiudendo tutte le finestre |
+| `Ctrl+Shift+Q` | Esci da Tessilla, chiudendo tutte le finestre |
 
 Queste sono le combinazioni predefinite e non arrivano ai programmi nel terminale. Si cambiano nelle
 impostazioni (`Ctrl+Shift+P`). Se una combinazione scelta dall'utente è uguale a quella predefinita di
@@ -409,7 +410,7 @@ cambiata, jump host, annullamento e ridimensionamento.
 - Il blocco chiude i moduli aperti nella scheda **Credenziali** e cancella il testo digitato.
 
 **Criterio raggiunto nei test:** ricreando tutto dai file, come dopo un riavvio, ci si connette
-sbloccando il vault. I segreti di prova non compaiono in chiaro né in Base64 nei file di Tessera, e
+sbloccando il vault. I segreti di prova non compaiono in chiaro né in Base64 nei file di Tessilla, e
 non compaiono nei log, compresi quelli di debug (`FINE`).
 
 **Da provare a mano:** la scheda **Credenziali** nell'app, un server reale, il blocco dopo 15 minuti
@@ -417,11 +418,11 @@ e dopo una sospensione.
 
 ### M5 · Rifinitura e distribuzione (codice e test fatti, pacchetto da completare)
 - **Impostazioni** (pulsante **⋮** in alto o `Ctrl+Shift+P`), con le schede **Preferenze**,
-  **Colori**, **Credenziali**, **Backup** e **Cloud**. Le preferenze (`~/.config/tessera/settings.json`)
+  **Colori**, **Credenziali**, **Backup** e **Cloud**. Le preferenze (`~/.config/tessilla/settings.json`)
   sono tema, colori, font, dimensione, blocco del vault, ripristino e scorciatoie. Valgono subito, anche
   per i terminali aperti. Un file non valido non viene sovrascritto.
 - **Colori** dei terminali (scheda **Colori**): uno schema per il tema chiaro e uno per lo scuro, con
-  anteprima e ricerca. Ci sono quelli di Tessera e 191 della comunità, convertiti da quelli di Tabby. La
+  anteprima e ricerca. Ci sono quelli di Tessilla e 191 della comunità, convertiti da quelli di Tabby. La
   scelta si salva e si applica subito.
   - Si salva una copia completa dello schema scelto. Modificare uno schema incluso ne crea una copia
     personale; solo gli schemi personali si possono cambiare o eliminare.
@@ -446,7 +447,7 @@ e dopo una sospensione.
     che sia stato salvato. Senza `ETag` resta un intervallo brevissimo in cui due computer possono scrivere.
   - Prima di usare le preferenze del cloud si salvano quelle attuali in `settings-before-sync.json`. Non si
     ricevono mentre le schede Preferenze e Colori hanno modifiche non salvate.
-- **Backup:** esporta in un solo file `.tessera-backup` le parti scelte tra preferenze, host e vault.
+- **Backup:** esporta in un solo file `.tessilla-backup` le parti scelte tra preferenze, host e vault.
   - Le parti hanno lo stesso formato dei loro file. Il vault resta cifrato, quindi esportarlo non
     richiede la password e per importarlo serve quella che aveva al momento dell'esportazione.
     Preferenze e host non sono cifrati. Le chiavi SSH, il layout e `known_hosts` non sono compresi.
@@ -458,21 +459,21 @@ e dopo una sospensione.
   - Se c'è già un vault, deve essere sbloccato e mantiene la sua password. Altrimenti se ne crea uno
     con la password del backup, con salt e parametri nuovi.
   - Prima si controlla tutto, poi si importano credenziali, host e preferenze, in quest'ordine. Con una
-    password errata non cambia nulla. Se un salvataggio successivo non riesce, Tessera mostra che cosa
+    password errata non cambia nulla. Se un salvataggio successivo non riesce, Tessilla mostra che cosa
     ha già importato; si può riprovare.
   - Le finestre aperte usano subito i dati importati, per non salvare di nuovo quelli vecchi.
 - **Scorciatoie:** si rifiutano i doppioni e le combinazioni che servono al terminale o alla shell. Un
   test le confronta con quelle di GhosttyFX. I conflitti con il desktop non si possono rilevare.
-- **Layout** (`~/.local/state/tessera/layout.json`): contiene disposizione, nomi dei tab e tipo di
+- **Layout** (`~/.local/state/tessilla/layout.json`): contiene disposizione, nomi dei tab e tipo di
   sessione, con l'ID dell'host salvato o l'indirizzo della connessione rapida. Non contiene testo dei
   terminali né segreti. Le shell locali ripartono da capo; SSH chiede conferma. Massimo 10 finestre, con
   50 pannelli ciascuna (da M7).
-  Solo la prima istanza di Tessera usa il file. Disattivando il ripristino, il file viene eliminato.
+  Solo la prima istanza di Tessilla usa il file. Disattivando il ripristino, il file viene eliminato.
 - **Versione:** è in basso nelle preferenze. Gradle la prende da `build.gradle`, senza `-SNAPSHOT`, e
   la scrive nelle risorse (`version.properties`).
-- **Pacchetto:** `./gradlew packageDeb` crea `build/distributions/tessera_0.27.0_amd64.deb`, con runtime
+- **Pacchetto:** `./gradlew packageDeb` crea `build/distributions/tessilla_0.27.0_amd64.deb`, con runtime
   Java e JavaFX nel module path. `-PruntimeJdk=/percorso` sceglie il JDK 27 da includere.
-- **Icona:** `packaging/icons/tessera-source.png` (1680 pixel, sfondo trasparente) è usata da finestre,
+- **Icona:** `packaging/icons/tessilla-source.png` (1680 pixel, sfondo trasparente) è usata da finestre,
   barra delle applicazioni e pacchetti. `render.sh` ne ricava con ImageMagick i PNG da 16 a 512 pixel,
   da cui nascono anche le icone per Windows e macOS. Con X11 JavaFX passa al desktop solo quella da 128
   pixel, che il desktop adatta.
@@ -522,15 +523,15 @@ conferma, la cartella del terminale e file grandi su una rete lenta o interrotta
   alla connessione, oppure si gestiscono dal pannello **Porte inoltrate** (`Ctrl+Shift+G`). Se una porta
   non si apre, un avviso lo segnala e il terminale funziona lo stesso.
 - **Gruppi** degli host: si aprono e si chiudono con un clic, oppure con `←`, `→`, Spazio o Invio. Quelli
-  chiusi restano tali anche dopo un riavvio (`~/.local/state/tessera/host-groups.json`). I loro host
+  chiusi restano tali anche dopo un riavvio (`~/.local/state/tessilla/host-groups.json`). I loro host
   non sono selezionati, quindi non si possono eliminare per sbaglio. La ricerca mostra tutti i risultati.
 - **Recenti e preferiti** in cima alla lista degli host: gli ultimi 5 aperti con *Connetti*, doppio clic o
   *File*, poi i preferiti, scelti con la stella di ogni riga. Gli host restano anche nel loro gruppo e
   vengono contati e aperti una volta sola, nell'ordine dei gruppi. Durante una ricerca le due sezioni
   non compaiono. Dopo una connessione i recenti si aggiornano solo quando la lista viene ricaricata
   (finestra riaperta, ricerca, stella, modifica), così le righe non si spostano sotto il mouse. Sono salvati a parte, per non rendere `profiles.json` illeggibile alle
-  versioni precedenti: `~/.local/state/tessera/recent-hosts.json` e
-  `~/.config/tessera/favorite-hosts.json`. Un file dei preferiti danneggiato viene conservato con il
+  versioni precedenti: `~/.local/state/tessilla/recent-hosts.json` e
+  `~/.config/tessilla/favorite-hosts.json`. Un file dei preferiti danneggiato viene conservato con il
   suffisso `.damaged`. Non sono inclusi nel backup né nella sincronizzazione.
 - **Selezione multipla** degli host, con le caselle, **Seleziona tutti**, `Ctrl`, `Maiusc` o `Ctrl+A`:
   **Connetti** (o Invio) apre un tab per ognuno e mostra il primo. Con più di 5 host chiede conferma.
@@ -546,7 +547,7 @@ conferma, la cartella del terminale e file grandi su una rete lenta o interrotta
     esegue **mai** un comando. Si escludono gli host con `ProxyCommand`, con più di un jump host o con
     jump host in ciclo.
   - **Tabby:** profili SSH, gruppi, valori predefiniti, porte e jump host, anche da una configurazione
-    cifrata. Le password del vault di Tabby si importano solo se richiesto, nel vault di Tessera. Non si
+    cifrata. Le password del vault di Tabby si importano solo se richiesto, nel vault di Tessilla. Non si
     importano le passphrase delle chiavi né gli host che usano un proxy.
 - **Più finestre:** pannelli e tab passano a un'altra finestra, nuova o già aperta, **senza interrompere
   la sessione**. Si usano il menu del pannello o del tab e, per una nuova finestra, `Ctrl+Shift+J`.
@@ -629,7 +630,7 @@ non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniz
   per connessione, compresi i terminali. Per questo i file incompleti si eliminano con i canali già
   aperti o, se non si può, con uno nuovo alla volta. Le copie mantengono la data di modifica, se il server lo permette.
 - **Pausa e ripresa** (file da almeno 1 MB): anche dopo un errore, una riconnessione o un riavvio,
-  ripetendo la stessa copia. `~/.local/state/tessera/transfers.json` collega ogni file parziale a host,
+  ripetendo la stessa copia. `~/.local/state/tessilla/transfers.json` collega ogni file parziale a host,
   origine, dimensione, data e destinazione. Se l'origine cambia si ricomincia. Prima di riprendere si
   confrontano gli ultimi 256 KB già copiati. Un file parziale è usato da un solo trasferimento alla
   volta. **Annulla** e **✕** lo eliminano; se il server non è raggiungibile, può restare.
@@ -645,7 +646,7 @@ non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniz
   selezionata; se il filtro la nasconderebbe, il filtro si svuota.
 - **Preferiti** (★): ci sono quelli di questo computer, quelli di ogni host e quelli **condivisi** da tutti
   gli host. Per ogni host si ricorda anche l'ultima cartella locale. Stanno in
-  `~/.config/tessera/places.json`.
+  `~/.config/tessilla/places.json`.
   - **Gestisci preferiti…** aggiunge, modifica, elimina, riordina (anche più cartelle insieme, o tutte dalla
     A alla Z) e sposta le cartelle tra host e condivisi. Si salva tutto insieme, o niente. Se nel frattempo
     i preferiti sono cambiati, non vengono sovrascritti e le modifiche restano nella finestra.
@@ -665,9 +666,9 @@ non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniz
   - **Duplica** (`Shift+F5`) e **Sposta in** (`Shift+F6`): le destinazioni si controllano tutte prima di
     cominciare e non si sostituisce mai nulla. La copia avviene sul server. Con SFTP di solito non si può
     spostare un file su un altro disco. `F8` elimina, come `Canc`.
-  - **Copia negli appunti** (`Ctrl+C`) scarica i file in una cartella privata in `~/.cache/tessera/clipboard`
+  - **Copia negli appunti** (`Ctrl+C`) scarica i file in una cartella privata in `~/.cache/tessilla/clipboard`
     e poi li mette negli appunti, anche nel formato di Nemo e Nautilus. La cartella si elimina alla chiusura
-    di Tessera; se il programma si interrompe, la volta dopo che serve. **Incolla qui** (`Ctrl+V`) carica i
+    di Tessilla; se il programma si interrompe, la volta dopo che serve. **Incolla qui** (`Ctrl+V`) carica i
     file degli appunti, anche tra host diversi.
   - **Comandi:** touch, tar/gzip (creazione ed estrazione), grep, stampa, confronto e checksum SHA-256 tra
     un file del server e uno locale, rinomina multipla con anteprima, URL HTTP.
@@ -704,7 +705,7 @@ programma esterno.
 **Totale indicativo dopo M0:** 24-31 giornate.
 
 ### M10 · Italiano e inglese
-- **Testi:** sono in `messages_it.properties` e `messages_en.properties` (`app/tessera/i18n`), con le stesse
+- **Testi:** sono in `messages_it.properties` e `messages_en.properties` (`app/tessilla/i18n`), con le stesse
   chiavi, e si leggono con `Texts.tr("chiave", valori…)`. Non si usa `MessageFormat`: gli apostrofi sono
   caratteri normali. Ogni frase è un testo intero, perché l'ordine delle parole cambia.
 - **Scelta:** nelle impostazioni, **Sistema**, **Italiano** o **English**. Vale **dal prossimo avvio**, quindi un
@@ -720,7 +721,7 @@ programma esterno.
 - **Nuova lingua:** un nuovo file, più una voce in `Language` e la scelta del file in `Texts`.
 
 ### M11 · Server MCP per Claude
-- **Scopo:** Claude (o un altro client MCP) usa Tessera per aprire connessioni agli host salvati, eseguire
+- **Scopo:** Claude (o un altro client MCP) usa Tessilla per aprire connessioni agli host salvati, eseguire
   comandi, usare shell interattive, leggere, scrivere, modificare e trasferire file.
 - **Tab e terminali dell'utente** (`TerminalTools`, con `AssistantTerminals` dal lato dell'interfaccia):
   l'assistente fa quello che fa l'utente con le schede. `list_terminals` dà gli id di finestre, tab e
@@ -731,18 +732,18 @@ programma esterno.
   e vengono passate al thread di JavaFX, con un'attesa lunga perché chiudere può chiedere conferma
   all'utente. Per leggere il testo serve un metodo interno di GhosttyFX, come per i link: se cambia, la
   lettura torna vuota e il resto continua a funzionare.
-- **Dove:** il server gira **dentro Tessera** (`app.tessera.mcp`), non in un processo a parte. Così usa gli
+- **Dove:** il server gira **dentro Tessilla** (`app.tessilla.mcp`), non in un processo a parte. Così usa gli
   stessi host, lo stesso vault e lo stesso `ConnectionPool` dei terminali: una connessione già aperta da un
   terminale viene riusata senza un nuovo login. `SshSession` (in `ssh`) è una connessione senza terminale.
 - **Trasporto:** "Streamable HTTP" del protocollo MCP, solo con risposte JSON (nessuno stream SSE), su
   `127.0.0.1` alla porta 47821, percorso `/mcp`. Serve il modulo `jdk.httpserver`, aggiunto ai moduli del
   pacchetto. Implementato a mano con Jackson: l'SDK Java di MCP usa Jackson 2.
 - **Sicurezza:** spento per default. Ogni richiesta deve avere `Authorization: Bearer <token>`; il token
-  (32 byte casuali) sta in `~/.config/tessera/mcp.json`, leggibile solo dal proprietario, ed è escluso da
+  (32 byte casuali) sta in `~/.config/tessilla/mcp.json`, leggibile solo dal proprietario, ed è escluso da
   backup e sincronizzazione. Le richieste con un `Origin` o un `Host` che non è locale vengono rifiutate,
   perché una pagina web non possa usare il server attraverso il browser. Chiave dell'host, password,
   password principale e, se attiva, la **conferma di ogni connessione** vengono chieste in una finestra di
-  Tessera (`WindowPrompts`), mai all'assistente.
+  Tessilla (`WindowPrompts`), mai all'assistente.
 - **Strumenti:** `list_hosts`, `connect`, `disconnect`, `run_command` (canale exec, con timeout e output
   limitato a 256 KiB), `shell_open`/`shell_send`/`shell_read`/`shell_close` (shell con PTY; l'output viene
   ripulito dalle sequenze del terminale), `list_files`, `file_info`, `read_file` (testo per righe o base64),
@@ -755,10 +756,10 @@ programma esterno.
 - **Attività:** `McpActivity` registra ogni chiamata a uno strumento (argomenti, durata, esito), i client
   che si collegano e le richieste rifiutate. In memoria usa `OperationLog`, mostrato in tempo reale da
   `ActivityWindow` con lo stesso `OperationLogPane` dei file (pulsante **Mostra attività**); su disco scrive
-  `~/.local/state/tessera/mcp-activity.log` (permessi 600, ruotato a 5 MiB in `.1`), una riga all'inizio e
+  `~/.local/state/tessilla/mcp-activity.log` (permessi 600, ruotato a 5 MiB in `.1`), una riga all'inizio e
   una alla fine di ogni chiamata. Il contenuto dei file (`content`, `old_text`, `new_text`, `stdin`) è
   sostituito dalla sua lunghezza.
-- **Claude in Tessera:** il comando **Chatta con Claude** (pulsante ✦, `Ctrl+Shift+B`) apre un pannello
+- **Claude in Tessilla:** il comando **Chatta con Claude** (pulsante ✦, `Ctrl+Shift+B`) apre un pannello
   (`ClaudePane`) a destra delle schede di quella finestra (`WorkspaceView.setSidePanel`); lo stesso
   comando ci porta la tastiera o, se è già lì, lo nasconde senza perdere la conversazione. Il pannello
   guida il vero Claude Code (`ClaudeChat`) senza terminale, come fa l'Agent SDK: `-p` con
@@ -770,17 +771,17 @@ programma esterno.
   sono righe che si aprono per vedere il risultato; i messaggi degli agenti avviati da Claude non vengono
   mostrati. Se Claude si ferma, il messaggio successivo lo riavvia con `--resume` nella stessa
   conversazione. Il messaggio può dire quale scheda l'utente sta guardando. I messaggi inviati (`ChatHistory`,
-  `~/.local/state/tessera/claude-history.json`, permessi 600, gli ultimi 200, comuni a tutte le finestre)
+  `~/.local/state/tessilla/claude-history.json`, permessi 600, gli ultimi 200, comuni a tutte le finestre)
   tornano con ↑ e ↓ quando il cursore è sulla prima o sull'ultima riga, come in una shell; Esc riporta
   il testo che si stava scrivendo. `ClaudeCode` cerca il programma
   nel `PATH` e nelle cartelle dei suoi installer e gli passa `--mcp-config` con un file privato
-  (`~/.local/state/tessera/claude-mcp.json`), perché il token non compaia fra gli argomenti visibili con
-  `ps`, e `--append-system-prompt`, che gli dice di usare gli strumenti di Tessera invece di `ssh`. Dal
+  (`~/.local/state/tessilla/claude-mcp.json`), perché il token non compaia fra gli argomenti visibili con
+  `ps`, e `--append-system-prompt`, che gli dice di usare gli strumenti di Tessilla invece di `ssh`. Dal
   pannello si apre anche Claude Code in una scheda locale, che torna dopo un riavvio (chiave `claude`).
-  Se il server è spento, Tessera propone di attivarlo.
+  Se il server è spento, Tessilla propone di attivarlo.
 - **Test:** `McpHttpServerTest` (token, origine, notifiche), `McpActivityTest`, `ClaudeCodeTest`, `ClaudeChatTest`, `ChatHistoryTest` e `ClaudePaneTest` (con un finto `claude` in
   `sh`), `MarkdownViewTest`, `ActivityWindowTest` e
-  `TesseraToolsTest`, con un server MINA che esegue i comandi con `/bin/sh` e serve i file con SFTP.
+  `TessillaToolsTest`, con un server MINA che esegue i comandi con `/bin/sh` e serve i file con SFTP.
 
 ### Dopo la prima versione
 Secret Service, trascinamento fra finestre, Windows e macOS.
@@ -891,7 +892,7 @@ tra cui 14 movimenti del mouse, è passata.
   timeout non può bloccare il vault appena sbloccato.
 - **App vera:** provati solo avvio e chiusura. Non crea file se non si salva nulla.
 
-**Errore presente da M1, corretto:** l'output può finire un attimo prima del programma. Tessera poteva
+**Errore presente da M1, corretto:** l'output può finire un attimo prima del programma. Tessilla poteva
 quindi perdere il codice di uscita e inviare `SIGHUP` a un programma che stava terminando da solo (nel
 test riportava il codice 129). Ora aspetta fino a mezzo secondo (`EndAwareStream`), anche con SSH; per
 SSH il caso specifico non è stato riprodotto.
@@ -985,11 +986,11 @@ separate, una porta inoltrata e un programma attivo in ogni terminale.
 
 - **Casi provati:** chiusura dell'unica finestra, uscita con due finestre, chiusura di una finestra per
   volta, `SIGTERM`, `SIGINT`, `SIGKILL`, server bloccato, host che non risponde o tace, e chiusura in otto
-  momenti diversi del collegamento. Ogni volta Tessera è terminata in circa un secondo o meno, senza
+  momenti diversi del collegamento. Ogni volta Tessilla è terminata in circa un secondo o meno, senza
   connessioni, porte, sessioni sul server o programmi remoti rimasti.
 - **Corretto:** chiudendo durante un caricamento, la connessione finiva prima della pulizia. In cinque
   prove su cinque restava una voce nel registro, e in una anche il file parziale. Ora un terminale chiuso
-  tiene la connessione solo per la pulizia, **al massimo per 5 secondi** (`FileSource.hold`). Tessera
+  tiene la connessione solo per la pulizia, **al massimo per 5 secondi** (`FileSource.hold`). Tessilla
   aspetta la chiusura anche prima di uscire. Con `SIGKILL` e simili la pulizia non è possibile.
 - **Limiti:** un programma remoto che ignora la disconnessione (`nohup`, `tmux`, servizi) continua sul
   server. Se si spegne il computer o cade la rete, il server può accorgersene solo dopo i suoi timeout.
@@ -1049,14 +1050,14 @@ riusata dai terminali successivi (il totale si ferma, non cresce all'infinito). 
 strumenti nativi e riguarda una libreria di terze parti. Lo scrollback di Ghostty è limitato a 10 MB
 per terminale e le immagini Kitty a 128 MB, quindi non sono loro.
 
-### Quello che Tessera avvia
+### Quello che Tessilla avvia
 
-Il monitor di GNOME somma l'applicazione con i suoi figli, quindi la riga «Tessera» non è la JVM.
+Il monitor di GNOME somma l'applicazione con i suoi figli, quindi la riga «Tessilla» non è la JVM.
 Misurato il 05/12/2026 su un albero da 2621 MiB, con il pannello AI e un tab AI aperti:
 
 | | |
 |---|---|
-| Tessera, la JVM | **765 MiB** |
+| Tessilla, la JVM | **765 MiB** |
 | 2 × `claude` | 606 MiB |
 | 2 × MCP `chrome-devtools` | 311 MiB |
 | 2 × `MainThread` | 300 MiB |
@@ -1064,9 +1065,9 @@ Misurato il 05/12/2026 su un albero da 2621 MiB, con il pannello AI e un tab AI 
 | il resto (shell, `htop`, ssh) | ~360 MiB |
 
 Il 71% sono processi figli, e quasi tutti non servivano: Claude Code univa la configurazione MCP di
-Tessera, che contiene solo il suo server, a **quella globale dell'utente**, e avviava anche i server
-che non c'entrano nulla con una sessione SSH — uno dei quali apre un browser. Tessera passa ora
-`--strict-mcp-config`, quindi ogni conversazione avvia solo il server di Tessera. Sul computer
+Tessilla, che contiene solo il suo server, a **quella globale dell'utente**, e avviava anche i server
+che non c'entrano nulla con una sessione SSH — uno dei quali apre un browser. Tessilla passa ora
+`--strict-mcp-config`, quindi ogni conversazione avvia solo il server di Tessilla. Sul computer
 dell'autore erano circa 400 MiB per conversazione.
 
 In `htop` la JVM compare come molte righe con lo stesso `RES`: sono i suoi 121 thread, non processi
@@ -1076,7 +1077,7 @@ distinti. Sommarle non ha senso.
 
 | # | Domanda | Decisione |
 |---|---|---|
-| 1 | Va bene il nome Tessera? | Sì |
+| 1 | Va bene il nome Tessilla? | Sì |
 | 2 | Quali sistemi nella prima versione? | Solo Linux x86_64 |
 | 3 | Va bene usare le preview, che legano l'app a JDK 27? | Sì, in pochi punti |
 | 4 | Dove salvare i segreti? | Vault con password principale; portachiavi di sistema più avanti |

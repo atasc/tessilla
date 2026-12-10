@@ -1,4 +1,4 @@
-// A minimal plugin of Tessera, as its author would build it. See docs/PLUGIN.md.
+// A minimal plugin of Tessilla, as its author would build it. See docs/PLUGIN.md.
 plugins {
     id 'java'
 }
@@ -7,7 +7,7 @@ group = 'com.example'
 version = '1.0.0'
 
 base {
-    archivesName = 'tessera-hello'
+    archivesName = 'tessilla-hello'
 }
 
 repositories {
@@ -20,7 +20,7 @@ java {
     }
 }
 
-// Java 27 or earlier, and never --enable-preview: Tessera refuses classes with preview features.
+// Java 27 or earlier, and never --enable-preview: Tessilla refuses classes with preview features.
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.release = 27
@@ -28,8 +28,8 @@ tasks.withType(JavaCompile).configureEach {
 
 dependencies {
     // Inside this repository. An author outside it uses the JAR of the API instead:
-    //     compileOnly files('libs/tessera-plugin-api-0.25.1.jar')
+    //     compileOnly files('libs/tessilla-plugin-api-0.25.1.jar')
     compileOnly project(':plugin-api')
-    // JavaFX comes with Tessera: compile against it, never bundle it.
+    // JavaFX comes with Tessilla: compile against it, never bundle it.
     compileOnly files(rootProject.configurations.javafx)
 }

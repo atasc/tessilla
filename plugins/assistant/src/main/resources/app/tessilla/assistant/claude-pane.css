@@ -1,0 +1,244 @@
+/* The conversation with Claude, beside the terminals. Colors come from theme.css. */
+
+.claude-pane {
+    -fx-background-color: -tessilla-surface;
+    -fx-border-color: transparent transparent transparent -tessilla-border;
+    -fx-border-width: 0 0 0 1;
+}
+
+.claude-header {
+    -fx-background-color: -tessilla-header;
+    -fx-padding: 6 8 6 12;
+    -fx-border-color: transparent transparent -tessilla-border transparent;
+}
+
+.claude-title {
+    -fx-font-weight: bold;
+    -fx-font-size: 1.1em;
+    -fx-text-fill: -tessilla-text-strong;
+}
+
+.claude-model,
+.claude-welcome,
+.claude-note {
+    -fx-text-fill: -tessilla-text-muted;
+}
+
+.claude-header .icon-button {
+    -fx-padding: 4 7 4 7;
+}
+
+.claude-pane .ikonli-font-icon {
+    -fx-icon-color: -tessilla-text;
+    -fx-icon-size: 13px;
+}
+
+.claude-scroll,
+.claude-scroll > .viewport {
+    -fx-background-color: -tessilla-surface;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.claude-messages {
+    -fx-padding: 12;
+    -fx-spacing: 10;
+    -fx-background-color: -tessilla-surface;
+}
+
+.claude-welcome {
+    -fx-padding: 24 8 8 8;
+    -fx-line-spacing: 3;
+}
+
+.claude-user {
+    -fx-background-color: -tessilla-raised;
+    -fx-border-color: -tessilla-border;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 8 12 8 12;
+    -fx-spacing: 0;
+}
+
+.claude-user .md-text {
+    -fx-fill: -tessilla-text-strong;
+}
+
+.markdown .md-selection {
+    -fx-fill: -tessilla-selection;
+    -fx-stroke: transparent;
+}
+
+.claude-writing,
+.claude-answer .md-text,
+.claude-answer .md-bold,
+.claude-answer .md-italic,
+.claude-answer .md-mark {
+    -fx-fill: -tessilla-text;
+    -fx-text-fill: -tessilla-text;
+}
+
+.markdown {
+    -fx-spacing: 6;
+}
+
+.markdown .md-heading .md-text,
+.markdown .md-heading .md-bold {
+    -fx-font-weight: bold;
+    -fx-font-size: 1.08em;
+    -fx-fill: -tessilla-text-strong;
+}
+
+.markdown .md-bold {
+    -fx-font-weight: bold;
+}
+
+.markdown .md-italic {
+    -fx-font-style: italic;
+}
+
+.markdown .md-code {
+    -fx-font-family: monospace;
+    -fx-fill: -tessilla-accent;
+}
+
+.markdown .md-quote {
+    -fx-padding: 0 0 0 10;
+    -fx-border-color: transparent transparent transparent -tessilla-border;
+    -fx-border-width: 0 0 0 3;
+}
+
+.markdown .md-code-block,
+.claude-tool-output,
+.claude-permission-detail {
+    -fx-font-family: monospace;
+    -fx-font-size: 0.92em;
+}
+
+.markdown .md-code-block .content,
+.claude-tool-output .content,
+.claude-permission-detail .content {
+    -fx-background-color: -tessilla-raised;
+}
+
+.claude-tool {
+    -fx-spacing: 4;
+}
+
+.claude-tool-name {
+    -fx-font-weight: bold;
+    -fx-text-fill: -tessilla-text-muted;
+}
+
+.claude-tool-detail {
+    -fx-font-family: monospace;
+    -fx-text-fill: -tessilla-text-muted;
+}
+
+.claude-tool-toggle {
+    -fx-background-color: transparent;
+    -fx-padding: 0 2 0 0;
+}
+
+.claude-tool-toggle .ikonli-font-icon {
+    -fx-icon-size: 10px;
+    -fx-icon-color: -tessilla-text-muted;
+}
+
+.claude-tool-done,
+.claude-allowed {
+    -fx-text-fill: -tessilla-success-text;
+}
+
+.claude-tool-failed,
+.claude-denied {
+    -fx-text-fill: -tessilla-error-text;
+}
+
+.claude-permission {
+    -fx-background-color: -tessilla-warning-fill;
+    -fx-border-color: -tessilla-warning-line;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 10;
+}
+
+.claude-permission-title {
+    -fx-font-weight: bold;
+    -fx-text-fill: -tessilla-warning-strong;
+}
+
+.claude-permission-description {
+    -fx-text-fill: -tessilla-text;
+}
+
+.claude-error {
+    -fx-background-color: -tessilla-error-fill;
+    -fx-border-color: -tessilla-error-line;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 8 10 8 10;
+    -fx-text-fill: -tessilla-error-strong;
+}
+
+.claude-error-card {
+    -fx-background-color: -tessilla-error-fill;
+    -fx-border-color: -tessilla-error-line;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 10;
+}
+
+.claude-error-title {
+    -fx-font-weight: bold;
+    -fx-text-fill: -tessilla-error-strong;
+}
+
+/* Errors are selectable text, drawn as shapes rather than labels. */
+.claude-error .md-text {
+    -fx-fill: -tessilla-error-strong;
+}
+
+.claude-error-title .md-text {
+    -fx-font-weight: bold;
+    -fx-fill: -tessilla-error-strong;
+}
+
+.claude-error-help {
+    -fx-text-fill: -tessilla-text;
+}
+
+.claude-server-problem {
+    -fx-background-color: -tessilla-warning-fill;
+    -fx-border-color: -tessilla-warning-line;
+    -fx-border-width: 0 0 1 0;
+    -fx-text-fill: -tessilla-warning-strong;
+    -fx-padding: 6 10 6 10;
+}
+
+.claude-signed-in {
+    -fx-background-color: -tessilla-success-fill;
+    -fx-border-color: -tessilla-success-line;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 10;
+}
+
+.claude-signed-in-title {
+    -fx-font-weight: bold;
+    -fx-text-fill: -tessilla-success-text;
+}
+
+.claude-input-area {
+    -fx-padding: 8 10 10 10;
+    -fx-background-color: -tessilla-header;
+    -fx-border-color: -tessilla-border transparent transparent transparent;
+}
+
+.claude-input-area .check-box {
+    -fx-text-fill: -tessilla-text-muted;
+}
+
+.claude-status .label {
+    -fx-text-fill: -tessilla-text-muted;
+}

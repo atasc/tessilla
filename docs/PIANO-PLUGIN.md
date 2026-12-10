@@ -1,23 +1,23 @@
-# Tessera: piano del sistema di plugin
+# Tessilla: piano del sistema di plugin
 
-Obiettivo: permettere di estendere Tessera con plugin, e portare il pannello AI (Claude) fuori dal
+Obiettivo: permettere di estendere Tessilla con plugin, e portare il pannello AI (Claude) fuori dal
 core come primo plugin, caricato con lo stesso meccanismo dei plugin esterni.
 
 ## 1. Come funziona in Tabby
 
 Riferimenti nella cartella `tabby/` (solo consultazione).
 
-| Tema | Tabby | Scelta per Tessera |
+| Tema | Tabby | Scelta per Tessilla |
 |---|---|---|
-| Formato | Pacchetto npm `tabby-*` con keyword `tabby-plugin`, che esporta un `NgModule` (`app/src/plugins.ts`) | JAR con un'implementazione di `TesseraPlugin` e il descrittore `META-INF/tessera-plugin.properties` (id, nome, versione, versione dell'API, classe). Lo stesso file vale per i plugin integrati sul classpath, anche come cartella di classi |
-| Ricerca | Cartella dei plugin integrati, `node_modules` dell'app, `<userData>/plugins`, variabile `TABBY_PLUGINS`; integrati prima, poi per nome | Classpath dell'app (integrati), poi `UserDirectories.data()/plugins/*.jar`, poi le cartelle di `TESSERA_PLUGINS` (sviluppo). Un id già trovato vince |
-| Punti di estensione | Classi astratte registrate come *multi provider* Angular: `ToolbarButtonProvider`, `HotkeyProvider`, `ConfigProvider`, `TabRecoveryProvider`, `SettingsTabProvider`, `ProfileProvider`, `CommandProvider`… (`tabby-core/src/api/`) | Interfacce Java nel modulo `tessera-plugin-api`, registrate da `start(PluginContext)`; nessun framework di DI, come nel resto di Tessera |
+| Formato | Pacchetto npm `tabby-*` con keyword `tabby-plugin`, che esporta un `NgModule` (`app/src/plugins.ts`) | JAR con un'implementazione di `TessillaPlugin` e il descrittore `META-INF/tessilla-plugin.properties` (id, nome, versione, versione dell'API, classe). Lo stesso file vale per i plugin integrati sul classpath, anche come cartella di classi |
+| Ricerca | Cartella dei plugin integrati, `node_modules` dell'app, `<userData>/plugins`, variabile `TABBY_PLUGINS`; integrati prima, poi per nome | Classpath dell'app (integrati), poi `UserDirectories.data()/plugins/*.jar`, poi le cartelle di `TESSILLA_PLUGINS` (sviluppo). Un id già trovato vince |
+| Punti di estensione | Classi astratte registrate come *multi provider* Angular: `ToolbarButtonProvider`, `HotkeyProvider`, `ConfigProvider`, `TabRecoveryProvider`, `SettingsTabProvider`, `ProfileProvider`, `CommandProvider`… (`tabby-core/src/api/`) | Interfacce Java nel modulo `tessilla-plugin-api`, registrate da `start(PluginContext)`; nessun framework di DI, come nel resto di Tessilla |
 | Accesso al core | DI Angular: il plugin inietta qualsiasi servizio (`AppService`, `ConfigService`, `VaultService`…) | Il `PluginContext` espone solo facciate stabili. Il resto del core non è API |
 | Configurazione | `ConfigProvider.defaults`, unito al YAML dell'utente (`config.service.ts`) | Un file JSON per plugin in `UserDirectories.config()/plugins/<id>.json`, letto e scritto dal plugin tramite il contesto |
 | Attivazione | `pluginBlacklist` nella configurazione; core e plugin manager non disattivabili; riavvio obbligatorio | Elenco dei disattivati in `config()/plugins.json`, separato dalle preferenze; riavvio obbligatorio (niente caricamento a caldo) |
 | Installazione | Plugin manager che cerca e installa da npm (Arborist) | Prima versione: installazione da un file `.jar` locale e rimozione. Un catalogo online è fuori da questo piano |
 | Errori | Se l'avvio fallisce, ripartenza in *safe mode* con i soli integrati | Ogni plugin parte isolato da `try/catch`: se fallisce viene saltato e segnalato. Opzione `--safe-mode` che carica solo gli integrati |
-| Sicurezza | Nessun isolamento: i plugin hanno accesso completo a Node, vault e configurazione | Uguale (Java non ha più un SecurityManager). Va detto chiaramente all'installazione: un plugin ha gli stessi permessi di Tessera |
+| Sicurezza | Nessun isolamento: i plugin hanno accesso completo a Node, vault e configurazione | Uguale (Java non ha più un SecurityManager). Va detto chiaramente all'installazione: un plugin ha gli stessi permessi di Tessilla |
 | Compatibilità | Nessun controllo: `peerDependencies: "*"` | Controllo della versione **maggiore** dell'API al caricamento; un plugin incompatibile viene saltato con un messaggio |
 
 ## 2. Architettura
@@ -25,8 +25,8 @@ Riferimenti nella cartella `tabby/` (solo consultazione).
 ### Moduli Gradle
 
 ```
-tessera-fx/                 applicazione (progetto radice, come oggi)
-  plugin-api/               tessera-plugin-api: solo interfacce e record, nessuna dipendenza dal core
+tessilla-fx/                 applicazione (progetto radice, come oggi)
+  plugin-api/               tessilla-plugin-api: solo interfacce e record, nessuna dipendenza dal core
   plugins/assistant/        il plugin AI; dipende da plugin-api, non dal core
 ```
 
@@ -35,7 +35,7 @@ L'applicazione dipende da `plugin-api` (`implementation`) e da `plugins/assistan
 confine. Solo i test (`testImplementation`) vedono le classi del plugin. Le librerie già presenti nell'app (JavaFX, Jackson, Ikonli, SLF4J) sono condivise e i plugin
 le dichiarano `compileOnly`.
 
-### Caricamento (`app.tessera.plugin`)
+### Caricamento (`app.tessilla.plugin`)
 
 - `PluginLoader`: trova i descrittori dei plugin integrati sul classpath dell'app e quelli esterni
   in JAR o cartelle di classi; carica gli esterni con un `URLClassLoader` per plugin, figlio del class loader dell'app (parent-first: API e
@@ -45,17 +45,17 @@ le dichiarano `compileOnly`.
   chiama `start`, raccoglie i contributi, chiama `stop` alla chiusura. Tiene l'elenco degli errori per
   la pagina dei plugin.
 
-### API (`app.tessera.plugin.api`)
+### API (`app.tessilla.plugin.api`)
 
 ```java
-public interface TesseraPlugin {
+public interface TessillaPlugin {
     void start(PluginContext context) throws Exception;
     default void stop() throws Exception {}
 }
 
 public interface PluginContext {
     PluginInfo plugin();
-    Texts texts();                 // tessera-plugin/<id>/messages_<lingua>.properties nel JAR
+    Texts texts();                 // tessilla-plugin/<id>/messages_<lingua>.properties nel JAR
     PluginStore store();           // cartelle config, state e cache del plugin
     Commands commands();           // comandi con scorciatoia, eseguiti in una finestra
     Toolbar toolbar();             // pulsante di un comando nella barra dei tab
@@ -92,9 +92,9 @@ tolto. `AssistantServer` (§4) arriva con la fase P4.
 2. **Barra dei tab.** `WorkspaceView.addIconCommand` esiste già; il `PluginHost` lo chiama per ogni
    finestra aperta, anche per quelle aperte dopo (`openWindow`).
 3. **Pannello laterale.** `WorkspaceView.setSidePanel` esiste già e `AppWindow` lo espone; il plugin
-   tiene i suoi pannelli per finestra e li chiude con `onClose` (oggi `claudePanes` in `TesseraApp`).
+   tiene i suoi pannelli per finestra e li chiude con `onClose` (oggi `claudePanes` in `TessillaApp`).
    Se ne vede uno alla volta.
-4. **Ripristino dei tab.** `TesseraApp.restore(key)` chiede prima ai plugin. Un tab salvato che nessuno
+4. **Ripristino dei tab.** `TessillaApp.restore(key)` chiede prima ai plugin. Un tab salvato che nessuno
    conosce (plugin disattivato) resta al suo posto con un messaggio e torna con il plugin, invece di
    far perdere l'intera finestra salvata.
 5. **Impostazioni.** `SettingsTabs.addAssistants` diventa generico (`addPage(titolo, nodo)`), con
@@ -115,17 +115,17 @@ tolto. `AssistantServer` (§4) arriva con la fase P4.
 | `mcp/ClaudeChat` | Conversazione con Claude Code in JSON |
 | `mcp/ClaudeCode` | Claude Code in un tab, accesso (sign-in), chiave di ripristino `claude` |
 | `TextHistory.forClaude()` | `state()/plugins/assistant/history.json`, scritto con `PluginStore.writePrivately`; al primo avvio il plugin vi sposta `claude-history.json` e cancella le vecchie configurazioni con il token |
-| In `TesseraApp`: `toggleClaude`, `claudePanes`, `signIn`, `offerServer`, `hostName`, il pulsante "✦" | Codice di avvio del plugin |
-| Testi `claudePane.*`, `claudeCode.*`, `command.claude` | `tessera-plugin/assistant/messages_*.properties`; `command.claude` diventa `command.toggle` |
-| `ClaudePaneTest`, `MarkdownViewTest`, `ClaudeChatTest`, `ClaudeCodeTest` | Package `app.tessera.assistant`, ma nei test del progetto principale, che hanno già gli aiuti per JavaFX e lo schermo virtuale |
+| In `TessillaApp`: `toggleClaude`, `claudePanes`, `signIn`, `offerServer`, `hostName`, il pulsante "✦" | Codice di avvio del plugin |
+| Testi `claudePane.*`, `claudeCode.*`, `command.claude` | `tessilla-plugin/assistant/messages_*.properties`; `command.claude` diventa `command.toggle` |
+| `ClaudePaneTest`, `MarkdownViewTest`, `ClaudeChatTest`, `ClaudeCodeTest` | Package `app.tessilla.assistant`, ma nei test del progetto principale, che hanno già gli aiuti per JavaFX e lo schermo virtuale |
 
 ### Cosa resta nel core
 
 **Decisione (07/12/2026):** il server MCP resta nel core.
 
-Il server MCP (`McpService`, `McpHttpServer`, `McpProtocol`, `TesseraTools`, `TerminalTools`,
+Il server MCP (`McpService`, `McpHttpServer`, `McpProtocol`, `TessillaTools`, `TerminalTools`,
 `AssistantTerminals`, la pagina "Assistenti" e la finestra delle attività). È un'interfaccia per
-qualsiasi assistente esterno, anche senza il pannello, e `TesseraTools` usa a fondo SSH, file e
+qualsiasi assistente esterno, anche senza il pannello, e `TessillaTools` usa a fondo SSH, file e
 vault: portarlo fuori richiederebbe di esporre quasi tutto il core come API. Il plugin lo usa tramite
 `AssistantServer`:
 
@@ -166,7 +166,7 @@ scheda "Plugin" dopo "Claude" e prima delle pagine dei plugin.
   riavvio, uno rimosso diventa "Rimosso: sparisce al prossimo avvio".
 - Non si possono attivare o disattivare i plugin con un descrittore non valido o doppioni (non hanno
   un id loro). Anche i plugin integrati, come Claude, si possono disattivare.
-- "Rimuovi" solo per i JAR dentro `data()/plugins/`: quelli indicati da `TESSERA_PLUGINS` sono di chi
+- "Rimuovi" solo per i JAR dentro `data()/plugins/`: quelli indicati da `TESSILLA_PLUGINS` sono di chi
   li ha messi lì, e restano.
 - L'installazione legge il descrittore senza caricare nulla, rifiuta l'id di un plugin integrato,
   un'API diversa, classi preview o per un Java più recente; poi chiede conferma (dicendo se sostituisce
@@ -186,9 +186,9 @@ con l'esempio installato in `data()/plugins`.
 | Fase | Contenuto | Verifica |
 |---|---|---|
 | P1 | Progetto Gradle multi-modulo con `plugin-api` vuoto; nessun cambio di comportamento | Build e test come prima; il pacchetto `.deb` parte |
-| P2 | `PluginLoader`, `PluginHost`, descrittori, controllo della versione dell'API e delle classi, `plugins.json`, `--safe-mode`, `TESSERA_PLUGINS` | Test con JAR di prova: integrato, esterno, duplicato, incompatibile, che lancia eccezioni |
+| P2 | `PluginLoader`, `PluginHost`, descrittori, controllo della versione dell'API e delle classi, `plugins.json`, `--safe-mode`, `TESSILLA_PLUGINS` | Test con JAR di prova: integrato, esterno, duplicato, incompatibile, che lancia eccezioni |
 | P3 | Punti di estensione nel core: `CommandRegistry` con migrazione delle scorciatoie, toolbar, pannelli laterali, restorer, pagine delle impostazioni, testi e store per plugin | Test di unità sul registro e sulla migrazione; test UI con un plugin finto |
-| P4 | Spostamento del pannello AI in `plugins/assistant`, `AssistantServer` nel core, pulizia di `TesseraApp` | `ClaudePaneTest` e `MarkdownViewTest` passano nel nuovo modulo; prova manuale con plugin attivo e disattivato; layout salvato con un tab Claude |
+| P4 | Spostamento del pannello AI in `plugins/assistant`, `AssistantServer` nel core, pulizia di `TessillaApp` | `ClaudePaneTest` e `MarkdownViewTest` passano nel nuovo modulo; prova manuale con plugin attivo e disattivato; layout salvato con un tab Claude |
 | P5 | Pagina "Plugin": elenco, attiva/disattiva, installa e rimuovi | Test UI della pagina; installazione di un JAR di esempio |
 | P6 | Documentazione per chi scrive plugin (`docs/PLUGIN.md`), plugin di esempio minimo, packaging (il plugin integrato dentro l'app di jpackage), nuova versione minore | Pacchetto `.deb` installato e provato |
 
@@ -198,7 +198,7 @@ con l'esempio installato in `data()/plugins`.
   provata con un file vecchio.
 - **Class loader e JavaFX.** JavaFX è sul module path, l'app sul classpath: i JAR esterni devono
   vedere JavaFX attraverso il class loader dell'app. Da provare presto, in P2.
-- **Funzionalità preview.** Tessera gira su JDK 27 con `--enable-preview`. I plugin vanno compilati
+- **Funzionalità preview.** Tessilla gira su JDK 27 con `--enable-preview`. I plugin vanno compilati
   per Java 27 o precedente e **senza** `--enable-preview`: le classi che usano funzionalità preview
   funzionano solo sulla stessa versione esatta del JDK, e smetterebbero di caricarsi al primo
   aggiornamento del runtime incluso nel pacchetto. Il `PluginLoader` scarta con un messaggio chiaro i

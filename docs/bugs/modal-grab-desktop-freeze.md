@@ -8,13 +8,13 @@ di toccare il codice.
 
 ## Sintomo osservato (reale, non teorico)
 
-Durante un upload di file via SFTP, un file esisteva già a destinazione. Tessera ha
+Durante un upload di file via SFTP, un file esisteva già a destinazione. Tessilla ha
 mostrato il dialog di conferma **Replace / Skip / Cancel**. Nell'istante in cui il dialog
 è apparso, **tutto il desktop Linux si è bloccato**: il mouse si muoveva ma nessuna
-finestra (di Tessera o di altre app) rispondeva più a click o tastiera.
+finestra (di Tessilla o di altre app) rispondeva più a click o tastiera.
 
 Ambiente: Zorin/Cinnamon, window manager **muffin**, X11 (non Wayland), sessione LightDM.
-La finestra principale di Tessera era **massimizzata**. Il dialog era una finestra
+La finestra principale di Tessilla era **massimizzata**. Il dialog era una finestra
 transient della principale.
 
 ## Come è stato recuperato (serve anche per i test)
@@ -24,14 +24,14 @@ Il desktop era bloccato ma il server X e il WM rispondevano ancora ai messaggi E
 
 ```bash
 export DISPLAY=:0; export XAUTHORITY=/home/<utente>/.Xauthority
-wmctrl -l                      # elenca le finestre: due "Tessera", una è il dialog
+wmctrl -l                      # elenca le finestre: due "Tessilla", una è il dialog
 xprop -id <id_dialog> WM_TRANSIENT_FOR _NET_WM_STATE _NET_WM_WINDOW_TYPE
 # il dialog risultava: transient della main, _NET_WM_STATE_FOCUSED, 419x191
 wmctrl -i -c <id_dialog>       # chiude solo il dialog -> il grab si rilascia -> desktop libero
 ```
 
 Chiudendo **solo** la finestra del dialog il desktop si è sbloccato immediatamente,
-senza uccidere Tessera. Questo conferma che **il freeze era un input-grab (puntatore +
+senza uccidere Tessilla. Questo conferma che **il freeze era un input-grab (puntatore +
 tastiera) tenuto dalla finestra del dialog modale e non rilasciato**, non un crash di
 Cinnamon né di X (entrambi rispondevano).
 
@@ -54,9 +54,9 @@ private Optional<ButtonType> ask(String text, ButtonType... choices) {
     var cancel = new ButtonType(tr("common.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE);
     var alert = new Alert(Alert.AlertType.CONFIRMATION, text, choices); // default: APPLICATION_MODAL
     alert.getButtonTypes().add(cancel);
-    alert.initOwner(owner.get());          // owner = () -> current().stage()  (TesseraApp.java:174)
+    alert.initOwner(owner.get());          // owner = () -> current().stage()  (TessillaApp.java:174)
     themes.install(alert.getDialogPane().getScene());
-    alert.setTitle("Tessera");
+    alert.setTitle("Tessilla");
     alert.setHeaderText(null);
     alert.setResizable(true);
     ...
@@ -65,7 +65,7 @@ private Optional<ButtonType> ask(String text, ButtonType... choices) {
 ```
 
 Lo stesso schema (`Alert` + `initOwner(owner.get())` + `showAndWait()`) è in `ask(...)`
-usato anche da `confirm(...)`, e analogo in `TesseraApp.java` (righe ~817-822 e ~908-916).
+usato anche da `confirm(...)`, e analogo in `TessillaApp.java` (righe ~817-822 e ~908-916).
 La correzione va fatta in modo che valga per **tutti** i dialoghi modali, non solo per
 `askConflict`.
 
@@ -93,7 +93,7 @@ correggere.
 
 ## Riproduzione
 
-1. Avvia Tessera su una sessione X11/Cinnamon (muffin), **finestra massimizzata**.
+1. Avvia Tessilla su una sessione X11/Cinnamon (muffin), **finestra massimizzata**.
 2. Connettiti a un host, apri il pannello file, naviga in una cartella.
 3. Carica (drag&drop o pulsante) un file che **esiste già** a destinazione, così da far
    apparire il dialog Replace/Skip/Cancel.
@@ -108,14 +108,14 @@ massimizzato; aprire il dialog mentre un terminale è appena stato spostato di f
 
 - Rendi robusta la scelta dell'owner: una sola helper centrale che restituisca uno
   `Stage` **non null e `isShowing()`** (fallback a una finestra visibile dell'app), usata
-  da tutti i dialoghi modali (`WindowFileDialogs.ask/form`, `TesseraApp` alert/confirm).
+  da tutti i dialoghi modali (`WindowFileDialogs.ask/form`, `TessillaApp` alert/confirm).
 - Garantisci sempre il rilascio del grab: il dialog deve potersi chiudere e cedere
   l'input anche in caso di eccezione nel nested loop (`showAndWait` in try/finally dove
   opportuno) e deve ricevere focus alla comparsa (`setOnShown` -> `toFront()` +
   `requestFocus()` sul pulsante di default, che è `Cancel`, la risposta sicura).
 - Valuta `initModality(Modality.WINDOW_MODAL)` con owner valido se conferma che evita il
   grab dell'intero desktop su muffin, mantenendo il comportamento modale rispetto alla
-  finestra di Tessera.
+  finestra di Tessilla.
 - Mantieni il contratto esistente: la risposta sicura (Cancel) resta il default; Replace
   e Skip invariati; nessun cambio al flusso dei trasferimenti.
 
@@ -127,7 +127,7 @@ massimizzato; aprire il dialog mentre un terminale è appena stato spostato di f
   del desktop deve restare utilizzabile e, alla chiusura del dialog (qualunque pulsante),
   l'input deve tornare normale senza residui di grab.
 - Regressione: prova anche gli altri dialoghi modali (conferma eliminazione file,
-  `confirm(...)`, alert di errore di `TesseraApp`) sulla stessa sessione Cinnamon.
+  `confirm(...)`, alert di errore di `TessillaApp`) sulla stessa sessione Cinnamon.
 
 ## Aggiornamento 2026-12-07 — l'Alert nudo NON riproduce il freeze
 

@@ -1,0 +1,253 @@
+.terminal-pane {
+    -fx-background-color: -tessilla-surface;
+}
+
+.terminal-pane .session-ended {
+    -fx-background-color: -tessilla-raised;
+    -fx-border-color: -tessilla-border;
+    -fx-border-width: 1 0 0 0;
+    -fx-padding: 6 10 6 10;
+    -fx-spacing: 8;
+}
+
+.terminal-pane .session-ended .label {
+    -fx-text-fill: -tessilla-text;
+}
+
+.terminal-pane .session-ended .ikonli-font-icon {
+    -fx-icon-color: -tessilla-text;
+    -fx-icon-size: 14px;
+}
+
+.terminal-pane .session-ended.problem {
+    -fx-border-color: -tessilla-problem;
+    -fx-border-width: 2 0 0 0;
+}
+
+.terminal-pane .session-ended.problem .label {
+    -fx-text-fill: -tessilla-error-text;
+}
+
+.terminal-pane .session-opening .label {
+    -fx-font-size: 1.1em;
+    -fx-text-fill: -tessilla-text-muted;
+}
+
+.prompt-form {
+    -fx-background-color: -tessilla-overlay;
+    -fx-padding: 12;
+}
+
+.prompt-form.prompt-window {
+    -fx-background-color: -tessilla-raised;
+    -fx-padding: 0;
+}
+
+.prompt-window .prompt-card {
+    -fx-border-color: transparent;
+    -fx-background-radius: 0;
+    -fx-padding: 20;
+}
+
+.prompt-form > .scroll-pane,
+.prompt-form > .scroll-pane > .viewport {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.prompt-card .prompt-command {
+    -fx-font-family: monospace;
+}
+
+.prompt-card {
+    -fx-background-color: -tessilla-raised;
+    -fx-background-radius: 6;
+    -fx-border-color: -tessilla-border;
+    -fx-border-radius: 6;
+    -fx-padding: 16;
+    -fx-spacing: 8;
+}
+
+.prompt-card > .label {
+    -fx-text-fill: -tessilla-text;
+}
+
+.prompt-card .prompt-title {
+    -fx-font-size: 1.15em;
+    -fx-font-weight: bold;
+    -fx-text-fill: -tessilla-text-strong;
+}
+
+.prompt-card .prompt-finger {
+    -fx-padding: 4 0 0 0;
+    -fx-text-fill: -tessilla-text-strong;
+    -fx-font-weight: bold;
+}
+
+.prompt-card .prompt-finger-icon {
+    -fx-icon-size: 22;
+    -fx-icon-color: -tessilla-accent;
+}
+
+.prompt-buttons {
+    -fx-padding: 8 0 0 0;
+    -fx-spacing: 8;
+}
+
+/* The forwarded ports, in a window of their own: see TerminalPane.toggleForwards. */
+.forwards-pane {
+    -fx-background-color: -tessilla-window;
+    -fx-padding: 16;
+    -fx-spacing: 10;
+}
+
+.forwards-pane .forwards-title {
+    -fx-font-size: 1.25em;
+    -fx-font-weight: bold;
+    -fx-text-fill: -tessilla-text-strong;
+}
+
+.files-pane {
+    -fx-background-color: -tessilla-header;
+    -fx-border-color: -tessilla-border transparent transparent -tessilla-border;
+    -fx-border-width: 0 0 0 1;
+    -fx-padding: 8;
+    -fx-spacing: 6;
+}
+
+.files-side {
+    -fx-border-color: transparent;
+    -fx-border-width: 2;
+    -fx-spacing: 6;
+}
+
+.files-pane .split-pane {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.files-side:drop-target {
+    -fx-border-color: -tessilla-accent;
+    -fx-border-width: 2;
+}
+
+.files-pane .label {
+    -fx-text-fill: -tessilla-text;
+}
+
+.files-pane .context-menu .label {
+    -fx-text-fill: -fx-text-background-color;
+}
+
+.files-pane .table-view {
+    -fx-background-color: -tessilla-border, -tessilla-surface;
+    -fx-background-insets: 0, 1;
+    -fx-padding: 1;
+}
+
+.files-pane .table-view .column-header,
+.files-pane .table-view .column-header-background .filler {
+    -fx-background-color: -tessilla-raised;
+}
+
+.files-pane .table-view .table-row-cell {
+    -fx-background-color: -tessilla-surface;
+    -fx-border-width: 0;
+}
+
+.files-pane .table-view .table-cell {
+    -fx-border-color: transparent;
+    -fx-text-fill: -tessilla-text;
+}
+
+/* Must come before the selected row. */
+.files-pane .table-view .table-row-cell:filled:odd {
+    -fx-background-color: -tessilla-header;
+}
+
+.files-pane .table-view .table-row-cell:filled:selected {
+    -fx-background-color: -tessilla-selection;
+}
+
+.files-pane .scroll-pane,
+.files-pane .scroll-pane > .viewport {
+    -fx-background-color: transparent;
+}
+
+.transfer-row,
+.task-row {
+    -fx-border-color: -tessilla-hover transparent transparent transparent;
+    -fx-padding: 6 4 6 2;
+    -fx-spacing: 4;
+}
+
+.transfer-row .active-file {
+    -fx-font-size: 0.92em;
+    -fx-padding: 0 0 0 12;
+}
+
+.transfer-row.problem .label {
+    -fx-text-fill: -tessilla-error-text;
+}
+
+.files-pane .operation-log {
+    -fx-border-color: -tessilla-border transparent transparent transparent;
+    -fx-padding: 6 0 0 0;
+}
+
+.files-pane .operation-log .ikonli-font-icon {
+    -fx-icon-color: -tessilla-text-muted;
+}
+
+.files-pane .operation-log .log-done .ikonli-font-icon {
+    -fx-icon-color: -tessilla-success-text;
+}
+
+.files-pane .operation-log .log-failed {
+    -fx-text-fill: -tessilla-error-text;
+}
+
+.files-pane .operation-log .log-failed .ikonli-font-icon {
+    -fx-icon-color: -tessilla-error-text;
+}
+
+.files-pane .check-box {
+    -fx-text-fill: -tessilla-text;
+}
+
+.files-pane .editor-text {
+    -fx-font-family: "monospace";
+}
+
+.files-pane .ikonli-font-icon {
+    -fx-icon-color: -tessilla-text;
+    -fx-icon-size: 14px;
+}
+
+.files-pane .icon-badge {
+    -fx-icon-size: 9px;
+}
+
+.files-pane .folder-icon,
+.files-pane .favorite-icon {
+    -fx-icon-color: -tessilla-accent;
+}
+
+.files-pane .file-icon {
+    -fx-icon-color: -tessilla-text-muted;
+}
+
+.files-pane .icon-button {
+    -fx-padding: 5 8 5 8;
+}
+
+.files-pane .side-title {
+    -fx-font-size: 1.15em;
+    -fx-font-weight: bold;
+}
+
+
+.files-pane .form {
+    -fx-hgap: 8;
+    -fx-vgap: 6;
+}

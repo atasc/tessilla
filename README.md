@@ -1,10 +1,10 @@
-# Tessera
+# Tessilla
 
 [![Build](https://github.com/atasc/tessera/actions/workflows/build.yml/badge.svg)](https://github.com/atasc/tessera/actions/workflows/build.yml)
 
 A terminal and SSH manager for the desktop, written in Java 27 with JavaFX.
 
-Tessera keeps local shells and SSH sessions in tabs and splits that you rearrange by dragging them,
+Tessilla keeps local shells and SSH sessions in tabs and splits that you rearrange by dragging them,
 in one window or in several. Beside an SSH terminal it opens a file manager for the remote host, so
 you can browse, edit and transfer files over SFTP or SCP while you work in the shell. Saved hosts
 keep their credentials in an encrypted vault, their forwarded ports, their colors and the command
@@ -14,8 +14,11 @@ The terminal itself is [Ghostty](https://ghostty.org), embedded through
 [GhosttyFX](https://github.com/vlaaad/ghosttyfx): programs that use the mouse, OSC sequences, links
 and the clipboard behave as they do in a native terminal.
 
-Tessera is still before its first release: it is used every day on Linux, and everything below works,
+Tessilla is still before its first release: it is used every day on Linux, and everything below works,
 but the version number is going to keep moving.
+
+Until version 0.28 Tessilla was called Tessera. At its first start it moves the folders of Tessera
+(`~/.config/tessera` and the others) to its own, so hosts, vault and settings stay as they were.
 
 ## What it does
 
@@ -40,7 +43,7 @@ and permissions, compare and synchronize folders, browse both sides together, op
 editor and follow everything in the operation log.
 
 **Vault.** Passwords and passphrases are encrypted with AES-256-GCM, with a key derived from a master
-password with Argon2id. The vault locks by hand, after a while without using Tessera and when Tessera
+password with Argon2id. The vault locks by hand, after a while without using Tessilla and when Tessilla
 closes; it can also be unlocked with a fingerprint. Settings, hosts and the vault are exported in one
 file and imported on another computer; the preferences alone can be kept in sync through a WebDAV
 server.
@@ -51,36 +54,36 @@ system.
 
 ## Claude and other assistants (MCP)
 
-Tessera can act as an [MCP](https://modelcontextprotocol.io) server: an assistant opens connections to
+Tessilla can act as an [MCP](https://modelcontextprotocol.io) server: an assistant opens connections to
 the saved hosts, runs commands, uses interactive shells, and reads, edits and transfers files, with the
-credentials of the vault. Host keys, passwords and confirmations are always asked for inside Tessera,
+credentials of the vault. Host keys, passwords and confirmations are always asked for inside Tessilla,
 never through the assistant.
 
 It also works with the tabs you see, as you would: it opens a terminal in a new tab or beside another
 one, moves, renames and closes them, reads what a terminal shows and types in it. So you can ask for
 "the logs of the two web servers side by side" and then keep using those terminals yourself.
 
-The simplest way is to chat with Claude inside Tessera: the **✦** button beside the tabs (or
-`Ctrl+Shift+B`) opens a panel next to the terminals, already connected to Tessera. Claude shows the
+The simplest way is to chat with Claude inside Tessilla: the **✦** button beside the tabs (or
+`Ctrl+Shift+B`) opens a panel next to the terminals, already connected to Tessilla. Claude shows the
 tools it uses and asks in the panel before running a command, with **Allow**, **Always allow** or
 **Deny**. It needs [Claude Code](https://claude.com/claude-code) installed; if you are not signed in,
 the panel says so and offers to sign in in a tab.
 
-To use Tessera from a Claude Code running elsewhere:
+To use Tessilla from a Claude Code running elsewhere:
 
 1. Open **Settings → Claude**, turn the server on and save.
 2. Press **Copy the command** and run it in a terminal:
 
    ```bash
-   claude mcp add --transport http --scope user tessera http://127.0.0.1:47821/mcp --header "Authorization: Bearer <token>"
+   claude mcp add --transport http --scope user tessilla http://127.0.0.1:47821/mcp --header "Authorization: Bearer <token>"
    ```
 
-3. In Claude Code, `/mcp` lists the tools of Tessera. Tessera must be open.
+3. In Claude Code, `/mcp` lists the tools of Tessilla. Tessilla must be open.
 
 The server listens on the loopback address only. The token gives access to every saved host: keep it
 secret, and make a new one from the same tab when you need to. **Show activity** lists every tool that
 was used, with its arguments, duration and outcome; the same goes to
-`~/.local/state/tessera/mcp-activity.log`. Clients that only speak `stdio`, like Claude Desktop, can
+`~/.local/state/tessilla/mcp-activity.log`. Clients that only speak `stdio`, like Claude Desktop, can
 reach it through a bridge such as `npx mcp-remote`.
 
 ## Requirements
@@ -107,7 +110,7 @@ The tests open their windows on an invisible screen (Xvfb), so they never take t
 ./gradlew test --tests '*SettingsTabsTest'
 ```
 
-From VS Code, open the project folder and start the **Tessera** configuration with `F5`: before each
+From VS Code, open the project folder and start the **Tessilla** configuration with `F5`: before each
 start, Gradle writes the Java options it needs in `build/ide/java.args`.
 
 A `.deb` package, in `build/distributions`:
@@ -138,15 +141,15 @@ written, what the tests expect and what to put in a report. Security problems go
 
 Copyright 2026 Andrea Tasca.
 
-Tessera is free software, released under the [GNU General Public License version 3](LICENSE) only
+Tessilla is free software, released under the [GNU General Public License version 3](LICENSE) only
 (GPL-3.0-only). You can use, study, change and share it; whoever conveys it, changed or not, must
 convey its source under the same license. [NOTICE](NOTICE) has the details:
 
 - the license covers the whole program, the plugin API included: a plugin is a work based on
-  Tessera, and it can be conveyed only under the GPL version 3;
-- an additional permission allows combining Tessera with pty4j, which is under the Eclipse Public
+  Tessilla, and it can be conveyed only under the GPL version 3;
+- an additional permission allows combining Tessilla with pty4j, which is under the Eclipse Public
   License 1.0;
-- the name "Tessera" and its logo are not under the GPL: a modified version must use another name
+- the name "Tessilla" and its logo are not under the GPL: a modified version must use another name
   and another logo.
 
 The libraries it uses keep their own licenses, whose copies are in `packaging/licenses` and in the

@@ -10,7 +10,7 @@ plugins {
     id 'org.gradle.test-retry' version '1.6.6'
 }
 
-group = 'app.tessera'
+group = 'app.tessilla'
 version = '0.28.0'
 
 /** The version shown to the user. */
@@ -62,7 +62,7 @@ dependencies {
     testCompileOnly files(configurations.javafx)
 
     implementation project(':plugin-api')
-    // Built-in plugins: on the class path, but the code of Tessera cannot use them.
+    // Built-in plugins: on the class path, but the code of Tessilla cannot use them.
     runtimeOnly project(':plugins:assistant')
     // Their tests are here, with the helpers and the virtual screen of the others.
     testImplementation project(':plugins:assistant')
@@ -135,7 +135,7 @@ tasks.withType(JavaCompile).configureEach {
 tasks.named('processResources') {
     def values = [version: packageVersion]
     inputs.properties(values)
-    filesMatching('app/tessera/version.properties') { expand(values) }
+    filesMatching('app/tessilla/version.properties') { expand(values) }
 }
 
 /** An invisible screen for the test windows, which would take the focus on the desktop. Closed after the build. */
@@ -190,9 +190,9 @@ tasks.named('test') {
     def testLanguage = providers.gradleProperty('testLanguage').getOrElse('it')
     systemProperty('user.language', testLanguage)
     systemProperty('user.country', testLanguage == 'it' ? 'IT' : 'US')
-    systemProperty('tessera.expectedVersion', packageVersion)
+    systemProperty('tessilla.expectedVersion', packageVersion)
     // UI tests save snapshots here for visual inspection.
-    systemProperty('tessera.snapshots', layout.buildDirectory.dir('snapshots').get().asFile.path)
+    systemProperty('tessilla.snapshots', layout.buildDirectory.dir('snapshots').get().asFile.path)
     // The interface tests wait for what the program does, and the machines of the build are slower
     // and busier than a desktop: there, one that fails is tried again, and the report says so. Here
     // nothing is retried, so a test that is not reliable is seen at once.
@@ -211,9 +211,9 @@ tasks.withType(JavaExec).configureEach {
 
 tasks.register('run', JavaExec) {
     group = 'application'
-    description = 'Runs Tessera.'
+    description = 'Runs Tessilla.'
     classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'app.tessera.TesseraApp'
+    mainClass = 'app.tessilla.TessillaApp'
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }
 
@@ -221,7 +221,7 @@ tasks.register('run', JavaExec) {
 // and takes the resources from the build, because it does not fill in the version. See .vscode.
 tasks.register('ideArguments') {
     group = 'ide'
-    description = 'Writes the Java options for editors that do not run Tessera with Gradle.'
+    description = 'Writes the Java options for editors that do not run Tessilla with Gradle.'
     dependsOn(tasks.named('processResources'))
     def heap = providers.gradleProperty('maxHeap').get()
     def arguments = new RuntimeArguments(configurations.javafx)
@@ -253,13 +253,13 @@ def runtimeJdk = {
 def jpackageOptions = { String type, String name, String icon ->
     [
         "${runtimeJdk()}/bin/jpackage", '--type', type, '--name', name, '--app-version', packageVersion,
-        '--description', 'Gestore di terminali locali e SSH', '--vendor', 'Tessera',
+        '--description', 'Gestore di terminali locali e SSH', '--vendor', 'Tessilla',
         '--copyright', 'Copyright 2026 Andrea Tasca',
         '--icon', icon,
         '--input', packageInput.get().asFile.path,
         '--main-jar', tasks.named('jar').flatMap { it.archiveFileName }.get(),
-        '--main-class', 'app.tessera.TesseraApp',
-        // Java modules used by Tessera and its libraries. JavaFX is loaded from its own folder.
+        '--main-class', 'app.tessilla.TessillaApp',
+        // Java modules used by Tessilla and its libraries. JavaFX is loaded from its own folder.
         '--add-modules', providers.gradleProperty('runtimeModules').get(),
         // Keeps the license files of the runtime, which the defaults of jpackage also do.
         '--jlink-options', '--strip-native-commands --strip-debug --no-man-pages --no-header-files',
@@ -331,7 +331,7 @@ abstract class CollectLicenses extends DefaultTask {
         }
         // libffi is compiled into the native library of JNA.
         files.copy { spec -> spec.from(texts.dir('jna')).into(output.dir('jna')) }
-        // The color schemes are in the JAR of Tessera.
+        // The color schemes are in the JAR of Tessilla.
         files.copy { spec -> spec.from(texts.dir('color-schemes')).into(output.dir('color-schemes')) }
         files.copy { spec -> spec.from(texts.file('SOURCES.txt')).into(output) }
         if (!missing.empty) {
@@ -364,7 +364,7 @@ def preparePackage = tasks.register('preparePackage', Sync) {
 
 /** Options of jpackage shared by the Debian and the RPM package. */
 def linuxPackageOptions = { String type ->
-    jpackageOptions(type, 'tessera', file('packaging/tessera.png').path) + [
+    jpackageOptions(type, 'tessilla', file('packaging/tessilla.png').path) + [
         '--license-file', file('LICENSE').path,
         '--about-url', 'https://github.com/atasc/tessera',
         '--linux-app-category', 'utils', '--linux-menu-group', 'System;TerminalEmulator;', '--linux-shortcut',
@@ -406,8 +406,8 @@ tasks.register('packageRpm', Exec) {
 
 // --- macOS app ---
 
-def macIconSet = layout.buildDirectory.dir('package/mac/tessera.iconset')
-def macIcon = layout.buildDirectory.file('package/mac/tessera.icns')
+def macIconSet = layout.buildDirectory.dir('package/mac/tessilla.iconset')
+def macIcon = layout.buildDirectory.file('package/mac/tessilla.icns')
 
 def prepareMacIcon = tasks.register('prepareMacIcon', Sync) {
     description = 'Names the PNG icons as macOS expects them in an icon set.'
@@ -419,7 +419,7 @@ def prepareMacIcon = tasks.register('prepareMacIcon', Sync) {
     ]
     into(macIconSet)
     names.each { name, size ->
-        from("src/main/resources/app/tessera/icons/tessera-${size}.png") { rename { name } }
+        from("src/main/resources/app/tessilla/icons/tessilla-${size}.png") { rename { name } }
     }
 }
 
@@ -433,39 +433,39 @@ def makeMacIcon = tasks.register('makeMacIcon', Exec) {
 
 tasks.register('packageMac', Exec) {
     group = 'distribution'
-    description = 'Builds Tessera.app for the Mac that runs Gradle. Use -PruntimeJdk=/path to choose the JDK 27 to bundle.'
+    description = 'Builds Tessilla.app for the Mac that runs Gradle. Use -PruntimeJdk=/path to choose the JDK 27 to bundle.'
     onlyIf('macOS only') { org.gradle.internal.os.OperatingSystem.current().macOsX }
     dependsOn(preparePackage, makeMacIcon)
     def destination = layout.buildDirectory.dir('distributions').get().asFile
-    def app = new File(destination, 'Tessera.app')
+    def app = new File(destination, 'Tessilla.app')
     // jpackage refuses to overwrite an existing app.
     doFirst {
         app.deleteDir()
         destination.mkdirs()
     }
-    commandLine(jpackageOptions('app-image', 'Tessera', macIcon.get().asFile.path) + [
-        '--mac-package-identifier', 'app.tessera', '--mac-package-name', 'Tessera',
+    commandLine(jpackageOptions('app-image', 'Tessilla', macIcon.get().asFile.path) + [
+        '--mac-package-identifier', 'app.tessilla', '--mac-package-name', 'Tessilla',
         '--dest', destination.path,
     ])
 }
 
 tasks.register('packageDmg', Exec) {
     group = 'distribution'
-    description = 'Builds a disk image with Tessera.app, to drag into Applications. Mac only.'
+    description = 'Builds a disk image with Tessilla.app, to drag into Applications. Mac only.'
     onlyIf('macOS only') { org.gradle.internal.os.OperatingSystem.current().macOsX }
     dependsOn('packageMac')
     def destination = layout.buildDirectory.dir('distributions').get().asFile
-    def image = new File(destination, "Tessera-${packageVersion}.dmg")
+    def image = new File(destination, "Tessilla-${packageVersion}.dmg")
     // jpackage refuses to overwrite an existing image.
     doFirst { image.delete() }
-    commandLine("${runtimeJdk()}/bin/jpackage", '--type', 'dmg', '--name', 'Tessera',
-            '--app-version', packageVersion, '--vendor', 'Tessera',
-            '--app-image', new File(destination, 'Tessera.app').path, '--dest', destination.path)
+    commandLine("${runtimeJdk()}/bin/jpackage", '--type', 'dmg', '--name', 'Tessilla',
+            '--app-version', packageVersion, '--vendor', 'Tessilla',
+            '--app-image', new File(destination, 'Tessilla.app').path, '--dest', destination.path)
 }
 
 // --- Windows ---
 
-def windowsIcon = layout.buildDirectory.file('package/windows/tessera.ico')
+def windowsIcon = layout.buildDirectory.file('package/windows/tessilla.ico')
 
 /** Joins PNG images in one Windows icon, which since Vista can hold them as they are. */
 abstract class MakeIcon extends DefaultTask {
@@ -506,23 +506,23 @@ abstract class MakeIcon extends DefaultTask {
 
 def makeWindowsIcon = tasks.register('makeWindowsIcon', MakeIcon) {
     description = 'Builds the icon of the Windows app.'
-    images.from([16, 24, 32, 48, 64, 128, 256].collect { "src/main/resources/app/tessera/icons/tessera-${it}.png" })
+    images.from([16, 24, 32, 48, 64, 128, 256].collect { "src/main/resources/app/tessilla/icons/tessilla-${it}.png" })
     output = windowsIcon
 }
 
 tasks.register('packageWindowsApp', Exec) {
     group = 'distribution'
-    description = 'Builds the Tessera folder with Tessera.exe, which runs without installing. Use -PruntimeJdk=C:\\path to choose the JDK 27 to bundle.'
+    description = 'Builds the Tessilla folder with Tessilla.exe, which runs without installing. Use -PruntimeJdk=C:\\path to choose the JDK 27 to bundle.'
     onlyIf('Windows only') { org.gradle.internal.os.OperatingSystem.current().windows }
     dependsOn(preparePackage, makeWindowsIcon)
     def destination = layout.buildDirectory.dir('distributions').get().asFile
-    def app = new File(destination, 'Tessera')
+    def app = new File(destination, 'Tessilla')
     // jpackage refuses to overwrite an existing app.
     doFirst {
         app.deleteDir()
         destination.mkdirs()
     }
-    commandLine(jpackageOptions('app-image', 'Tessera', windowsIcon.get().asFile.path)
+    commandLine(jpackageOptions('app-image', 'Tessilla', windowsIcon.get().asFile.path)
         + ['--dest', destination.path])
 }
 
@@ -532,7 +532,7 @@ tasks.register('packageExe', Exec) {
     onlyIf('Windows only') { org.gradle.internal.os.OperatingSystem.current().windows }
     dependsOn(preparePackage, makeWindowsIcon)
     def destination = layout.buildDirectory.dir('distributions').get().asFile
-    def installer = new File(destination, "Tessera-${packageVersion}.exe")
+    def installer = new File(destination, "Tessilla-${packageVersion}.exe")
     doFirst {
         // jpackage makes the installer with WiX 3 (candle and light) or a later one (wix), found in the path.
         // A terminal opened before WiX was installed has the old path, so the usual folders are searched too.
@@ -555,12 +555,12 @@ tasks.register('packageExe', Exec) {
         installer.delete()
         destination.mkdirs()
     }
-    commandLine(jpackageOptions('exe', 'Tessera', windowsIcon.get().asFile.path) + [
+    commandLine(jpackageOptions('exe', 'Tessilla', windowsIcon.get().asFile.path) + [
         '--license-file', file('LICENSE').path,
         '--about-url', 'https://github.com/atasc/tessera',
         // Installs for the user alone, without asking for an administrator, and lets them choose the folder.
         '--win-per-user-install', '--win-dir-chooser',
-        '--win-menu', '--win-menu-group', 'Tessera', '--win-shortcut', '--win-shortcut-prompt',
+        '--win-menu', '--win-menu-group', 'Tessilla', '--win-shortcut', '--win-shortcut-prompt',
         // The same for every version, so that a new one replaces the one installed.
         '--win-upgrade-uuid', '76962b03-6602-43b3-8e55-31203d6289da',
         '--dest', destination.path,

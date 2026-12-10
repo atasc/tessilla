@@ -3,9 +3,9 @@
     "configurations": [
         {
             "type": "java",
-            "name": "Tessera",
+            "name": "Tessilla",
             "request": "launch",
-            "mainClass": "app.tessera.TesseraApp",
+            "mainClass": "app.tessilla.TessillaApp",
             // Without "projectName", Run and Debug above the main method use this configuration too. Otherwise
             // VS Code compares the name before it replaces variables, and adds a configuration without options.
 
@@ -16,7 +16,7 @@
             // Shortens only the class path. By default, VS Code can move the line above into a file of its own,
             // where Java does not read "@" files. Without shortening, the terminal can cut off the command.
             "shortenCommandLine": "jarmanifest",
-            "preLaunchTask": "Prepara l'avvio di Tessera"
+            "preLaunchTask": "Prepara l'avvio di Tessilla"
         },
         {
             // Runs the command in the terminal of VS Code; the debugger included in VS Code starts it.
