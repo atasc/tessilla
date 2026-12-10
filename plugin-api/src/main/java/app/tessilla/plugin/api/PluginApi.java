@@ -8,15 +8,19 @@ package app.tessilla.plugin.api;
  */
 public final class PluginApi {
 
-    public static final int MAJOR = 1;
-    public static final int MINOR = 0;
+  public static final int MAJOR = 1;
+  public static final int MINOR = 0;
 
-    /** As plugins write it in their descriptor. */
-    public static final String VERSION = MAJOR + "." + MINOR;
+  /**
+   * As plugins write it in their descriptor.
+   */
+  public static final String VERSION = MAJOR + "." + MINOR;
 
-    /** The file that describes a plugin, at the root of its JAR. */
-    public static final String DESCRIPTOR = "META-INF/tessilla-plugin.properties";
+  /**
+   * The file that describes a plugin, at the root of its JAR.
+   */
+  public static final String DESCRIPTOR = "META-INF/tessilla-plugin.properties";
 
-    private PluginApi() {
-    }
+  private PluginApi() {
+  }
 }

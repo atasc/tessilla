@@ -9,10 +9,14 @@ package app.tessilla.plugin.api;
  */
 public interface TessillaPlugin {
 
-    /** Called when Tessilla starts, before the windows open. */
-    void start(PluginContext context) throws Exception;
+  /**
+   * Called when Tessilla starts, before the windows open.
+   */
+  void start(PluginContext context) throws Exception;
 
-    /** Called when Tessilla quits, in the reverse order of {@link #start}. */
-    default void stop() throws Exception {
-    }
+  /**
+   * Called when Tessilla quits, in the reverse order of {@link #start}.
+   */
+  default void stop() throws Exception {
+  }
 }

@@ -7,9 +7,9 @@ package app.tessilla.plugin.api;
  */
 public interface Texts {
 
-    /**
-     * @param values replace {0}, {1} and so on, as they are
-     * @return the text, or the key if there is none
-     */
-    String tr(String key, Object... values);
+  /**
+   * @param values replace {0}, {1} and so on, as they are
+   * @return the text, or the key if there is none
+   */
+  String tr(String key, Object... values);
 }

@@ -8,11 +8,11 @@ import java.util.function.Supplier;
  */
 public interface Sessions {
 
-    /**
-     * Call it in {@link TessillaPlugin#start}.
-     *
-     * @param key the {@link Program#key()} of the programs it creates; unique in Tessilla, so better
-     *            starting with the id of the plugin
-     */
-    Registration restore(String key, Supplier<Program> program);
+  /**
+   * Call it in {@link TessillaPlugin#start}.
+   *
+   * @param key the {@link Program#key()} of the programs it creates; unique in Tessilla, so better
+   *            starting with the id of the plugin
+   */
+  Registration restore(String key, Supplier<Program> program);
 }

@@ -6,24 +6,26 @@ package app.tessilla.plugin.api;
  */
 public interface PluginContext {
 
-    /** The plugin itself, as its descriptor says. */
-    PluginInfo plugin();
+  /**
+   * The plugin itself, as its descriptor says.
+   */
+  PluginInfo plugin();
 
-    Texts texts();
+  Texts texts();
 
-    PluginStore store();
+  PluginStore store();
 
-    Commands commands();
+  Commands commands();
 
-    Toolbar toolbar();
+  Toolbar toolbar();
 
-    Sessions sessions();
+  Sessions sessions();
 
-    SettingsPages settings();
+  SettingsPages settings();
 
-    Windows windows();
+  Windows windows();
 
-    Dialogs dialogs();
+  Dialogs dialogs();
 
-    AssistantServer assistants();
+  AssistantServer assistants();
 }

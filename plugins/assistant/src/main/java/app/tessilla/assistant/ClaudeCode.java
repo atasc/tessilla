@@ -25,190 +25,214 @@ import static app.tessilla.assistant.Strings.tr;
  */
 public final class ClaudeCode {
 
-    /** The key of these sessions, to open them again after a restart. */
-    public static final String KEY = "claude";
+  /**
+   * The key of these sessions, to open them again after a restart.
+   */
+  public static final String KEY = "claude";
 
-    private static final boolean WINDOWS = System.getProperty("os.name", "").startsWith("Windows");
+  private static final boolean WINDOWS = System.getProperty("os.name", "").startsWith("Windows");
 
-    /** On Windows the installer writes claude.exe, and npm a claude.cmd that starts Node. */
-    private static final List<String> PROGRAMS = WINDOWS ? List.of("claude.exe", "claude.cmd") : List.of("claude");
+  /**
+   * On Windows the installer writes claude.exe, and npm a claude.cmd that starts Node.
+   */
+  private static final List<String> PROGRAMS = WINDOWS ? List.of("claude.exe", "claude.cmd") : List.of("claude");
 
-    /** Where the installers of Claude Code put it, for when Tessilla is not started from a shell. */
-    private static final List<String> USUAL_PLACES = WINDOWS
-            ? List.of(".local/bin", ".claude/local", "AppData/Roaming/npm", ".volta/bin", ".bun/bin")
-            : List.of(".local/bin", ".claude/local", ".npm-global/bin", ".volta/bin", ".bun/bin");
+  /**
+   * Where the installers of Claude Code put it, for when Tessilla is not started from a shell.
+   */
+  private static final List<String> USUAL_PLACES = WINDOWS
+      ? List.of(".local/bin", ".claude/local", "AppData/Roaming/npm", ".volta/bin", ".bun/bin")
+      : List.of(".local/bin", ".claude/local", ".npm-global/bin", ".volta/bin", ".bun/bin");
 
-    static final String CONTEXT = "You are running inside Tessilla, an SSH client. To work on remote hosts, "
-            + "use the tools of the tessilla MCP server (list_hosts, connect, run_command, read_file, edit_file, "
-            + "upload, download...) rather than running ssh or scp yourself: they use the hosts, keys and "
-            + "passwords saved in Tessilla, and Tessilla asks the user when needed.";
+  static final String CONTEXT = "You are running inside Tessilla, an SSH client. To work on remote hosts, "
+      + "use the tools of the tessilla MCP server (list_hosts, connect, run_command, read_file, edit_file, "
+      + "upload, download...) rather than running ssh or scp yourself: they use the hosts, keys and "
+      + "passwords saved in Tessilla, and Tessilla asks the user when needed.";
 
-    private final Path configFile;
-    private final Supplier<Optional<Server>> server;
-    private final Supplier<Optional<Path>> program;
-    private final Writer writer;
+  private final Path configFile;
+  private final Supplier<Optional<Server>> server;
+  private final Supplier<Optional<Path>> program;
+  private final Writer writer;
 
-    /** Writes a file that only its owner can read, see {@link PluginStore#writePrivately}. */
-    interface Writer {
-        void write(Path file, byte[] contents) throws IOException;
-    }
+  /**
+   * Writes a file that only its owner can read, see {@link PluginStore#writePrivately}.
+   */
+  interface Writer {
+    void write(Path file, byte[] contents) throws IOException;
+  }
 
-    /**
-     * @param configFile where to write how to reach the server, which holds the token
-     * @param server     the running server, or empty to start Claude without Tessilla's tools
-     * @param writer     writes the configuration so that only the user can read it
-     */
-    ClaudeCode(Path configFile, Supplier<Optional<Server>> server, Supplier<Optional<Path>> program,
-               Writer writer) {
-        this.configFile = configFile;
-        this.server = server;
-        this.program = program;
-        this.writer = writer;
-    }
+  /**
+   * @param configFile where to write how to reach the server, which holds the token
+   * @param server     the running server, or empty to start Claude without Tessilla's tools
+   * @param writer     writes the configuration so that only the user can read it
+   */
+  ClaudeCode(Path configFile, Supplier<Optional<Server>> server, Supplier<Optional<Path>> program,
+             Writer writer) {
+    this.configFile = configFile;
+    this.server = server;
+    this.program = program;
+    this.writer = writer;
+  }
 
-    /** @param stateFolder where the configuration for the server is written */
-    static ClaudeCode ofUser(Path stateFolder, Supplier<Optional<Server>> server, PluginStore store) {
-        return new ClaudeCode(stateFolder.resolve("claude-mcp.json"), server,
-                () -> find(System.getenv("PATH"), home()), store::writePrivately);
-    }
+  /**
+   * @param stateFolder where the configuration for the server is written
+   */
+  static ClaudeCode ofUser(Path stateFolder, Supplier<Optional<Server>> server, PluginStore store) {
+    return new ClaudeCode(stateFolder.resolve("claude-mcp.json"), server,
+        () -> find(System.getenv("PATH"), home()), store::writePrivately);
+  }
 
-    /** The home of the user, where Claude works, as in the terminals. */
-    static Path home() {
-        return Path.of(System.getProperty("user.home"));
-    }
+  /**
+   * The home of the user, where Claude works, as in the terminals.
+   */
+  static Path home() {
+    return Path.of(System.getProperty("user.home"));
+  }
 
-    /** Finds the program in the path, then where its installers put it. */
-    static Optional<Path> find(String path, Path home) {
-        var folders = new ArrayList<Path>();
-        if (path != null) {
-            for (var folder : path.split(File.pathSeparator)) {
-                if (!folder.isBlank()) {
-                    folders.add(Path.of(folder));
-                }
-            }
+  /**
+   * Finds the program in the path, then where its installers put it.
+   */
+  static Optional<Path> find(String path, Path home) {
+    var folders = new ArrayList<Path>();
+    if (path != null) {
+      for (var folder : path.split(File.pathSeparator)) {
+        if (!folder.isBlank()) {
+          folders.add(Path.of(folder));
         }
-        USUAL_PLACES.forEach(place -> folders.add(home.resolve(place)));
-        return folders.stream().flatMap(folder -> PROGRAMS.stream().map(folder::resolve))
-                .filter(file -> Files.isRegularFile(file) && Files.isExecutable(file))
-                .findFirst();
+      }
     }
+    USUAL_PLACES.forEach(place -> folders.add(home.resolve(place)));
+    return folders.stream().flatMap(folder -> PROGRAMS.stream().map(folder::resolve))
+        .filter(file -> Files.isRegularFile(file) && Files.isExecutable(file))
+        .findFirst();
+  }
 
-    /** Says how to install Claude Code on this system. */
-    private static IOException notInstalled() {
-        return new IOException(tr(WINDOWS ? "claudeCode.notInstalledWindows" : "claudeCode.notInstalled"));
+  /**
+   * Says how to install Claude Code on this system.
+   */
+  private static IOException notInstalled() {
+    return new IOException(tr(WINDOWS ? "claudeCode.notInstalledWindows" : "claudeCode.notInstalled"));
+  }
+
+  /**
+   * The command that starts Claude. The token is written in a file readable only by the user,
+   * because the arguments of a program can be seen by every user of the computer.
+   */
+  List<String> command(Path claude, Optional<Server> running) throws IOException {
+    return command(claude, running, false);
+  }
+
+  List<String> command(Path claude, Optional<Server> running, boolean panel) throws IOException {
+    var command = new ArrayList<String>();
+    command.add(claude.toString());
+    if (running.isPresent()) {
+      var file = panel ? panelConfigFile() : configFile;
+      writeConfig(file, running.get().url(), panel ? running.get().panelToken() : running.get().token());
+      command.addAll(List.of("--mcp-config", file.toString()));
+      if (!running.get().otherServers()) {
+        // Only the server of Tessilla. Without this, Claude Code also starts every MCP server
+        // in the configuration of the user: each one is a program of its own, started again
+        // for every conversation, and some are heavy. On the computer of the author they
+        // added about 400 MiB each time, one of them by starting a browser.
+        command.add("--strict-mcp-config");
+      }
+      command.addAll(List.of("--append-system-prompt", CONTEXT));
     }
+    return command;
+  }
 
-    /**
-     * The command that starts Claude. The token is written in a file readable only by the user,
-     * because the arguments of a program can be seen by every user of the computer.
-     */
-    List<String> command(Path claude, Optional<Server> running) throws IOException {
-        return command(claude, running, false);
-    }
+  /**
+   * Beside the file of the terminals, which may be open at the same time.
+   */
+  Path panelConfigFile() {
+    return configFile.resolveSibling("claude-panel-mcp.json");
+  }
 
-    List<String> command(Path claude, Optional<Server> running, boolean panel) throws IOException {
-        var command = new ArrayList<String>();
-        command.add(claude.toString());
-        if (running.isPresent()) {
-            var file = panel ? panelConfigFile() : configFile;
-            writeConfig(file, running.get().url(), panel ? running.get().panelToken() : running.get().token());
-            command.addAll(List.of("--mcp-config", file.toString()));
-            if (!running.get().otherServers()) {
-                // Only the server of Tessilla. Without this, Claude Code also starts every MCP server
-                // in the configuration of the user: each one is a program of its own, started again
-                // for every conversation, and some are heavy. On the computer of the author they
-                // added about 400 MiB each time, one of them by starting a browser.
-                command.add("--strict-mcp-config");
-            }
-            command.addAll(List.of("--append-system-prompt", CONTEXT));
-        }
-        return command;
-    }
+  /**
+   * Without a terminal: messages, tools and permissions go through JSON, one per line.
+   */
+  static final List<String> CHAT_OPTIONS = List.of("-p", "--input-format", "stream-json", "--output-format",
+      "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio",
+      // Its questions need the interface of the terminal.
+      "--disallowedTools", "AskUserQuestion");
 
-    /** Beside the file of the terminals, which may be open at the same time. */
-    Path panelConfigFile() {
-        return configFile.resolveSibling("claude-panel-mcp.json");
-    }
+  /**
+   * A conversation for the panel, in the home folder, like the terminals.
+   */
+  ClaudeChat chat(Consumer<ClaudeChat.Event> listener) {
+    return new ClaudeChat(resume -> {
+      var claude = program.get().orElseThrow(ClaudeCode::notInstalled);
+      var command = command(claude, server.get(), true);
+      command.addAll(CHAT_OPTIONS);
+      command.addAll(resume);
+      return new ProcessBuilder(command).directory(home().toFile()).start();
+    }, listener);
+  }
 
-    /** Without a terminal: messages, tools and permissions go through JSON, one per line. */
-    static final List<String> CHAT_OPTIONS = List.of("-p", "--input-format", "stream-json", "--output-format",
-            "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio",
-            // Its questions need the interface of the terminal.
-            "--disallowedTools", "AskUserQuestion");
+  private void writeConfig(Path file, String url, String token) throws IOException {
+    var nodes = JsonNodeFactory.instance;
+    var root = nodes.objectNode();
+    var tessilla = root.putObject("mcpServers").putObject("tessilla");
+    tessilla.put("type", "http");
+    tessilla.put("url", url);
+    tessilla.putObject("headers").put("Authorization", "Bearer " + token);
+    writer.write(file, Json.MAPPER.writeValueAsBytes(root));
+  }
 
-    /** A conversation for the panel, in the home folder, like the terminals. */
-    ClaudeChat chat(Consumer<ClaudeChat.Event> listener) {
-        return new ClaudeChat(resume -> {
-            var claude = program.get().orElseThrow(ClaudeCode::notInstalled);
-            var command = command(claude, server.get(), true);
-            command.addAll(CHAT_OPTIONS);
-            command.addAll(resume);
-            return new ProcessBuilder(command).directory(home().toFile()).start();
-        }, listener);
-    }
+  /**
+   * Signs in to Claude in a terminal: the program shows a link, and waits for the browser.
+   *
+   * @param signedIn runs, on a background thread, when the sign-in succeeded
+   */
+  Program signIn(Runnable signedIn) {
+    return new Program() {
+      @Override
+      public List<String> command() throws IOException {
+        var claude = program.get().orElseThrow(ClaudeCode::notInstalled);
+        return List.of(claude.toString(), "auth", "login");
+      }
 
-    private void writeConfig(Path file, String url, String token) throws IOException {
-        var nodes = JsonNodeFactory.instance;
-        var root = nodes.objectNode();
-        var tessilla = root.putObject("mcpServers").putObject("tessilla");
-        tessilla.put("type", "http");
-        tessilla.put("url", url);
-        tessilla.putObject("headers").put("Authorization", "Bearer " + token);
-        writer.write(file, Json.MAPPER.writeValueAsBytes(root));
-    }
+      @Override
+      public String title() {
+        return tr("claudeCode.signInTitle");
+      }
 
-    /**
-     * Signs in to Claude in a terminal: the program shows a link, and waits for the browser.
-     *
-     * @param signedIn runs, on a background thread, when the sign-in succeeded
-     */
-    Program signIn(Runnable signedIn) {
-        return new Program() {
-            @Override
-            public List<String> command() throws IOException {
-                var claude = program.get().orElseThrow(ClaudeCode::notInstalled);
-                return List.of(claude.toString(), "auth", "login");
-            }
-
-            @Override
-            public String title() {
-                return tr("claudeCode.signInTitle");
-            }
-
-            @Override
-            public IntConsumer onExit() {
-                return code -> {
-                    if (code == 0) {
-                        signedIn.run();
-                    }
-                };
-            }
+      @Override
+      public IntConsumer onExit() {
+        return code -> {
+          if (code == 0) {
+            signedIn.run();
+          }
         };
-    }
+      }
+    };
+  }
 
-    /** Opens Claude in a terminal. */
-    Program program() {
-        return new Program() {
-            @Override
-            public List<String> command() throws IOException {
-                var claude = program.get().orElseThrow(ClaudeCode::notInstalled);
-                return ClaudeCode.this.command(claude, server.get());
-            }
+  /**
+   * Opens Claude in a terminal.
+   */
+  Program program() {
+    return new Program() {
+      @Override
+      public List<String> command() throws IOException {
+        var claude = program.get().orElseThrow(ClaudeCode::notInstalled);
+        return ClaudeCode.this.command(claude, server.get());
+      }
 
-            @Override
-            public String title() {
-                return "Claude";
-            }
+      @Override
+      public String title() {
+        return "Claude";
+      }
 
-            @Override
-            public String key() {
-                return KEY;
-            }
+      @Override
+      public String key() {
+        return KEY;
+      }
 
-            @Override
-            public String restartLabel() {
-                return tr("claudeCode.restart");
-            }
-        };
-    }
+      @Override
+      public String restartLabel() {
+        return tr("claudeCode.restart");
+      }
+    };
+  }
 }
