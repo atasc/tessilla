@@ -2,31 +2,43 @@ package app.tessilla.files;
 
 import java.time.Instant;
 
-/** What local and remote files have in common. */
+/**
+ * What local and remote files have in common.
+ */
 public interface FileEntry {
 
-    String name();
+  String name();
 
-    /** Whether it can be opened as a folder, also through a link. */
-    boolean folder();
+  /**
+   * Whether it can be opened as a folder, also through a link.
+   */
+  boolean folder();
 
-    boolean link();
+  boolean link();
 
-    /** Whether its contents can be read, also through a link. */
-    boolean regular();
+  /**
+   * Whether its contents can be read, also through a link.
+   */
+  boolean regular();
 
-    long size();
+  long size();
 
-    Instant modified();
+  Instant modified();
 
-    /** Unix permissions, without the special bits. */
-    int permissions();
+  /**
+   * Unix permissions, without the special bits.
+   */
+  int permissions();
 
-    /** Name or number of the owner, or an empty string if it is not known. */
-    String owner();
+  /**
+   * Name or number of the owner, or an empty string if it is not known.
+   */
+  String owner();
 
-    /** The name without characters that could disguise it, only for showing it. */
-    default String label() {
-        return RemoteFile.visible(name());
-    }
+  /**
+   * The name without characters that could disguise it, only for showing it.
+   */
+  default String label() {
+    return RemoteFile.visible(name());
+  }
 }

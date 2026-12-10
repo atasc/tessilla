@@ -11,8 +11,8 @@ import java.util.Objects;
  */
 public record SudoPassword(String user, Secret password) {
 
-    public SudoPassword {
-        Objects.requireNonNull(user);
-        Objects.requireNonNull(password);
-    }
+  public SudoPassword {
+    Objects.requireNonNull(user);
+    Objects.requireNonNull(password);
+  }
 }

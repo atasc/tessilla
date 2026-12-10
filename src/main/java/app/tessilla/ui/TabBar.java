@@ -23,200 +23,210 @@ import java.util.function.Function;
 
 import static app.tessilla.i18n.Texts.tr;
 
-/** Shows one header per tab. Headers are reused, so a gesture that starts on one is not interrupted. */
+/**
+ * Shows one header per tab. Headers are reused, so a gesture that starts on one is not interrupted.
+ */
 final class TabBar extends HBox {
 
-    private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
-    private static final PseudoClass GAP_BEFORE = PseudoClass.getPseudoClass("gap-before");
-    private static final PseudoClass GAP_AFTER = PseudoClass.getPseudoClass("gap-after");
-    private static final PseudoClass DROP_INTO = PseudoClass.getPseudoClass("drop-into");
+  private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
+  private static final PseudoClass GAP_BEFORE = PseudoClass.getPseudoClass("gap-before");
+  private static final PseudoClass GAP_AFTER = PseudoClass.getPseudoClass("gap-after");
+  private static final PseudoClass DROP_INTO = PseudoClass.getPseudoClass("drop-into");
 
-    private final Map<TabId, Header> headers = new HashMap<>();
-    private final HBox list = new HBox();
-    private final Button add = new Button("+");
-    private final Consumer<Header> onHeaderCreated;
-    private final BiConsumer<TabId, String> onRename;
-    private final Runnable onEditEnd;
+  private final Map<TabId, Header> headers = new HashMap<>();
+  private final HBox list = new HBox();
+  private final Button add = new Button("+");
+  private final Consumer<Header> onHeaderCreated;
+  private final BiConsumer<TabId, String> onRename;
+  private final Runnable onEditEnd;
 
-    private List<TabId> order = List.of();
-    private Header editing;
+  private List<TabId> order = List.of();
+  private Header editing;
 
-    TabBar(Runnable onNewTab, Consumer<Header> onHeaderCreated, BiConsumer<TabId, String> onRename,
-           Runnable onEditEnd) {
-        this.onHeaderCreated = onHeaderCreated;
-        this.onRename = onRename;
-        this.onEditEnd = onEditEnd;
-        add.setFocusTraversable(false);
-        add.setAccessibleText(tr("tabBar.newTab"));
-        add.setMinWidth(USE_PREF_SIZE);
-        add.setOnAction(_ -> onNewTab.run());
-        list.setMinWidth(0);
-        list.getStyleClass().add("tab-list");
-        // Keeps the other buttons on the right, where they do not move when tabs change.
-        var space = new Region();
-        HBox.setHgrow(space, Priority.ALWAYS);
-        getChildren().addAll(list, add, space);
-        getStyleClass().add("tab-bar");
-        setAlignment(Pos.CENTER_LEFT);
-        setMinWidth(0);
+  TabBar(Runnable onNewTab, Consumer<Header> onHeaderCreated, BiConsumer<TabId, String> onRename,
+         Runnable onEditEnd) {
+    this.onHeaderCreated = onHeaderCreated;
+    this.onRename = onRename;
+    this.onEditEnd = onEditEnd;
+    add.setFocusTraversable(false);
+    add.setAccessibleText(tr("tabBar.newTab"));
+    add.setMinWidth(USE_PREF_SIZE);
+    add.setOnAction(_ -> onNewTab.run());
+    list.setMinWidth(0);
+    list.getStyleClass().add("tab-list");
+    // Keeps the other buttons on the right, where they do not move when tabs change.
+    var space = new Region();
+    HBox.setHgrow(space, Priority.ALWAYS);
+    getChildren().addAll(list, add, space);
+    getStyleClass().add("tab-bar");
+    setAlignment(Pos.CENTER_LEFT);
+    setMinWidth(0);
+  }
+
+  void update(List<TabState> tabs, Optional<TabId> shown, Function<TabState, String> title) {
+    order = tabs.stream().map(TabState::id).toList();
+    headers.keySet().retainAll(order);
+    for (var tab : tabs) {
+      var header = headers.computeIfAbsent(tab.id(), id -> {
+        var created = new Header(id);
+        onHeaderCreated.accept(created);
+        return created;
+      });
+      header.title.setText(title.apply(tab));
+      header.pseudoClassStateChanged(SELECTED, shown.equals(Optional.of(tab.id())));
+    }
+    var nodes = order.stream().map(headers::get).toList();
+    if (!list.getChildren().equals(nodes)) {
+      list.getChildren().setAll(nodes);
+    }
+  }
+
+  /**
+   * Adds a button next to the one that opens a new tab, where the tabs are.
+   */
+  void addBesideTabs(Button button) {
+    button.setFocusTraversable(false);
+    button.setMinWidth(USE_PREF_SIZE);
+    getChildren().add(getChildren().indexOf(add) + 1, button);
+  }
+
+  /**
+   * Adds a button on the right.
+   */
+  Button addButton(String text, Runnable action) {
+    var button = new Button(text);
+    button.setFocusTraversable(false);
+    button.setMinWidth(USE_PREF_SIZE);
+    button.setOnAction(_ -> action.run());
+    getChildren().add(button);
+    return button;
+  }
+
+  boolean isEditing() {
+    return editing != null;
+  }
+
+  void startRename(TabId id, String currentName) {
+    headers.get(id).edit(currentName);
+  }
+
+  Optional<TabId> tabAt(double sceneX, double sceneY) {
+    return order.stream()
+        .filter(id -> {
+          var header = headers.get(id);
+          return header.contains(header.sceneToLocal(sceneX, sceneY));
+        })
+        .findFirst();
+  }
+
+  /**
+   * Whether the pointer is on the central half of the given header.
+   */
+  boolean isOverCenter(TabId id, double sceneX) {
+    var header = headers.get(id);
+    double x = header.sceneToLocal(sceneX, 0).getX();
+    return x > header.getWidth() / 4 && x < header.getWidth() * 3 / 4;
+  }
+
+  /**
+   * Index of the gap between tabs closest to the pointer.
+   */
+  int gapAt(double sceneX) {
+    int gap = 0;
+    for (var id : order) {
+      var header = headers.get(id);
+      if (header.sceneToLocal(sceneX, 0).getX() > header.getWidth() / 2) {
+        gap++;
+      }
+    }
+    return gap;
+  }
+
+  void showGap(int gap) {
+    clearDropHints();
+    if (gap < order.size()) {
+      headers.get(order.get(gap)).pseudoClassStateChanged(GAP_BEFORE, true);
+    } else if (!order.isEmpty()) {
+      headers.get(order.getLast()).pseudoClassStateChanged(GAP_AFTER, true);
+    }
+  }
+
+  void showDropInto(TabId id) {
+    clearDropHints();
+    headers.get(id).pseudoClassStateChanged(DROP_INTO, true);
+  }
+
+  void clearDropHints() {
+    headers.values().forEach(header -> {
+      header.pseudoClassStateChanged(GAP_BEFORE, false);
+      header.pseudoClassStateChanged(GAP_AFTER, false);
+      header.pseudoClassStateChanged(DROP_INTO, false);
+    });
+  }
+
+  final class Header extends HBox {
+
+    private final TabId tabId;
+    private final Label title = new Label();
+    private final Button close = new Button("×");
+
+    private Header(TabId tabId) {
+      this.tabId = tabId;
+      title.setMaxWidth(Double.MAX_VALUE);
+      title.setMinWidth(0);
+      HBox.setHgrow(title, Priority.ALWAYS);
+      close.setFocusTraversable(false);
+      close.setMinWidth(USE_PREF_SIZE);
+      close.setAccessibleText(tr("tabBar.closeTab"));
+      getChildren().addAll(title, close);
+      getStyleClass().add("tab-header");
+      setAlignment(Pos.CENTER_LEFT);
     }
 
-    void update(List<TabState> tabs, Optional<TabId> shown, Function<TabState, String> title) {
-        order = tabs.stream().map(TabState::id).toList();
-        headers.keySet().retainAll(order);
-        for (var tab : tabs) {
-            var header = headers.computeIfAbsent(tab.id(), id -> {
-                var created = new Header(id);
-                onHeaderCreated.accept(created);
-                return created;
-            });
-            header.title.setText(title.apply(tab));
-            header.pseudoClassStateChanged(SELECTED, shown.equals(Optional.of(tab.id())));
+    TabId tabId() {
+      return tabId;
+    }
+
+    Button closeButton() {
+      return close;
+    }
+
+    private void edit(String currentName) {
+      if (editing != null) {
+        return;
+      }
+      editing = this;
+      var field = new TextField(currentName);
+      field.setPromptText(tr("tabBar.automatic"));
+      field.setMinWidth(0);
+      HBox.setHgrow(field, Priority.ALWAYS);
+      getChildren().set(0, field);
+      field.requestFocus();
+      field.selectAll();
+      field.setOnAction(_ -> finish(field, true));
+      field.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+        if (event.getCode() == KeyCode.ESCAPE) {
+          event.consume();
+          finish(field, false);
         }
-        var nodes = order.stream().map(headers::get).toList();
-        if (!list.getChildren().equals(nodes)) {
-            list.getChildren().setAll(nodes);
+      });
+      field.focusedProperty().subscribe((_, focused) -> {
+        if (!focused) {
+          finish(field, true);
         }
+      });
     }
 
-    /** Adds a button next to the one that opens a new tab, where the tabs are. */
-    void addBesideTabs(Button button) {
-        button.setFocusTraversable(false);
-        button.setMinWidth(USE_PREF_SIZE);
-        getChildren().add(getChildren().indexOf(add) + 1, button);
+    private void finish(TextField field, boolean save) {
+      if (editing != this) {
+        return;
+      }
+      editing = null;
+      getChildren().set(0, title);
+      if (save) {
+        onRename.accept(tabId, field.getText());
+      }
+      onEditEnd.run();
     }
-
-    /** Adds a button on the right. */
-    Button addButton(String text, Runnable action) {
-        var button = new Button(text);
-        button.setFocusTraversable(false);
-        button.setMinWidth(USE_PREF_SIZE);
-        button.setOnAction(_ -> action.run());
-        getChildren().add(button);
-        return button;
-    }
-
-    boolean isEditing() {
-        return editing != null;
-    }
-
-    void startRename(TabId id, String currentName) {
-        headers.get(id).edit(currentName);
-    }
-
-    Optional<TabId> tabAt(double sceneX, double sceneY) {
-        return order.stream()
-                .filter(id -> {
-                    var header = headers.get(id);
-                    return header.contains(header.sceneToLocal(sceneX, sceneY));
-                })
-                .findFirst();
-    }
-
-    /** Whether the pointer is on the central half of the given header. */
-    boolean isOverCenter(TabId id, double sceneX) {
-        var header = headers.get(id);
-        double x = header.sceneToLocal(sceneX, 0).getX();
-        return x > header.getWidth() / 4 && x < header.getWidth() * 3 / 4;
-    }
-
-    /** Index of the gap between tabs closest to the pointer. */
-    int gapAt(double sceneX) {
-        int gap = 0;
-        for (var id : order) {
-            var header = headers.get(id);
-            if (header.sceneToLocal(sceneX, 0).getX() > header.getWidth() / 2) {
-                gap++;
-            }
-        }
-        return gap;
-    }
-
-    void showGap(int gap) {
-        clearDropHints();
-        if (gap < order.size()) {
-            headers.get(order.get(gap)).pseudoClassStateChanged(GAP_BEFORE, true);
-        } else if (!order.isEmpty()) {
-            headers.get(order.getLast()).pseudoClassStateChanged(GAP_AFTER, true);
-        }
-    }
-
-    void showDropInto(TabId id) {
-        clearDropHints();
-        headers.get(id).pseudoClassStateChanged(DROP_INTO, true);
-    }
-
-    void clearDropHints() {
-        headers.values().forEach(header -> {
-            header.pseudoClassStateChanged(GAP_BEFORE, false);
-            header.pseudoClassStateChanged(GAP_AFTER, false);
-            header.pseudoClassStateChanged(DROP_INTO, false);
-        });
-    }
-
-    final class Header extends HBox {
-
-        private final TabId tabId;
-        private final Label title = new Label();
-        private final Button close = new Button("×");
-
-        private Header(TabId tabId) {
-            this.tabId = tabId;
-            title.setMaxWidth(Double.MAX_VALUE);
-            title.setMinWidth(0);
-            HBox.setHgrow(title, Priority.ALWAYS);
-            close.setFocusTraversable(false);
-            close.setMinWidth(USE_PREF_SIZE);
-            close.setAccessibleText(tr("tabBar.closeTab"));
-            getChildren().addAll(title, close);
-            getStyleClass().add("tab-header");
-            setAlignment(Pos.CENTER_LEFT);
-        }
-
-        TabId tabId() {
-            return tabId;
-        }
-
-        Button closeButton() {
-            return close;
-        }
-
-        private void edit(String currentName) {
-            if (editing != null) {
-                return;
-            }
-            editing = this;
-            var field = new TextField(currentName);
-            field.setPromptText(tr("tabBar.automatic"));
-            field.setMinWidth(0);
-            HBox.setHgrow(field, Priority.ALWAYS);
-            getChildren().set(0, field);
-            field.requestFocus();
-            field.selectAll();
-            field.setOnAction(_ -> finish(field, true));
-            field.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
-                if (event.getCode() == KeyCode.ESCAPE) {
-                    event.consume();
-                    finish(field, false);
-                }
-            });
-            field.focusedProperty().subscribe((_, focused) -> {
-                if (!focused) {
-                    finish(field, true);
-                }
-            });
-        }
-
-        private void finish(TextField field, boolean save) {
-            if (editing != this) {
-                return;
-            }
-            editing = null;
-            getChildren().set(0, title);
-            if (save) {
-                onRename.accept(tabId, field.getText());
-            }
-            onEditEnd.run();
-        }
-    }
+  }
 }

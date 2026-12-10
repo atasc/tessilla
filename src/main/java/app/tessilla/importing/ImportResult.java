@@ -9,8 +9,8 @@ import java.util.List;
  */
 public record ImportResult(List<ImportedHost> hosts, List<String> warnings) {
 
-    public ImportResult {
-        hosts = List.copyOf(hosts);
-        warnings = List.copyOf(warnings);
-    }
+  public ImportResult {
+    hosts = List.copyOf(hosts);
+    warnings = List.copyOf(warnings);
+  }
 }

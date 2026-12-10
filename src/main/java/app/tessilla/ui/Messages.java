@@ -15,86 +15,96 @@ import static app.tessilla.i18n.Texts.tr;
  */
 final class Messages {
 
-    enum Kind {
-        SUCCESS(FontAwesomeSolid.CHECK_CIRCLE),
-        INFO(FontAwesomeSolid.INFO_CIRCLE),
-        WARNING(FontAwesomeSolid.EXCLAMATION_TRIANGLE),
-        ERROR(FontAwesomeSolid.EXCLAMATION_CIRCLE);
+  enum Kind {
+    SUCCESS(FontAwesomeSolid.CHECK_CIRCLE),
+    INFO(FontAwesomeSolid.INFO_CIRCLE),
+    WARNING(FontAwesomeSolid.EXCLAMATION_TRIANGLE),
+    ERROR(FontAwesomeSolid.EXCLAMATION_CIRCLE);
 
-        private final Ikon icon;
+    private final Ikon icon;
 
-        Kind(Ikon icon) {
-            this.icon = icon;
-        }
-
-        String styleClass() {
-            return "message-" + name().toLowerCase(java.util.Locale.ROOT);
-        }
+    Kind(Ikon icon) {
+      this.icon = icon;
     }
 
-    /** An action that saves, and can fail because of what the user typed or of the file system. */
-    @FunctionalInterface
-    interface Saving {
-        void run() throws IOException;
+    String styleClass() {
+      return "message-" + name().toLowerCase(java.util.Locale.ROOT);
     }
+  }
 
-    /** Runs a {@link Saving} action and shows what it could not do. See {@link #attempts}. */
-    @FunctionalInterface
-    interface Attempt {
-        void run(Saving action);
-    }
+  /**
+   * An action that saves, and can fail because of what the user typed or of the file system.
+   */
+  @FunctionalInterface
+  interface Saving {
+    void run() throws IOException;
+  }
 
-    private Messages() {
-    }
+  /**
+   * Runs a {@link Saving} action and shows what it could not do. See {@link #attempts}.
+   */
+  @FunctionalInterface
+  interface Attempt {
+    void run(Saving action);
+  }
 
-    /**
-     * Returns how a pane runs the actions that save: the label shows what went wrong instead of the
-     * failure reaching the handler of the event, which would leave the pane doing nothing without
-     * saying why. What the user typed is reported as it is; a refusal of the file system also goes
-     * in the log, because it is not the user's fault and they cannot correct it.
-     *
-     * @param problem  what the log says when the file system refuses
-     * @param notSaved key of the text for the same case, filled with the message of the failure
-     */
-    static Attempt attempts(Label error, Logger log, String problem, String notSaved) {
-        return action -> {
-            error.setText("");
-            try {
-                action.run();
-            } catch (IllegalArgumentException e) {
-                error.setText(e.getMessage());
-            } catch (IOException e) {
-                log.warn(problem, e);
-                error.setText(tr(notSaved, e.getMessage()));
-            }
-        };
-    }
+  private Messages() {
+  }
 
-    /** Makes the label a message of the given kind. */
-    static <T extends Label> T message(T label, Kind kind) {
-        label.getStyleClass().add("message");
-        label.setWrapText(true);
-        label.setMinHeight(Label.USE_PREF_SIZE);
-        label.setMaxWidth(Double.MAX_VALUE);
-        var shown = label.textProperty().isNotEmpty();
-        label.visibleProperty().bind(shown);
-        label.managedProperty().bind(shown);
-        setKind(label, kind);
-        return label;
-    }
+  /**
+   * Returns how a pane runs the actions that save: the label shows what went wrong instead of the
+   * failure reaching the handler of the event, which would leave the pane doing nothing without
+   * saying why. What the user typed is reported as it is; a refusal of the file system also goes
+   * in the log, because it is not the user's fault and they cannot correct it.
+   *
+   * @param problem  what the log says when the file system refuses
+   * @param notSaved key of the text for the same case, filled with the message of the failure
+   */
+  static Attempt attempts(Label error, Logger log, String problem, String notSaved) {
+    return action -> {
+      error.setText("");
+      try {
+        action.run();
+      } catch (IllegalArgumentException e) {
+        error.setText(e.getMessage());
+      } catch (IOException e) {
+        log.warn(problem, e);
+        error.setText(tr(notSaved, e.getMessage()));
+      }
+    };
+  }
 
-    /** For a message whose kind depends on what it says. */
-    static void setKind(Label label, Kind kind) {
-        for (var other : Kind.values()) {
-            label.getStyleClass().remove(other.styleClass());
-        }
-        label.getStyleClass().add(kind.styleClass());
-        label.setGraphic(Icons.icon(kind.icon, "message-icon"));
-    }
+  /**
+   * Makes the label a message of the given kind.
+   */
+  static <T extends Label> T message(T label, Kind kind) {
+    label.getStyleClass().add("message");
+    label.setWrapText(true);
+    label.setMinHeight(Label.USE_PREF_SIZE);
+    label.setMaxWidth(Double.MAX_VALUE);
+    var shown = label.textProperty().isNotEmpty();
+    label.visibleProperty().bind(shown);
+    label.managedProperty().bind(shown);
+    setKind(label, kind);
+    return label;
+  }
 
-    /** Shows the text as a message of the given kind. */
-    static void show(Label label, Kind kind, String text) {
-        setKind(label, kind);
-        label.setText(text);
+  /**
+   * For a message whose kind depends on what it says.
+   */
+  static void setKind(Label label, Kind kind) {
+    for (var other : Kind.values()) {
+      label.getStyleClass().remove(other.styleClass());
     }
+    label.getStyleClass().add(kind.styleClass());
+    label.setGraphic(Icons.icon(kind.icon, "message-icon"));
+  }
+
+  /**
+   * Shows the text as a message of the given kind.
+   */
+  static void show(Label label, Kind kind, String text) {
+    setKind(label, kind);
+    label.setText(text);
+  }
 }

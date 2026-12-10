@@ -8,27 +8,29 @@ import java.util.List;
 
 import static app.tessilla.i18n.Texts.tr;
 
-/** The host showed a key that is not one of the known ones. The connection was closed. */
+/**
+ * The host showed a key that is not one of the known ones. The connection was closed.
+ */
 final class HostKeyChanged extends SshFailure {
 
-    private final transient PublicKey key;
-    private final transient List<PublicKey> known;
+  private final transient PublicKey key;
+  private final transient List<PublicKey> known;
 
-    HostKeyChanged(SshHost host, PublicKey key, List<PublicKey> known) {
-        super(tr("hostKeyChanged.blocked", host.address(), KeyUtils.getKeyType(key), fingerprint(key)));
-        this.key = key;
-        this.known = List.copyOf(known);
-    }
+  HostKeyChanged(SshHost host, PublicKey key, List<PublicKey> known) {
+    super(tr("hostKeyChanged.blocked", host.address(), KeyUtils.getKeyType(key), fingerprint(key)));
+    this.key = key;
+    this.known = List.copyOf(known);
+  }
 
-    PublicKey key() {
-        return key;
-    }
+  PublicKey key() {
+    return key;
+  }
 
-    List<PublicKey> known() {
-        return known;
-    }
+  List<PublicKey> known() {
+    return known;
+  }
 
-    static String fingerprint(PublicKey key) {
-        return KeyUtils.getFingerPrint(BuiltinDigests.sha256, key);
-    }
+  static String fingerprint(PublicKey key) {
+    return KeyUtils.getFingerPrint(BuiltinDigests.sha256, key);
+  }
 }

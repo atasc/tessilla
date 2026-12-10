@@ -12,36 +12,40 @@ import app.tessilla.layout.PaneId;
  */
 public record TabState(TabId id, String name, LayoutNode root, PaneId focused, boolean maximized) {
 
-    public TabState {
-        name = name.strip();
-        if (!root.contains(focused)) {
-            throw new IllegalArgumentException("The focused pane is not in the tab");
-        }
+  public TabState {
+    name = name.strip();
+    if (!root.contains(focused)) {
+      throw new IllegalArgumentException("The focused pane is not in the tab");
     }
+  }
 
-    /** The layout to show, which is a single pane while the tab is maximized. */
-    public LayoutNode visibleRoot() {
-        return maximized ? new LayoutNode.Leaf(focused) : root;
-    }
+  /**
+   * The layout to show, which is a single pane while the tab is maximized.
+   */
+  public LayoutNode visibleRoot() {
+    return maximized ? new LayoutNode.Leaf(focused) : root;
+  }
 
-    TabState withName(String newName) {
-        return new TabState(id, newName, root, focused, maximized);
-    }
+  TabState withName(String newName) {
+    return new TabState(id, newName, root, focused, maximized);
+  }
 
-    /** Changes the layout and the focus. Structural changes always leave the maximized state. */
-    TabState withLayout(LayoutNode newRoot, PaneId newFocused) {
-        return new TabState(id, name, newRoot, newFocused, false);
-    }
+  /**
+   * Changes the layout and the focus. Structural changes always leave the maximized state.
+   */
+  TabState withLayout(LayoutNode newRoot, PaneId newFocused) {
+    return new TabState(id, name, newRoot, newFocused, false);
+  }
 
-    TabState withRoot(LayoutNode newRoot) {
-        return new TabState(id, name, newRoot, focused, maximized);
-    }
+  TabState withRoot(LayoutNode newRoot) {
+    return new TabState(id, name, newRoot, focused, maximized);
+  }
 
-    TabState withFocus(PaneId pane) {
-        return new TabState(id, name, root, pane, maximized && pane.equals(focused));
-    }
+  TabState withFocus(PaneId pane) {
+    return new TabState(id, name, root, pane, maximized && pane.equals(focused));
+  }
 
-    TabState withMaximized(boolean value) {
-        return new TabState(id, name, root, focused, value && !(root instanceof LayoutNode.Leaf));
-    }
+  TabState withMaximized(boolean value) {
+    return new TabState(id, name, root, focused, value && !(root instanceof LayoutNode.Leaf));
+  }
 }

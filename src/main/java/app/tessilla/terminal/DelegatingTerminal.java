@@ -11,27 +11,29 @@ import java.io.OutputStream;
  */
 interface DelegatingTerminal extends Terminal {
 
-    /** The terminal underneath. */
-    Terminal terminal();
+  /**
+   * The terminal underneath.
+   */
+  Terminal terminal();
 
-    @Override
-    default OutputStream input() throws Exception {
-        return terminal().input();
-    }
+  @Override
+  default OutputStream input() throws Exception {
+    return terminal().input();
+  }
 
-    @Override
-    @SuppressWarnings("deprecation")
-    default void resize(int columns, int rows) throws Exception {
-        terminal().resize(columns, rows);
-    }
+  @Override
+  @SuppressWarnings("deprecation")
+  default void resize(int columns, int rows) throws Exception {
+    terminal().resize(columns, rows);
+  }
 
-    @Override
-    default void resize(int columns, int rows, int widthPx, int heightPx) throws Exception {
-        terminal().resize(columns, rows, widthPx, heightPx);
-    }
+  @Override
+  default void resize(int columns, int rows, int widthPx, int heightPx) throws Exception {
+    terminal().resize(columns, rows, widthPx, heightPx);
+  }
 
-    @Override
-    default void close() throws Exception {
-        terminal().close();
-    }
+  @Override
+  default void close() throws Exception {
+    terminal().close();
+  }
 }

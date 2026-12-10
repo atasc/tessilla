@@ -31,66 +31,72 @@ import static app.tessilla.i18n.Texts.tr;
 public record McpSettings(boolean enabled, int port, boolean confirmConnections, boolean otherServers,
                           String token) {
 
-    public static final int DEFAULT_PORT = 47_821;
+  public static final int DEFAULT_PORT = 47_821;
 
-    private static final JsonMapper JSON = JsonMapper.builder()
-            .enable(SerializationFeature.INDENT_OUTPUT)
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .build();
+  private static final JsonMapper JSON = JsonMapper.builder()
+      .enable(SerializationFeature.INDENT_OUTPUT)
+      .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+      .build();
 
-    public McpSettings {
-        if (port < 1024 || port > 65_535) {
-            throw new IllegalArgumentException(tr("mcp.portRange", 1024, 65_535));
-        }
-        if (token == null || token.length() < 32) {
-            token = newToken();
-        }
+  public McpSettings {
+    if (port < 1024 || port > 65_535) {
+      throw new IllegalArgumentException(tr("mcp.portRange", 1024, 65_535));
     }
-
-    /** Disabled, with a new token. */
-    public static McpSettings defaults() {
-        return new McpSettings(false, DEFAULT_PORT, true, false, newToken());
+    if (token == null || token.length() < 32) {
+      token = newToken();
     }
+  }
 
-    public McpSettings withToken(String newToken) {
-        return new McpSettings(enabled, port, confirmConnections, otherServers, newToken);
-    }
+  /**
+   * Disabled, with a new token.
+   */
+  public static McpSettings defaults() {
+    return new McpSettings(false, DEFAULT_PORT, true, false, newToken());
+  }
 
-    public static String newToken() {
-        var bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
+  public McpSettings withToken(String newToken) {
+    return new McpSettings(enabled, port, confirmConnections, otherServers, newToken);
+  }
 
-    public static Path defaultFile() {
-        return UserDirectories.config().resolve("mcp.json");
-    }
+  public static String newToken() {
+    var bytes = new byte[32];
+    new SecureRandom().nextBytes(bytes);
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+  }
 
-    /** The saved settings, or new ones, which are saved so that the token stays the same. */
-    public static McpSettings load(Path file) throws IOException {
-        if (!Files.exists(file)) {
-            var created = defaults();
-            created.save(file);
-            return created;
-        }
-        try {
-            var settings = JSON.readValue(Files.readAllBytes(file), McpSettings.class);
-            if (settings == null) {
-                throw new IOException(tr("mcp.invalidFile", file));
-            }
-            return settings;
-        } catch (JacksonException | IllegalArgumentException e) {
-            throw new IOException(tr("mcp.invalidFile", file), e);
-        }
-    }
+  public static Path defaultFile() {
+    return UserDirectories.config().resolve("mcp.json");
+  }
 
-    public void save(Path file) throws IOException {
-        PrivateFile.replace(file, JSON.writeValueAsBytes(this));
+  /**
+   * The saved settings, or new ones, which are saved so that the token stays the same.
+   */
+  public static McpSettings load(Path file) throws IOException {
+    if (!Files.exists(file)) {
+      var created = defaults();
+      created.save(file);
+      return created;
     }
+    try {
+      var settings = JSON.readValue(Files.readAllBytes(file), McpSettings.class);
+      if (settings == null) {
+        throw new IOException(tr("mcp.invalidFile", file));
+      }
+      return settings;
+    } catch (JacksonException | IllegalArgumentException e) {
+      throw new IOException(tr("mcp.invalidFile", file), e);
+    }
+  }
 
-    /** The command that adds Tessilla to Claude Code. */
-    public String claudeCommand(String url) {
-        return "claude mcp add --transport http --scope user tessilla " + url
-                + " --header \"Authorization: Bearer " + token + "\"";
-    }
+  public void save(Path file) throws IOException {
+    PrivateFile.replace(file, JSON.writeValueAsBytes(this));
+  }
+
+  /**
+   * The command that adds Tessilla to Claude Code.
+   */
+  public String claudeCommand(String url) {
+    return "claude mcp add --transport http --scope user tessilla " + url
+        + " --header \"Authorization: Bearer " + token + "\"";
+  }
 }

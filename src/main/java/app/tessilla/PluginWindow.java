@@ -14,63 +14,67 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** A main window, as plugins see it. */
+/**
+ * A main window, as plugins see it.
+ */
 final class PluginWindow implements AppWindow {
 
-    private static final Logger LOG = LoggerFactory.getLogger(PluginWindow.class);
+  private static final Logger LOG = LoggerFactory.getLogger(PluginWindow.class);
 
-    private final Stage stage;
-    private final WorkspaceView workspace;
-    private final List<Runnable> onClose = new ArrayList<>();
+  private final Stage stage;
+  private final WorkspaceView workspace;
+  private final List<Runnable> onClose = new ArrayList<>();
 
-    PluginWindow(Stage stage, WorkspaceView workspace) {
-        this.stage = stage;
-        this.workspace = workspace;
+  PluginWindow(Stage stage, WorkspaceView workspace) {
+    this.stage = stage;
+    this.workspace = workspace;
+  }
+
+  @Override
+  public Stage stage() {
+    return stage;
+  }
+
+  @Override
+  public Optional<Node> sidePanel() {
+    return workspace.sidePanel();
+  }
+
+  @Override
+  public void setSidePanel(Node panel) {
+    workspace.setSidePanel(panel);
+  }
+
+  @Override
+  public Optional<String> focusedTitle() {
+    return workspace.focusedTitle();
+  }
+
+  @Override
+  public Tab openTab(Program program) {
+    var tab = workspace.openTab(ProgramSessions.of(program));
+    // Opened from a button of the plugin, often in the side panel: what the user types goes to the program.
+    workspace.focusTab(tab);
+    return () -> workspace.dropTab(tab);
+  }
+
+  @Override
+  public Registration onClose(Runnable action) {
+    onClose.add(action);
+    return () -> onClose.remove(action);
+  }
+
+  /**
+   * The window closed: a plugin that fails here does not stop the others.
+   */
+  void closed() {
+    for (var action : List.copyOf(onClose)) {
+      try {
+        action.run();
+      } catch (RuntimeException e) {
+        LOG.warn("A plugin failed while a window closed", e);
+      }
     }
-
-    @Override
-    public Stage stage() {
-        return stage;
-    }
-
-    @Override
-    public Optional<Node> sidePanel() {
-        return workspace.sidePanel();
-    }
-
-    @Override
-    public void setSidePanel(Node panel) {
-        workspace.setSidePanel(panel);
-    }
-
-    @Override
-    public Optional<String> focusedTitle() {
-        return workspace.focusedTitle();
-    }
-
-    @Override
-    public Tab openTab(Program program) {
-        var tab = workspace.openTab(ProgramSessions.of(program));
-        // Opened from a button of the plugin, often in the side panel: what the user types goes to the program.
-        workspace.focusTab(tab);
-        return () -> workspace.dropTab(tab);
-    }
-
-    @Override
-    public Registration onClose(Runnable action) {
-        onClose.add(action);
-        return () -> onClose.remove(action);
-    }
-
-    /** The window closed: a plugin that fails here does not stop the others. */
-    void closed() {
-        for (var action : List.copyOf(onClose)) {
-            try {
-                action.run();
-            } catch (RuntimeException e) {
-                LOG.warn("A plugin failed while a window closed", e);
-            }
-        }
-        onClose.clear();
-    }
+    onClose.clear();
+  }
 }

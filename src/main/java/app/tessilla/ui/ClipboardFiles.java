@@ -12,34 +12,40 @@ import java.util.stream.Collectors;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-/** Files and texts in the clipboard of the desktop. Use on the JavaFX thread only. */
+/**
+ * Files and texts in the clipboard of the desktop. Use on the JavaFX thread only.
+ */
 final class ClipboardFiles {
 
-    /** Needed by file managers like Nemo and Nautilus, which do not paste a plain list of files. */
-    private static final String FILE_MANAGERS = "x-special/gnome-copied-files";
+  /**
+   * Needed by file managers like Nemo and Nautilus, which do not paste a plain list of files.
+   */
+  private static final String FILE_MANAGERS = "x-special/gnome-copied-files";
 
-    private ClipboardFiles() {
-    }
+  private ClipboardFiles() {
+  }
 
-    static void put(List<Path> files) {
-        var known = DataFormat.lookupMimeType(FILE_MANAGERS);
-        var content = new ClipboardContent();
-        content.putFiles(files.stream().map(Path::toFile).toList());
-        content.put(known == null ? new DataFormat(FILE_MANAGERS) : known, ByteBuffer.wrap(
-                files.stream().map(file -> file.toUri().toASCIIString().replaceFirst("/$", ""))
-                        .collect(Collectors.joining("\n", "copy\n", "")).getBytes(UTF_8)));
-        Clipboard.getSystemClipboard().setContent(content);
-    }
+  static void put(List<Path> files) {
+    var known = DataFormat.lookupMimeType(FILE_MANAGERS);
+    var content = new ClipboardContent();
+    content.putFiles(files.stream().map(Path::toFile).toList());
+    content.put(known == null ? new DataFormat(FILE_MANAGERS) : known, ByteBuffer.wrap(
+        files.stream().map(file -> file.toUri().toASCIIString().replaceFirst("/$", ""))
+            .collect(Collectors.joining("\n", "copy\n", "")).getBytes(UTF_8)));
+    Clipboard.getSystemClipboard().setContent(content);
+  }
 
-    static void put(String text) {
-        var content = new ClipboardContent();
-        content.putString(text);
-        Clipboard.getSystemClipboard().setContent(content);
-    }
+  static void put(String text) {
+    var content = new ClipboardContent();
+    content.putString(text);
+    Clipboard.getSystemClipboard().setContent(content);
+  }
 
-    /** The files that can be pasted, or an empty list. */
-    static List<Path> get() {
-        var clipboard = Clipboard.getSystemClipboard();
-        return clipboard.hasFiles() ? clipboard.getFiles().stream().map(File::toPath).toList() : List.of();
-    }
+  /**
+   * The files that can be pasted, or an empty list.
+   */
+  static List<Path> get() {
+    var clipboard = Clipboard.getSystemClipboard();
+    return clipboard.hasFiles() ? clipboard.getFiles().stream().map(File::toPath).toList() : List.of();
+  }
 }

@@ -11,117 +11,133 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** What to transfer, and what is already done. All the attempts of a transfer share it. Thread-safe. */
+/**
+ * What to transfer, and what is already done. All the attempts of a transfer share it. Thread-safe.
+ */
 final class TransferJob {
 
-    /** One file or folder. Folders always come before their contents. */
-    sealed interface Step {
+  /**
+   * One file or folder. Folders always come before their contents.
+   */
+  sealed interface Step {
 
-        boolean folder();
+    boolean folder();
 
-        long size();
+    long size();
 
-        /** Where it goes, as a text that is different for each step. */
-        String place();
+    /**
+     * Where it goes, as a text that is different for each step.
+     */
+    String place();
+  }
+
+  record Upload(Path source, String target, boolean folder, long size, Expected expected) implements Step {
+
+    @Override
+    public String place() {
+      return target;
+    }
+  }
+
+  /**
+   * Folders that only exist to hold other files do not need a description.
+   */
+  record Download(RemoteFile source, Path target, boolean folder, Expected expected) implements Step {
+
+    @Override
+    public long size() {
+      return folder ? 0 : source.size();
     }
 
-    record Upload(Path source, String target, boolean folder, long size, Expected expected) implements Step {
-
-        @Override
-        public String place() {
-            return target;
-        }
+    @Override
+    public String place() {
+      return target.toString();
     }
+  }
 
-    /** Folders that only exist to hold other files do not need a description. */
-    record Download(RemoteFile source, Path target, boolean folder, Expected expected) implements Step {
+  /**
+   * @param ignored links and special files that were left out
+   */
+  record Plan(List<Step> steps, int ignored) {
+  }
 
-        @Override
-        public long size() {
-            return folder ? 0 : source.size();
-        }
+  interface Planner {
+    Plan plan(RemoteFiles remote, Transfer transfer) throws IOException;
+  }
 
-        @Override
-        public String place() {
-            return target.toString();
-        }
-    }
+  /**
+   * Work done only after everything was transferred.
+   */
+  interface Finish {
+    void run(RemoteFiles remote, Transfer transfer) throws IOException;
+  }
 
-    /** @param ignored links and special files that were left out */
-    record Plan(List<Step> steps, int ignored) {
-    }
+  private final Direction direction;
+  private final String name;
+  private final Conflict conflict;
+  private final Planner planner;
+  private final Finish finish;
+  private final Set<String> done = new HashSet<>();
+  /**
+   * Time taken by the attempts that have ended.
+   */
+  private Duration elapsed = Duration.ZERO;
+  private final List<PartialFiles.Partial> partials = new ArrayList<>();
 
-    interface Planner {
-        Plan plan(RemoteFiles remote, Transfer transfer) throws IOException;
-    }
+  TransferJob(Direction direction, String name, Conflict conflict, Planner planner, Finish finish) {
+    this.direction = direction;
+    this.name = name;
+    this.conflict = conflict;
+    this.planner = planner;
+    this.finish = finish;
+  }
 
-    /** Work done only after everything was transferred. */
-    interface Finish {
-        void run(RemoteFiles remote, Transfer transfer) throws IOException;
-    }
+  Direction direction() {
+    return direction;
+  }
 
-    private final Direction direction;
-    private final String name;
-    private final Conflict conflict;
-    private final Planner planner;
-    private final Finish finish;
-    private final Set<String> done = new HashSet<>();
-    /** Time taken by the attempts that have ended. */
-    private Duration elapsed = Duration.ZERO;
-    private final List<PartialFiles.Partial> partials = new ArrayList<>();
+  String name() {
+    return name;
+  }
 
-    TransferJob(Direction direction, String name, Conflict conflict, Planner planner, Finish finish) {
-        this.direction = direction;
-        this.name = name;
-        this.conflict = conflict;
-        this.planner = planner;
-        this.finish = finish;
-    }
+  Conflict conflict() {
+    return conflict;
+  }
 
-    Direction direction() {
-        return direction;
-    }
+  Planner planner() {
+    return planner;
+  }
 
-    String name() {
-        return name;
-    }
+  Finish finish() {
+    return finish;
+  }
 
-    Conflict conflict() {
-        return conflict;
-    }
+  synchronized Duration elapsed() {
+    return elapsed;
+  }
 
-    Planner planner() {
-        return planner;
-    }
+  synchronized void addElapsed(Duration attempt) {
+    elapsed = elapsed.plus(attempt);
+  }
 
-    Finish finish() {
-        return finish;
-    }
+  synchronized boolean isDone(Step step) {
+    return done.contains(step.place());
+  }
 
-    synchronized Duration elapsed() {
-        return elapsed;
-    }
+  synchronized void markDone(Step step) {
+    done.add(step.place());
+  }
 
-    synchronized void addElapsed(Duration attempt) {
-        elapsed = elapsed.plus(attempt);
-    }
+  /**
+   * Remembers an incomplete file, so it can be removed if the user gives up.
+   */
+  synchronized void keep(PartialFiles.Partial partial) {
+    partials.add(partial);
+  }
 
-    synchronized boolean isDone(Step step) {
-        return done.contains(step.place());
-    }
-
-    synchronized void markDone(Step step) {
-        done.add(step.place());
-    }
-
-    /** Remembers an incomplete file, so it can be removed if the user gives up. */
-    synchronized void keep(PartialFiles.Partial partial) {
-        partials.add(partial);
-    }
-
-    synchronized List<PartialFiles.Partial> takePartials() {
-        var taken = List.copyOf(partials);
-        partials.clear();
-        return taken;
-    }
+  synchronized List<PartialFiles.Partial> takePartials() {
+    var taken = List.copyOf(partials);
+    partials.clear();
+    return taken;
+  }
 }

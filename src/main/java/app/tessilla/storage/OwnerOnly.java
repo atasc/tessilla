@@ -13,40 +13,48 @@ import java.nio.file.attribute.PosixFilePermissions;
  */
 public final class OwnerOnly {
 
-    private static final boolean POSIX = FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
+  private static final boolean POSIX = FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
 
-    private static final FileAttribute<?>[] NONE = new FileAttribute<?>[0];
+  private static final FileAttribute<?>[] NONE = new FileAttribute<?>[0];
 
-    private OwnerOnly() {
+  private OwnerOnly() {
+  }
+
+  /**
+   * True when the default file system has POSIX permissions.
+   */
+  public static boolean posix() {
+    return POSIX;
+  }
+
+  /**
+   * For a new folder: rwx------.
+   */
+  public static FileAttribute<?>[] directory() {
+    return attributes("rwx------");
+  }
+
+  /**
+   * For a new file: rw-------.
+   */
+  public static FileAttribute<?>[] file() {
+    return attributes("rw-------");
+  }
+
+  /**
+   * Lets the owner read, change and enter a folder that may be read-only.
+   */
+  public static void makeWritable(Path folder) throws IOException {
+    if (POSIX) {
+      Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rwx------"));
+    } else {
+      folder.toFile().setWritable(true);
     }
+  }
 
-    /** True when the default file system has POSIX permissions. */
-    public static boolean posix() {
-        return POSIX;
-    }
-
-    /** For a new folder: rwx------. */
-    public static FileAttribute<?>[] directory() {
-        return attributes("rwx------");
-    }
-
-    /** For a new file: rw-------. */
-    public static FileAttribute<?>[] file() {
-        return attributes("rw-------");
-    }
-
-    /** Lets the owner read, change and enter a folder that may be read-only. */
-    public static void makeWritable(Path folder) throws IOException {
-        if (POSIX) {
-            Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rwx------"));
-        } else {
-            folder.toFile().setWritable(true);
-        }
-    }
-
-    private static FileAttribute<?>[] attributes(String permissions) {
-        return POSIX
-                ? new FileAttribute<?>[] {PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(permissions))}
-                : NONE;
-    }
+  private static FileAttribute<?>[] attributes(String permissions) {
+    return POSIX
+        ? new FileAttribute<?>[]{PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(permissions))}
+        : NONE;
+  }
 }

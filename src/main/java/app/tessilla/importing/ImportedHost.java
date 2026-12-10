@@ -23,8 +23,8 @@ public record ImportedHost(String key, String name, String group, String host, i
                            boolean reuse, Optional<Secret> password, Optional<TerminalColors> colors,
                            List<String> notes) {
 
-    public ImportedHost {
-        forwards = List.copyOf(forwards);
-        notes = List.copyOf(notes);
-    }
+  public ImportedHost {
+    forwards = List.copyOf(forwards);
+    notes = List.copyOf(notes);
+  }
 }

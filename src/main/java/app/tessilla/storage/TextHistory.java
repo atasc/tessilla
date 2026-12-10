@@ -19,72 +19,76 @@ import java.util.List;
  */
 public final class TextHistory {
 
-    private static final Logger LOG = LoggerFactory.getLogger(TextHistory.class);
-    private static final JsonMapper JSON = JsonMapper.builder().build();
-    static final int MAX_ENTRIES = 200;
+  private static final Logger LOG = LoggerFactory.getLogger(TextHistory.class);
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+  static final int MAX_ENTRIES = 200;
 
-    private final Path file;
-    private final String what;
-    private final List<String> entries = new ArrayList<>();
+  private final Path file;
+  private final String what;
+  private final List<String> entries = new ArrayList<>();
 
-    /**
-     * @param file where the texts are kept, or null to keep them only in memory
-     * @param what what they are, for the messages in the log
-     */
-    public TextHistory(Path file, String what) {
-        this.file = file;
-        this.what = what;
-        if (file != null && Files.exists(file)) {
-            try {
-                for (var entry : JSON.readTree(Files.readString(file))) {
-                    if (entry.isString() && !entry.asString().isBlank()) {
-                        entries.add(entry.asString());
-                    }
-                }
-                trim();
-            } catch (IOException | JacksonException e) {
-                LOG.warn("Could not read {}", what, e);
-            }
+  /**
+   * @param file where the texts are kept, or null to keep them only in memory
+   * @param what what they are, for the messages in the log
+   */
+  public TextHistory(Path file, String what) {
+    this.file = file;
+    this.what = what;
+    if (file != null && Files.exists(file)) {
+      try {
+        for (var entry : JSON.readTree(Files.readString(file))) {
+          if (entry.isString() && !entry.asString().isBlank()) {
+            entries.add(entry.asString());
+          }
         }
-    }
-
-    /** The commands run in every terminal of a tab. */
-    public static TextHistory forCommands() {
-        return new TextHistory(UserDirectories.state().resolve("command-history.json"),
-                "the commands run in every terminal");
-    }
-
-    /** Adds a text; writing it again moves it to the end instead of repeating it. */
-    public synchronized void add(String text) {
-        if (text.isBlank()) {
-            return;
-        }
-        entries.remove(text);
-        entries.add(text);
         trim();
-        save();
+      } catch (IOException | JacksonException e) {
+        LOG.warn("Could not read {}", what, e);
+      }
     }
+  }
 
-    public synchronized List<String> entries() {
-        return List.copyOf(entries);
-    }
+  /**
+   * The commands run in every terminal of a tab.
+   */
+  public static TextHistory forCommands() {
+    return new TextHistory(UserDirectories.state().resolve("command-history.json"),
+        "the commands run in every terminal");
+  }
 
-    private void trim() {
-        while (entries.size() > MAX_ENTRIES) {
-            entries.removeFirst();
-        }
+  /**
+   * Adds a text; writing it again moves it to the end instead of repeating it.
+   */
+  public synchronized void add(String text) {
+    if (text.isBlank()) {
+      return;
     }
+    entries.remove(text);
+    entries.add(text);
+    trim();
+    save();
+  }
 
-    private void save() {
-        if (file == null) {
-            return;
-        }
-        var array = JsonNodeFactory.instance.arrayNode();
-        entries.forEach(array::add);
-        try {
-            PrivateFile.replace(file, JSON.writeValueAsBytes(array));
-        } catch (IOException e) {
-            LOG.warn("Could not save {}", what, e);
-        }
+  public synchronized List<String> entries() {
+    return List.copyOf(entries);
+  }
+
+  private void trim() {
+    while (entries.size() > MAX_ENTRIES) {
+      entries.removeFirst();
     }
+  }
+
+  private void save() {
+    if (file == null) {
+      return;
+    }
+    var array = JsonNodeFactory.instance.arrayNode();
+    entries.forEach(array::add);
+    try {
+      PrivateFile.replace(file, JSON.writeValueAsBytes(array));
+    } catch (IOException e) {
+      LOG.warn("Could not save {}", what, e);
+    }
+  }
 }

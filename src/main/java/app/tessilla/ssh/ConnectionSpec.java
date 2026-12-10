@@ -10,15 +10,15 @@ import java.util.List;
  */
 public record ConnectionSpec(SshRoute route, List<PortForward> forwards, boolean shared) {
 
-    public ConnectionSpec {
-        forwards = List.copyOf(forwards);
-    }
+  public ConnectionSpec {
+    forwards = List.copyOf(forwards);
+  }
 
-    public static ConnectionSpec shared(SshRoute route) {
-        return new ConnectionSpec(route, List.of(), true);
-    }
+  public static ConnectionSpec shared(SshRoute route) {
+    return new ConnectionSpec(route, List.of(), true);
+  }
 
-    public static ConnectionSpec separate(SshRoute route) {
-        return new ConnectionSpec(route, List.of(), false);
-    }
+  public static ConnectionSpec separate(SshRoute route) {
+    return new ConnectionSpec(route, List.of(), false);
+  }
 }

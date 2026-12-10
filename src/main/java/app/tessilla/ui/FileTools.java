@@ -26,14 +26,15 @@ public record FileTools(FileDialogs dialogs, PartialFiles partials, Places place
                         Scratch scratch, LocalPrograms programs, ObjectProperty<EditorSettings> editors,
                         ProgramLauncher launcher, Runnable configureEditors) {
 
-    public FileTools(FileDialogs dialogs, PartialFiles partials, Places places, Scratch scratch,
-                     LocalPrograms programs) {
-        this(dialogs, partials, places, scratch, programs, ProgramLauncher.SYSTEM, () -> { });
-    }
+  public FileTools(FileDialogs dialogs, PartialFiles partials, Places places, Scratch scratch,
+                   LocalPrograms programs) {
+    this(dialogs, partials, places, scratch, programs, ProgramLauncher.SYSTEM, () -> {
+    });
+  }
 
-    public FileTools(FileDialogs dialogs, PartialFiles partials, Places places, Scratch scratch,
-                     LocalPrograms programs, ProgramLauncher launcher, Runnable configureEditors) {
-        this(dialogs, partials, places, new SimpleIntegerProperty(Settings.DEFAULT_TRANSFERS), scratch, programs,
-                new SimpleObjectProperty<>(EditorSettings.DEFAULT), launcher, configureEditors);
-    }
+  public FileTools(FileDialogs dialogs, PartialFiles partials, Places places, Scratch scratch,
+                   LocalPrograms programs, ProgramLauncher launcher, Runnable configureEditors) {
+    this(dialogs, partials, places, new SimpleIntegerProperty(Settings.DEFAULT_TRANSFERS), scratch, programs,
+        new SimpleObjectProperty<>(EditorSettings.DEFAULT), launcher, configureEditors);
+  }
 }

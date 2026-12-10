@@ -9,23 +9,27 @@ import java.util.List;
  */
 public interface ServerShell extends AutoCloseable {
 
-    /** @param text what the command wrote, with its errors */
-    record Output(String text, int status) {
+  /**
+   * @param text what the command wrote, with its errors
+   */
+  record Output(String text, int status) {
 
-        boolean succeeded() {
-            return status == 0;
-        }
+    boolean succeeded() {
+      return status == 0;
     }
+  }
 
-    /**
-     * Waits for a script for {@code sh}. It must never contain names: they are passed as arguments, so
-     * the shell cannot interpret them.
-     */
-    Output run(String script, List<String> arguments) throws IOException;
+  /**
+   * Waits for a script for {@code sh}. It must never contain names: they are passed as arguments, so
+   * the shell cannot interpret them.
+   */
+  Output run(String script, List<String> arguments) throws IOException;
 
-    /** Whether the file operations use the same kind of shell, so every path means the same file. */
-    boolean sharesPaths();
+  /**
+   * Whether the file operations use the same kind of shell, so every path means the same file.
+   */
+  boolean sharesPaths();
 
-    @Override
-    void close() throws IOException;
+  @Override
+  void close() throws IOException;
 }

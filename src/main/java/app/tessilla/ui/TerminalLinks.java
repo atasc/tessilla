@@ -15,55 +15,61 @@ import java.util.Optional;
  */
 final class TerminalLinks {
 
-    private static final Logger LOG = LoggerFactory.getLogger(TerminalLinks.class);
-    private static final Methods METHODS = Methods.find();
+  private static final Logger LOG = LoggerFactory.getLogger(TerminalLinks.class);
+  private static final Methods METHODS = Methods.find();
 
-    private record Methods(Method hit, Method link, Method target) {
+  private record Methods(Method hit, Method link, Method target) {
 
-        private static Methods find() {
-            try {
-                var hit = TerminalView.class.getDeclaredMethod("contentHit", double.class, double.class);
-                var link = TerminalView.class.getDeclaredMethod("activeLink", hit.getReturnType());
-                var target = link.getReturnType().getDeclaredMethod("terminalLink");
-                hit.setAccessible(true);
-                link.setAccessible(true);
-                target.setAccessible(true);
-                return new Methods(hit, link, target);
-            } catch (ReflectiveOperationException | RuntimeException e) {
-                LOG.warn("Links cannot be found in programs that use the mouse", e);
-                return null;
-            }
-        }
+    private static Methods find() {
+      try {
+        var hit = TerminalView.class.getDeclaredMethod("contentHit", double.class, double.class);
+        var link = TerminalView.class.getDeclaredMethod("activeLink", hit.getReturnType());
+        var target = link.getReturnType().getDeclaredMethod("terminalLink");
+        hit.setAccessible(true);
+        link.setAccessible(true);
+        target.setAccessible(true);
+        return new Methods(hit, link, target);
+      } catch (ReflectiveOperationException | RuntimeException e) {
+        LOG.warn("Links cannot be found in programs that use the mouse", e);
+        return null;
+      }
     }
+  }
 
-    private TerminalLinks() {
-    }
+  private TerminalLinks() {
+  }
 
-    /** Whether links can be found in programs that use the mouse. For the tests. */
-    static boolean available() {
-        return METHODS != null;
-    }
+  /**
+   * Whether links can be found in programs that use the mouse. For the tests.
+   */
+  static boolean available() {
+    return METHODS != null;
+  }
 
-    /** @param x and {@code y} are in the coordinates of the view */
-    static Optional<TerminalLink> at(TerminalView view, double x, double y) {
-        if (METHODS == null) {
-            return Optional.ofNullable(view.getHoveredLink());
-        }
-        try {
-            var hit = METHODS.hit().invoke(view, x, y);
-            var link = hit == null ? null : METHODS.link().invoke(view, hit);
-            return Optional.ofNullable(link == null ? null : (TerminalLink) METHODS.target().invoke(link));
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            LOG.debug("Could not find a link", e);
-            return Optional.empty();
-        }
+  /**
+   * @param x and {@code y} are in the coordinates of the view
+   */
+  static Optional<TerminalLink> at(TerminalView view, double x, double y) {
+    if (METHODS == null) {
+      return Optional.ofNullable(view.getHoveredLink());
     }
+    try {
+      var hit = METHODS.hit().invoke(view, x, y);
+      var link = hit == null ? null : METHODS.link().invoke(view, hit);
+      return Optional.ofNullable(link == null ? null : (TerminalLink) METHODS.target().invoke(link));
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      LOG.debug("Could not find a link", e);
+      return Optional.empty();
+    }
+  }
 
-    /** The address that a link opens. */
-    static String address(TerminalLink link) {
-        return switch (link) {
-            case TerminalLink.Osc8(var target) -> target;
-            case TerminalLink.Regex(_, var match) -> match.group();
-        };
-    }
+  /**
+   * The address that a link opens.
+   */
+  static String address(TerminalLink link) {
+    return switch (link) {
+      case TerminalLink.Osc8(var target) -> target;
+      case TerminalLink.Regex(_, var match) -> match.group();
+    };
+  }
 }

@@ -29,93 +29,99 @@ import java.util.Locale;
  */
 final class DragRelease {
 
-    /** Longest wait for the click: what the drop does must happen anyway. */
-    private static final Duration LONGEST = Duration.millis(800);
-    private static final boolean NEEDED = System.getProperty("os.name", "")
-            .toLowerCase(Locale.ROOT).contains("linux");
+  /**
+   * Longest wait for the click: what the drop does must happen anyway.
+   */
+  private static final Duration LONGEST = Duration.millis(800);
+  private static final boolean NEEDED = System.getProperty("os.name", "")
+      .toLowerCase(Locale.ROOT).contains("linux");
 
-    private static final List<Runnable> waiting = new ArrayList<>();
-    private static final List<Scene> hiding = new ArrayList<>();
-    private static final EventHandler<MouseEvent> HIDE = DragRelease::hide;
-    private static PauseTransition timeout;
+  private static final List<Runnable> waiting = new ArrayList<>();
+  private static final List<Scene> hiding = new ArrayList<>();
+  private static final EventHandler<MouseEvent> HIDE = DragRelease::hide;
+  private static PauseTransition timeout;
 
-    private DragRelease() {
+  private DragRelease() {
+  }
+
+  /**
+   * For a node that starts drags: when one ends in Tessilla, lets the pointer go.
+   */
+  static void install(Node source) {
+    source.addEventHandler(DragEvent.DRAG_DONE, event -> {
+      if (event.getGestureTarget() != null) {
+        release();
+      } else {
+        finish();
+      }
+    });
+  }
+
+  /**
+   * Does what a drop asks once the pointer is free, and never during the drag.
+   */
+  static void afterDrop(DragEvent drop, Runnable action) {
+    if (!NEEDED || drop.getGestureSource() == null) {
+      // From another application, which grabbed the pointer itself.
+      Platform.runLater(action);
+      return;
     }
+    waiting.add(action);
+    startTimeout();
+  }
 
-    /** For a node that starts drags: when one ends in Tessilla, lets the pointer go. */
-    static void install(Node source) {
-        source.addEventHandler(DragEvent.DRAG_DONE, event -> {
-            if (event.getGestureTarget() != null) {
-                release();
-            } else {
-                finish();
-            }
-        });
+  private static void release() {
+    if (!NEEDED || !hiding.isEmpty()) {
+      finish();
+      return;
     }
+    var robot = new Robot();
+    var pointer = robot.getMousePosition();
+    var windows = Window.getWindows().stream()
+        .filter(Window::isShowing)
+        .filter(window -> window.getScene() != null)
+        .toList();
+    boolean inTessilla = windows.stream().anyMatch(window ->
+        pointer.getX() >= window.getX() && pointer.getX() < window.getX() + window.getWidth()
+            && pointer.getY() >= window.getY() && pointer.getY() < window.getY() + window.getHeight());
+    if (!inTessilla) {
+      // The click would go to another application.
+      finish();
+      return;
+    }
+    for (var window : windows) {
+      window.getScene().addEventFilter(MouseEvent.ANY, HIDE);
+      hiding.add(window.getScene());
+    }
+    startTimeout();
+    robot.mousePress(MouseButton.PRIMARY);
+    robot.mouseRelease(MouseButton.PRIMARY);
+  }
 
-    /** Does what a drop asks once the pointer is free, and never during the drag. */
-    static void afterDrop(DragEvent drop, Runnable action) {
-        if (!NEEDED || drop.getGestureSource() == null) {
-            // From another application, which grabbed the pointer itself.
-            Platform.runLater(action);
-            return;
-        }
-        waiting.add(action);
-        startTimeout();
+  private static void hide(MouseEvent event) {
+    event.consume();
+    if (event.getEventType() == MouseEvent.MOUSE_RELEASED) {
+      // The click that follows the release comes before this.
+      Platform.runLater(DragRelease::finish);
     }
+  }
 
-    private static void release() {
-        if (!NEEDED || !hiding.isEmpty()) {
-            finish();
-            return;
-        }
-        var robot = new Robot();
-        var pointer = robot.getMousePosition();
-        var windows = Window.getWindows().stream()
-                .filter(Window::isShowing)
-                .filter(window -> window.getScene() != null)
-                .toList();
-        boolean inTessilla = windows.stream().anyMatch(window ->
-                pointer.getX() >= window.getX() && pointer.getX() < window.getX() + window.getWidth()
-                        && pointer.getY() >= window.getY() && pointer.getY() < window.getY() + window.getHeight());
-        if (!inTessilla) {
-            // The click would go to another application.
-            finish();
-            return;
-        }
-        for (var window : windows) {
-            window.getScene().addEventFilter(MouseEvent.ANY, HIDE);
-            hiding.add(window.getScene());
-        }
-        startTimeout();
-        robot.mousePress(MouseButton.PRIMARY);
-        robot.mouseRelease(MouseButton.PRIMARY);
+  private static void startTimeout() {
+    if (timeout == null) {
+      timeout = new PauseTransition(LONGEST);
+      timeout.setOnFinished(_ -> finish());
     }
+    timeout.playFromStart();
+  }
 
-    private static void hide(MouseEvent event) {
-        event.consume();
-        if (event.getEventType() == MouseEvent.MOUSE_RELEASED) {
-            // The click that follows the release comes before this.
-            Platform.runLater(DragRelease::finish);
-        }
+  private static void finish() {
+    if (timeout != null) {
+      timeout.stop();
     }
-
-    private static void startTimeout() {
-        if (timeout == null) {
-            timeout = new PauseTransition(LONGEST);
-            timeout.setOnFinished(_ -> finish());
-        }
-        timeout.playFromStart();
-    }
-
-    private static void finish() {
-        if (timeout != null) {
-            timeout.stop();
-        }
-        hiding.forEach(scene -> scene.removeEventFilter(MouseEvent.ANY, HIDE));
-        hiding.clear();
-        var actions = List.copyOf(waiting);
-        waiting.clear();
-        actions.forEach(Runnable::run);
-    }
+    hiding.forEach(scene -> scene.removeEventFilter(MouseEvent.ANY, HIDE));
+    hiding.clear();
+    var actions = List.copyOf(waiting);
+    waiting.clear();
+    actions.forEach(Runnable::run);
+  }
 }

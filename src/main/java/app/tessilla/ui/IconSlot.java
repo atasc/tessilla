@@ -11,14 +11,14 @@ import javafx.scene.layout.StackPane;
  */
 final class IconSlot extends StackPane {
 
-    IconSlot(ButtonBase button) {
-        super(button);
-        var tooltip = new Tooltip();
-        tooltip.textProperty().bind(button.accessibleTextProperty());
-        button.setTooltip(tooltip);
-        button.mouseTransparentProperty().bind(button.disabledProperty());
-        Tooltip.install(this, tooltip);
-        visibleProperty().bind(button.visibleProperty());
-        managedProperty().bind(button.managedProperty());
-    }
+  IconSlot(ButtonBase button) {
+    super(button);
+    var tooltip = new Tooltip();
+    tooltip.textProperty().bind(button.accessibleTextProperty());
+    button.setTooltip(tooltip);
+    button.mouseTransparentProperty().bind(button.disabledProperty());
+    Tooltip.install(this, tooltip);
+    visibleProperty().bind(button.visibleProperty());
+    managedProperty().bind(button.managedProperty());
+  }
 }

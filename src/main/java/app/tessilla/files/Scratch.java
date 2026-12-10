@@ -19,86 +19,92 @@ import java.util.UUID;
  */
 public final class Scratch implements AutoCloseable {
 
-    private static final Logger LOG = LoggerFactory.getLogger(Scratch.class);
+  private static final Logger LOG = LoggerFactory.getLogger(Scratch.class);
 
-    private final Path root;
-    private final Path own;
-    private boolean cleaned;
+  private final Path root;
+  private final Path own;
+  private boolean cleaned;
 
-    public Scratch(Path root) {
-        this.root = root;
-        own = root.resolve(ProcessHandle.current().pid() + "-" + UUID.randomUUID());
+  public Scratch(Path root) {
+    this.root = root;
+    own = root.resolve(ProcessHandle.current().pid() + "-" + UUID.randomUUID());
+  }
+
+  public static Path defaultFolder() {
+    return UserDirectories.cache().resolve("clipboard");
+  }
+
+  /**
+   * Makes a new empty folder that only the user can read.
+   */
+  public synchronized Path create() throws IOException {
+    var onlyOwner = OwnerOnly.directory();
+    Files.createDirectories(root, onlyOwner);
+    if (!cleaned) {
+      cleaned = true;
+      deleteAbandoned();
     }
+    Files.createDirectories(own, onlyOwner);
+    return Files.createTempDirectory(own, "", onlyOwner);
+  }
 
-    public static Path defaultFolder() {
-        return UserDirectories.cache().resolve("clipboard");
+  /**
+   * Deletes a folder made by {@link #create}, with what it contains. Others are left alone.
+   */
+  public synchronized void remove(Path folder) {
+    var absolute = folder.toAbsolutePath().normalize();
+    if (absolute.getParent() != null && absolute.getParent().equals(own) && Files.isDirectory(absolute)) {
+      delete(absolute);
     }
+  }
 
-    /** Makes a new empty folder that only the user can read. */
-    public synchronized Path create() throws IOException {
-        var onlyOwner = OwnerOnly.directory();
-        Files.createDirectories(root, onlyOwner);
-        if (!cleaned) {
-            cleaned = true;
-            deleteAbandoned();
+  private void deleteAbandoned() throws IOException {
+    try (var folders = Files.newDirectoryStream(root)) {
+      for (var folder : folders) {
+        var name = folder.getFileName().toString();
+        if (name.matches("\\d{1,18}-[0-9a-f-]{36}")
+            && ProcessHandle.of(Long.parseLong(name.substring(0, name.indexOf('-')))).isEmpty()) {
+          delete(folder);
         }
-        Files.createDirectories(own, onlyOwner);
-        return Files.createTempDirectory(own, "", onlyOwner);
+      }
     }
+  }
 
-    /** Deletes a folder made by {@link #create}, with what it contains. Others are left alone. */
-    public synchronized void remove(Path folder) {
-        var absolute = folder.toAbsolutePath().normalize();
-        if (absolute.getParent() != null && absolute.getParent().equals(own) && Files.isDirectory(absolute)) {
-            delete(absolute);
+  /**
+   * Never follows links.
+   */
+  private static void delete(Path folder) {
+    try {
+      Files.walkFileTree(folder, new SimpleFileVisitor<>() {
+        @Override
+        public FileVisitResult preVisitDirectory(Path found, BasicFileAttributes attributes)
+            throws IOException {
+          // A downloaded folder can be read-only.
+          OwnerOnly.makeWritable(found);
+          return FileVisitResult.CONTINUE;
         }
-    }
 
-    private void deleteAbandoned() throws IOException {
-        try (var folders = Files.newDirectoryStream(root)) {
-            for (var folder : folders) {
-                var name = folder.getFileName().toString();
-                if (name.matches("\\d{1,18}-[0-9a-f-]{36}")
-                        && ProcessHandle.of(Long.parseLong(name.substring(0, name.indexOf('-')))).isEmpty()) {
-                    delete(folder);
-                }
-            }
+        @Override
+        public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+          Files.delete(file);
+          return FileVisitResult.CONTINUE;
         }
-    }
 
-    /** Never follows links. */
-    private static void delete(Path folder) {
-        try {
-            Files.walkFileTree(folder, new SimpleFileVisitor<>() {
-                @Override
-                public FileVisitResult preVisitDirectory(Path found, BasicFileAttributes attributes)
-                        throws IOException {
-                    // A downloaded folder can be read-only.
-                    OwnerOnly.makeWritable(found);
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-                    Files.delete(file);
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult postVisitDirectory(Path found, IOException problem) throws IOException {
-                    Files.delete(found);
-                    return FileVisitResult.CONTINUE;
-                }
-            });
-        } catch (IOException e) {
-            LOG.warn("Could not delete a temporary folder", e);
+        @Override
+        public FileVisitResult postVisitDirectory(Path found, IOException problem) throws IOException {
+          Files.delete(found);
+          return FileVisitResult.CONTINUE;
         }
+      });
+    } catch (IOException e) {
+      LOG.warn("Could not delete a temporary folder", e);
     }
+  }
 
-    @Override
-    public synchronized void close() {
-        if (Files.isDirectory(own)) {
-            delete(own);
-        }
+  @Override
+  public synchronized void close() {
+    if (Files.isDirectory(own)) {
+      delete(own);
     }
+  }
 }

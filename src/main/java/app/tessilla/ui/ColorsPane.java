@@ -31,208 +31,218 @@ import static app.tessilla.ui.Forms.spacer;
  */
 public final class ColorsPane extends BorderPane {
 
-    private static final Logger LOG = LoggerFactory.getLogger(ColorsPane.class);
+  private static final Logger LOG = LoggerFactory.getLogger(ColorsPane.class);
 
-    /** Saves and applies the colors. */
-    @FunctionalInterface
-    public interface SaveAction {
-        void save(ColorSettings colors) throws IOException;
-    }
+  /**
+   * Saves and applies the colors.
+   */
+  @FunctionalInterface
+  public interface SaveAction {
+    void save(ColorSettings colors) throws IOException;
+  }
 
-    private final SaveAction onSave;
-    private final Predicate<String> confirmation;
+  private final SaveAction onSave;
+  private final Predicate<String> confirmation;
 
-    private final CheckBox generate = new CheckBox(tr("colorsPane.generate"));
-    private final CheckBox harmonious = new CheckBox(tr("colorsPane.harmonious"));
-    private final ToggleButton dark = new ToggleButton(tr("colorsPane.darkTheme"));
-    private final ToggleButton light = new ToggleButton(tr("colorsPane.lightTheme"));
-    private final Label currentName = new Label();
-    private final SchemePreview currentPreview = new SchemePreview();
-    private final SchemeList schemes = new SchemeList(this::choose, this::delete);
-    private final Label error = new Label();
-    private final VBox listPage;
+  private final CheckBox generate = new CheckBox(tr("colorsPane.generate"));
+  private final CheckBox harmonious = new CheckBox(tr("colorsPane.harmonious"));
+  private final ToggleButton dark = new ToggleButton(tr("colorsPane.darkTheme"));
+  private final ToggleButton light = new ToggleButton(tr("colorsPane.lightTheme"));
+  private final Label currentName = new Label();
+  private final SchemePreview currentPreview = new SchemePreview();
+  private final SchemeList schemes = new SchemeList(this::choose, this::delete);
+  private final Label error = new Label();
+  private final VBox listPage;
 
-    private ColorSettings colors;
+  private ColorSettings colors;
 
-    /**
-     * @param darkTheme    whether to start with the scheme of the dark theme
-     * @param confirmation asks before deleting, and returns whether to go on
-     */
-    public ColorsPane(ColorSettings current, boolean darkTheme, SaveAction onSave, Predicate<String> confirmation) {
-        colors = current;
-        this.onSave = onSave;
-        this.confirmation = confirmation;
-        generate.setId("palette-generate");
-        generate.setOnAction(_ -> savePalette());
-        harmonious.setId("palette-harmonious");
-        harmonious.setOnAction(_ -> savePalette());
-        harmonious.disableProperty().bind(generate.selectedProperty().not());
+  /**
+   * @param darkTheme    whether to start with the scheme of the dark theme
+   * @param confirmation asks before deleting, and returns whether to go on
+   */
+  public ColorsPane(ColorSettings current, boolean darkTheme, SaveAction onSave, Predicate<String> confirmation) {
+    colors = current;
+    this.onSave = onSave;
+    this.confirmation = confirmation;
+    generate.setId("palette-generate");
+    generate.setOnAction(_ -> savePalette());
+    harmonious.setId("palette-harmonious");
+    harmonious.setOnAction(_ -> savePalette());
+    harmonious.disableProperty().bind(generate.selectedProperty().not());
 
-        var modes = new ToggleGroup();
-        modes.getToggles().addAll(dark, light);
-        modes.selectToggle(darkTheme ? dark : light);
-        // One mode is always selected.
-        modes.selectedToggleProperty().subscribe((before, now) -> {
-            if (now == null) {
-                before.setSelected(true);
-            } else {
-                refresh();
-            }
-        });
-        dark.setId("mode-dark");
-        light.setId("mode-light");
-        currentName.setId("current-scheme");
-        currentName.getStyleClass().add("scheme-name");
-        var edit = button(tr("colorsPane.edit"), "edit-scheme", () -> edit(current()));
-        var header = new HBox(8, new Label(tr("colorsPane.current")), currentName, spacer(), edit);
-        header.setAlignment(Pos.CENTER_LEFT);
-
-        VBox.setVgrow(schemes, Priority.ALWAYS);
-        listPage = new VBox(8, generate, harmonious, new HBox(light, dark), header, currentPreview, schemes);
-
-        error.setId("colors-error");
-        Messages.message(error, Messages.Kind.ERROR);
-        getStyleClass().addAll("hosts-pane", "colors-pane");
-        getStylesheets().add(HostsPane.class.getResource("hosts.css").toExternalForm());
-        setBottom(error);
-        show(current);
-    }
-
-    /** Shows other colors, saved by something else. Closes the editor, which could bring back the old ones. */
-    public void show(ColorSettings saved) {
-        colors = saved;
-        generate.setSelected(saved.generate());
-        harmonious.setSelected(saved.harmonious());
-        error.setText("");
-        setCenter(listPage);
+    var modes = new ToggleGroup();
+    modes.getToggles().addAll(dark, light);
+    modes.selectToggle(darkTheme ? dark : light);
+    // One mode is always selected.
+    modes.selectedToggleProperty().subscribe((before, now) -> {
+      if (now == null) {
+        before.setSelected(true);
+      } else {
         refresh();
-    }
+      }
+    });
+    dark.setId("mode-dark");
+    light.setId("mode-light");
+    currentName.setId("current-scheme");
+    currentName.getStyleClass().add("scheme-name");
+    var edit = button(tr("colorsPane.edit"), "edit-scheme", () -> edit(current()));
+    var header = new HBox(8, new Label(tr("colorsPane.current")), currentName, spacer(), edit);
+    header.setAlignment(Pos.CENTER_LEFT);
 
-    /** Whether a scheme is being edited, and is not saved yet. */
-    public boolean isEditing() {
-        return getCenter() != listPage;
-    }
+    VBox.setVgrow(schemes, Priority.ALWAYS);
+    listPage = new VBox(8, generate, harmonious, new HBox(light, dark), header, currentPreview, schemes);
 
-    private boolean isDark() {
-        return dark.isSelected();
-    }
+    error.setId("colors-error");
+    Messages.message(error, Messages.Kind.ERROR);
+    getStyleClass().addAll("hosts-pane", "colors-pane");
+    getStylesheets().add(HostsPane.class.getResource("hosts.css").toExternalForm());
+    setBottom(error);
+    show(current);
+  }
 
-    private TerminalColors current() {
-        var chosen = colors.scheme(isDark());
-        return chosen == null ? ColorSchemes.tessilla(isDark()) : chosen;
-    }
+  /**
+   * Shows other colors, saved by something else. Closes the editor, which could bring back the old ones.
+   */
+  public void show(ColorSettings saved) {
+    colors = saved;
+    generate.setSelected(saved.generate());
+    harmonious.setSelected(saved.harmonious());
+    error.setText("");
+    setCenter(listPage);
+    refresh();
+  }
 
-    private void refresh() {
-        var current = current();
-        currentName.setText(current.name());
-        currentPreview.show(current);
-        schemes.show(Stream.of(
-                        Stream.of(ColorSchemes.tessilla(isDark())), colors.custom().stream(),
-                        ColorSchemes.community().stream())
-                .flatMap(part -> part)
-                .toList(), current, colors.custom());
-    }
+  /**
+   * Whether a scheme is being edited, and is not saved yet.
+   */
+  public boolean isEditing() {
+    return getCenter() != listPage;
+  }
 
-    private void choose(TerminalColors scheme) {
-        // The scheme of Tessilla is not copied: a new version can improve it.
-        save(colors.withScheme(isDark(), scheme.equals(ColorSchemes.tessilla(isDark())) ? null : scheme));
-    }
+  private boolean isDark() {
+    return dark.isSelected();
+  }
 
-    private void savePalette() {
-        save(colors.withPalette(generate.isSelected(), harmonious.isSelected()));
-    }
+  private TerminalColors current() {
+    var chosen = colors.scheme(isDark());
+    return chosen == null ? ColorSchemes.tessilla(isDark()) : chosen;
+  }
 
-    /** Returns whether it succeeded. Otherwise the previous colors are shown again. */
-    private boolean save(ColorSettings changed) {
-        error.setText("");
-        try {
-            onSave.save(changed);
-            colors = changed;
-            refresh();
-            return true;
-        } catch (IOException e) {
-            LOG.warn("Could not save the colors", e);
-            generate.setSelected(colors.generate());
-            harmonious.setSelected(colors.harmonious());
-            error.setText(tr("colorsPane.notSaved", e.getMessage()));
-            return false;
-        }
-    }
+  private void refresh() {
+    var current = current();
+    currentName.setText(current.name());
+    currentPreview.show(current);
+    schemes.show(Stream.of(
+            Stream.of(ColorSchemes.tessilla(isDark())), colors.custom().stream(),
+            ColorSchemes.community().stream())
+        .flatMap(part -> part)
+        .toList(), current, colors.custom());
+  }
 
-    // --- Custom schemes ---
+  private void choose(TerminalColors scheme) {
+    // The scheme of Tessilla is not copied: a new version can improve it.
+    save(colors.withScheme(isDark(), scheme.equals(ColorSchemes.tessilla(isDark())) ? null : scheme));
+  }
 
-    private boolean isCustom(TerminalColors scheme) {
-        return colors.custom().contains(scheme);
-    }
+  private void savePalette() {
+    save(colors.withPalette(generate.isSelected(), harmonious.isSelected()));
+  }
 
-    private static boolean isReserved(String name) {
-        return Stream.concat(Stream.of(ColorSchemes.TESSILLA_LIGHT, ColorSchemes.TESSILLA_DARK),
-                ColorSchemes.community().stream()).anyMatch(scheme -> scheme.hasName(name));
+  /**
+   * Returns whether it succeeded. Otherwise the previous colors are shown again.
+   */
+  private boolean save(ColorSettings changed) {
+    error.setText("");
+    try {
+      onSave.save(changed);
+      colors = changed;
+      refresh();
+      return true;
+    } catch (IOException e) {
+      LOG.warn("Could not save the colors", e);
+      generate.setSelected(colors.generate());
+      harmonious.setSelected(colors.harmonious());
+      error.setText(tr("colorsPane.notSaved", e.getMessage()));
+      return false;
     }
+  }
 
-    private void edit(TerminalColors scheme) {
-        error.setText("");
-        // Only a scheme of the user can be replaced: changing another one makes a copy.
-        var replaced = isCustom(scheme) ? scheme : null;
-        var editor = new SchemeEditor(scheme, replaced == null ? unusedName(scheme.name()) : scheme.name());
-        var title = new Label(replaced == null ? tr("colorsPane.newScheme") : tr("colorsPane.editScheme"));
-        title.getStyleClass().add("page-title");
-        var save = button(tr("common.save"), "save-scheme", () -> {
-            try {
-                saveEdited(editor.toColors(), replaced);
-            } catch (IllegalArgumentException e) {
-                error.setText(e.getMessage());
-            }
-        });
-        save.setDefaultButton(true);
-        var cancel = button(tr("common.cancel"), "cancel-scheme", () -> show(colors));
-        cancel.setCancelButton(true);
-        VBox.setVgrow(editor, Priority.ALWAYS);
-        setCenter(new VBox(12, title, editor, new HBox(8, spacer(), cancel, save)));
-        editor.focusFirst();
-    }
+  // --- Custom schemes ---
 
-    private void saveEdited(TerminalColors edited, TerminalColors replaced) {
-        if (isReserved(edited.name())) {
-            throw new IllegalArgumentException(tr("colorsPane.reserved"));
-        }
-        var custom = new ArrayList<>(colors.custom());
-        custom.remove(replaced);
-        if (custom.stream().anyMatch(scheme -> scheme.hasName(edited.name()))) {
-            throw new IllegalArgumentException(tr("colorsPane.repeated"));
-        }
-        custom.add(edited);
-        custom.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
-        var changed = colors.withCustom(custom);
-        // The other theme can use the same scheme.
-        for (boolean mode : List.of(true, false)) {
-            if (mode == isDark() || replaced != null && replaced.equals(colors.scheme(mode))) {
-                changed = changed.withScheme(mode, edited);
-            }
-        }
-        if (save(changed)) {
-            show(colors);
-        }
-    }
+  private boolean isCustom(TerminalColors scheme) {
+    return colors.custom().contains(scheme);
+  }
 
-    /** The themes that use the scheme keep it, until the user chooses another one. */
-    private void delete(TerminalColors scheme) {
-        if (confirmation.test(tr("colorsPane.confirmDelete", scheme.name()))) {
-            save(colors.withCustom(colors.custom().stream().filter(other -> !other.equals(scheme)).toList()));
-        }
-    }
+  private static boolean isReserved(String name) {
+    return Stream.concat(Stream.of(ColorSchemes.TESSILLA_LIGHT, ColorSchemes.TESSILLA_DARK),
+        ColorSchemes.community().stream()).anyMatch(scheme -> scheme.hasName(name));
+  }
 
-    private String unusedName(String name) {
-        // Leaves space for the rest of the name.
-        var base = name.substring(0, Math.min(name.length(), TerminalColors.MAX_NAME - 20)).strip();
-        var candidate = tr("colorsPane.modified", base);
-        for (int i = 2; isUsed(candidate); i++) {
-            candidate = tr("colorsPane.modifiedNumber", base, i);
-        }
-        return candidate;
-    }
+  private void edit(TerminalColors scheme) {
+    error.setText("");
+    // Only a scheme of the user can be replaced: changing another one makes a copy.
+    var replaced = isCustom(scheme) ? scheme : null;
+    var editor = new SchemeEditor(scheme, replaced == null ? unusedName(scheme.name()) : scheme.name());
+    var title = new Label(replaced == null ? tr("colorsPane.newScheme") : tr("colorsPane.editScheme"));
+    title.getStyleClass().add("page-title");
+    var save = button(tr("common.save"), "save-scheme", () -> {
+      try {
+        saveEdited(editor.toColors(), replaced);
+      } catch (IllegalArgumentException e) {
+        error.setText(e.getMessage());
+      }
+    });
+    save.setDefaultButton(true);
+    var cancel = button(tr("common.cancel"), "cancel-scheme", () -> show(colors));
+    cancel.setCancelButton(true);
+    VBox.setVgrow(editor, Priority.ALWAYS);
+    setCenter(new VBox(12, title, editor, new HBox(8, spacer(), cancel, save)));
+    editor.focusFirst();
+  }
 
-    private boolean isUsed(String name) {
-        return isReserved(name) || colors.custom().stream().anyMatch(scheme -> scheme.hasName(name));
+  private void saveEdited(TerminalColors edited, TerminalColors replaced) {
+    if (isReserved(edited.name())) {
+      throw new IllegalArgumentException(tr("colorsPane.reserved"));
     }
+    var custom = new ArrayList<>(colors.custom());
+    custom.remove(replaced);
+    if (custom.stream().anyMatch(scheme -> scheme.hasName(edited.name()))) {
+      throw new IllegalArgumentException(tr("colorsPane.repeated"));
+    }
+    custom.add(edited);
+    custom.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
+    var changed = colors.withCustom(custom);
+    // The other theme can use the same scheme.
+    for (boolean mode : List.of(true, false)) {
+      if (mode == isDark() || replaced != null && replaced.equals(colors.scheme(mode))) {
+        changed = changed.withScheme(mode, edited);
+      }
+    }
+    if (save(changed)) {
+      show(colors);
+    }
+  }
+
+  /**
+   * The themes that use the scheme keep it, until the user chooses another one.
+   */
+  private void delete(TerminalColors scheme) {
+    if (confirmation.test(tr("colorsPane.confirmDelete", scheme.name()))) {
+      save(colors.withCustom(colors.custom().stream().filter(other -> !other.equals(scheme)).toList()));
+    }
+  }
+
+  private String unusedName(String name) {
+    // Leaves space for the rest of the name.
+    var base = name.substring(0, Math.min(name.length(), TerminalColors.MAX_NAME - 20)).strip();
+    var candidate = tr("colorsPane.modified", base);
+    for (int i = 2; isUsed(candidate); i++) {
+      candidate = tr("colorsPane.modifiedNumber", base, i);
+    }
+    return candidate;
+  }
+
+  private boolean isUsed(String name) {
+    return isReserved(name) || colors.custom().stream().anyMatch(scheme -> scheme.hasName(name));
+  }
 }

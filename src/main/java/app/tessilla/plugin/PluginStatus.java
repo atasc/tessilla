@@ -12,19 +12,31 @@ import java.nio.file.Path;
 public record PluginStatus(String id, String name, String version, boolean builtIn, Path source, State state,
                            String problem) {
 
-    public enum State {
-        ACTIVE,
-        /** Turned off by the user. */
-        DISABLED,
-        /** External, and Tessilla was started with {@code --safe-mode}. */
-        SAFE_MODE,
-        /** Made for another version of the API or of Java. */
-        INCOMPATIBLE,
-        /** Its descriptor is missing or wrong. */
-        INVALID,
-        /** Another plugin with the same id was found first. */
-        DUPLICATE,
-        /** It threw while it was created or started. */
-        FAILED
-    }
+  public enum State {
+    ACTIVE,
+    /**
+     * Turned off by the user.
+     */
+    DISABLED,
+    /**
+     * External, and Tessilla was started with {@code --safe-mode}.
+     */
+    SAFE_MODE,
+    /**
+     * Made for another version of the API or of Java.
+     */
+    INCOMPATIBLE,
+    /**
+     * Its descriptor is missing or wrong.
+     */
+    INVALID,
+    /**
+     * Another plugin with the same id was found first.
+     */
+    DUPLICATE,
+    /**
+     * It threw while it was created or started.
+     */
+    FAILED
+  }
 }
