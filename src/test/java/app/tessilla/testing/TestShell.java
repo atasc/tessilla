@@ -10,9 +10,9 @@ import java.util.List;
  */
 public final class TestShell {
 
-    public static final List<String> COMMAND =
-            List.of("/usr/bin/env", "HISTFILE=", "/bin/bash", "--norc", "--noprofile", "-i");
+  public static final List<String> COMMAND =
+      List.of("/usr/bin/env", "HISTFILE=", "/bin/bash", "--norc", "--noprofile", "-i");
 
-    private TestShell() {
-    }
+  private TestShell() {
+  }
 }

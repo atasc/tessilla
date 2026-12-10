@@ -14,34 +14,34 @@ import java.util.List;
  */
 public final class SilentHost implements AutoCloseable {
 
-    private static final int MAX_QUEUE = 10;
+  private static final int MAX_QUEUE = 10;
 
-    private final ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
-    private final List<Socket> waiting = new ArrayList<>();
+  private final ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+  private final List<Socket> waiting = new ArrayList<>();
 
-    public SilentHost() throws IOException {
-        for (int i = 0; i < MAX_QUEUE; i++) {
-            var socket = new Socket();
-            waiting.add(socket);
-            try {
-                socket.connect(server.getLocalSocketAddress(), 300);
-            } catch (SocketTimeoutException _) {
-                return;
-            }
-        }
-        close();
-        throw new IOException("The queue never became full");
+  public SilentHost() throws IOException {
+    for (int i = 0; i < MAX_QUEUE; i++) {
+      var socket = new Socket();
+      waiting.add(socket);
+      try {
+        socket.connect(server.getLocalSocketAddress(), 300);
+      } catch (SocketTimeoutException _) {
+        return;
+      }
     }
+    close();
+    throw new IOException("The queue never became full");
+  }
 
-    public int port() {
-        return server.getLocalPort();
-    }
+  public int port() {
+    return server.getLocalPort();
+  }
 
-    @Override
-    public void close() throws IOException {
-        for (var socket : waiting) {
-            socket.close();
-        }
-        server.close();
+  @Override
+  public void close() throws IOException {
+    for (var socket : waiting) {
+      socket.close();
     }
+    server.close();
+  }
 }

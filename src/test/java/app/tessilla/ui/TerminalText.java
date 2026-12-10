@@ -8,14 +8,14 @@ import io.github.vlaaad.ghosttyfx.TerminalView;
  */
 final class TerminalText {
 
-    private TerminalText() {
-    }
+  private TerminalText() {
+  }
 
-    static int count(TerminalView view, String text) throws ReflectiveOperationException {
-        view.selectAll();
-        var method = TerminalView.class.getDeclaredMethod("selectedText");
-        method.setAccessible(true);
-        var contents = (String) method.invoke(view);
-        return contents == null ? 0 : contents.split(java.util.regex.Pattern.quote(text), -1).length - 1;
-    }
+  static int count(TerminalView view, String text) throws ReflectiveOperationException {
+    view.selectAll();
+    var method = TerminalView.class.getDeclaredMethod("selectedText");
+    method.setAccessible(true);
+    var contents = (String) method.invoke(view);
+    return contents == null ? 0 : contents.split(java.util.regex.Pattern.quote(text), -1).length - 1;
+  }
 }

@@ -9,21 +9,23 @@ import java.util.List;
  */
 public final class PluginEvents {
 
-    private static final List<String> EVENTS = new ArrayList<>();
+  private static final List<String> EVENTS = new ArrayList<>();
 
-    /** Where a test plugin can leave its context, to show what happens when it is used later. */
-    public static volatile Object context;
+  /**
+   * Where a test plugin can leave its context, to show what happens when it is used later.
+   */
+  public static volatile Object context;
 
-    private PluginEvents() {
-    }
+  private PluginEvents() {
+  }
 
-    public static synchronized void add(String event) {
-        EVENTS.add(event);
-    }
+  public static synchronized void add(String event) {
+    EVENTS.add(event);
+  }
 
-    static synchronized List<String> takeAll() {
-        var all = List.copyOf(EVENTS);
-        EVENTS.clear();
-        return all;
-    }
+  static synchronized List<String> takeAll() {
+    var all = List.copyOf(EVENTS);
+    EVENTS.clear();
+    return all;
+  }
 }

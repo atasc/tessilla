@@ -13,32 +13,32 @@ import javafx.stage.Stage;
  */
 public final class IsolatedInput {
 
-    private boolean sending;
-    private int blocked;
-    private int blockedMoves;
+  private boolean sending;
+  private int blocked;
+  private int blockedMoves;
 
-    public IsolatedInput(Stage stage) {
-        stage.addEventFilter(InputEvent.ANY, event -> {
-            if (!sending) {
-                blocked++;
-                if (event.getEventType() == MouseEvent.MOUSE_MOVED) {
-                    blockedMoves++;
-                }
-                event.consume();
-            }
-        });
-    }
-
-    public void send(EventTarget target, Event event) {
-        sending = true;
-        try {
-            Event.fireEvent(target, event);
-        } finally {
-            sending = false;
+  public IsolatedInput(Stage stage) {
+    stage.addEventFilter(InputEvent.ANY, event -> {
+      if (!sending) {
+        blocked++;
+        if (event.getEventType() == MouseEvent.MOUSE_MOVED) {
+          blockedMoves++;
         }
-    }
+        event.consume();
+      }
+    });
+  }
 
-    public String summary() {
-        return "real input blocked: " + blocked + " (mouse moves: " + blockedMoves + ")";
+  public void send(EventTarget target, Event event) {
+    sending = true;
+    try {
+      Event.fireEvent(target, event);
+    } finally {
+      sending = false;
     }
+  }
+
+  public String summary() {
+    return "real input blocked: " + blocked + " (mouse moves: " + blockedMoves + ")";
+  }
 }
