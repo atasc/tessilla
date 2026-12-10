@@ -1,6 +1,6 @@
 # Security policy
 
-Tessera holds SSH credentials and opens connections on your behalf, so security reports are welcome
+Tessilla holds SSH credentials and opens connections on your behalf, so security reports are welcome
 and taken seriously.
 
 ## Reporting a vulnerability
@@ -20,10 +20,10 @@ publish the details.
 
 ## Which versions get fixes
 
-Tessera is before its first release: fixes go into `main` and into the next version. Older versions
+Tessilla is before its first release: fixes go into `main` and into the next version. Older versions
 get nothing.
 
-## What Tessera protects, and what it does not
+## What Tessilla protects, and what it does not
 
 This is the line the project draws, so you know what counts as a vulnerability:
 
@@ -46,7 +46,7 @@ This is the line the project draws, so you know what counts as a vulnerability:
   vulnerability.
 - **Not in scope:** anything that needs a program already running as your user, a desktop where
   another user can read your session, or a JDK, a library or an SSH server with a known problem of
-  its own — report those to them, and tell us if Tessera should work around it.
+  its own — report those to them, and tell us if Tessilla should work around it.
 
 [`docs/PIANO.md`](docs/PIANO.md), in Italian, describes these choices and their known limits in
 detail.

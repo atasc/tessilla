@@ -1,4 +1,4 @@
-Tessera
+Tessilla
 Copyright (C) 2026 Andrea Tasca
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU
@@ -10,8 +10,8 @@ even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE
 Public License for more details.
 
 The license covers the whole program, including the plugin API (plugin-api), the plugins that come
-with it (plugins) and the examples (examples). A plugin runs in the process of Tessera and works
-through its API: it is a work based on Tessera, and it can be conveyed only under the same license.
+with it (plugins) and the examples (examples). A plugin runs in the process of Tessilla and works
+through its API: it is a work based on Tessilla, and it can be conveyed only under the same license.
 
 
 Additional permission under GNU GPL version 3 section 7
@@ -25,21 +25,21 @@ source code for the parts of pty4j used as well as that of the covered work.
 
 Name and logo
 
-The name "Tessera" and the logo of Tessera, including the icons in packaging/ and in
-src/main/resources/app/tessera/icons, are not covered by the GNU General Public License: under
+The name "Tessilla" and the logo of Tessilla, including the icons in packaging/ and in
+src/main/resources/app/tessilla/icons, are not covered by the GNU General Public License: under
 section 7(e) of the license, no right to use them is granted. All rights on them are reserved by
 Andrea Tasca.
 
-You may convey them only as part of unmodified copies of Tessera. A modified version must use
-another name and another logo, and must not suggest that it is Tessera or that it comes from its
+You may convey them only as part of unmodified copies of Tessilla. A modified version must use
+another name and another logo, and must not suggest that it is Tessilla or that it comes from its
 author.
 
 
 Third parties
 
-Tessera includes color schemes converted from those of Tabby (Copyright (c) 2017 Tabby Developers)
+Tessilla includes color schemes converted from those of Tabby (Copyright (c) 2017 Tabby Developers)
 and iTerm2-Color-Schemes (Copyright (c) 2011 to Present Mark Badolato), both under the MIT License.
 The rights on each scheme, if any, belong to its author.
 
-The libraries that Tessera uses keep their own licenses. Their texts are in packaging/licenses and
+The libraries that Tessilla uses keep their own licenses. Their texts are in packaging/licenses and
 in the packages that the build produces.

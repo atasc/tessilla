@@ -2,11 +2,11 @@ plugins {
     id 'java-library'
 }
 
-group = 'app.tessera'
+group = 'app.tessilla'
 version = rootProject.version
 
 base {
-    archivesName = 'tessera-plugin-api'
+    archivesName = 'tessilla-plugin-api'
 }
 
 repositories {
@@ -27,12 +27,12 @@ tasks.withType(JavaCompile).configureEach {
     options.compilerArgs.add('-Xlint:all')
 }
 
-// The package of Tessera collects the license of every JAR it bundles from the JAR itself.
+// The package of Tessilla collects the license of every JAR it bundles from the JAR itself.
 tasks.named('jar') {
     from([rootProject.file('LICENSE'), rootProject.file('NOTICE')]) { into('META-INF') }
 }
 
-// JavaFX comes with Tessera, so plugins compile against it without bundling it.
+// JavaFX comes with Tessilla, so plugins compile against it without bundling it.
 dependencies {
     compileOnly files(rootProject.configurations.javafx)
 }

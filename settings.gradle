@@ -1,8 +1,8 @@
-rootProject.name = 'tessera'
+rootProject.name = 'tessilla'
 
 // What plugins compile against. The application is the root project; see docs/PIANO-PLUGIN.md.
 include 'plugin-api'
-// The panel of Claude, the first plugin, which comes with Tessera.
+// The panel of Claude, the first plugin, which comes with Tessilla.
 include 'plugins:assistant'
 // A minimal plugin for those who write one: built with the rest, so that it keeps working.
 include 'examples:hello'

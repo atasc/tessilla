@@ -1,9 +1,9 @@
 package com.example.hello;
 
-import app.tessera.plugin.api.AppWindow;
-import app.tessera.plugin.api.PluginContext;
-import app.tessera.plugin.api.Texts;
-import app.tessera.plugin.api.TesseraPlugin;
+import app.tessilla.plugin.api.AppWindow;
+import app.tessilla.plugin.api.PluginContext;
+import app.tessilla.plugin.api.Texts;
+import app.tessilla.plugin.api.TessillaPlugin;
 import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -14,9 +14,9 @@ import java.util.Map;
 
 /**
  * Adds a command, with a shortcut and a button, that shows a panel beside the tabs, and a page of the
- * settings. Everything it registers is taken away by Tessera when it stops.
+ * settings. Everything it registers is taken away by Tessilla when it stops.
  */
-public final class HelloPlugin implements TesseraPlugin {
+public final class HelloPlugin implements TessillaPlugin {
 
     /** One panel for each window, kept while it is hidden. */
     private final Map<AppWindow, Node> panels = new HashMap<>();

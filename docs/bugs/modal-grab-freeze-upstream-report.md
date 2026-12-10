@@ -42,7 +42,7 @@ Not yet tested: Wayland session, other WMs (mutter/GNOME, KWin), software pipeli
 
 ## Minimal reproducible example
 
-No Tessera, no SSH, no file transfer. A plain JavaFX app with a maximized primary stage
+No Tessilla, no SSH, no file transfer. A plain JavaFX app with a maximized primary stage
 and one button that opens a confirmation `Alert`.
 
 `FreezeMre.java`:
@@ -163,7 +163,7 @@ sends `XdndFinished` at that point, so the source releases its grab *before* `sh
 blocks. Hence no dangling grab. So DnD-in-the-obvious-form is ruled out as well.
 
 But the real incident *was* an X grab owned by the dialog window (destroying only that
-window released it). Some Tessera-specific factor — not reproduced by any MRE above —
+window released it). Some Tessilla-specific factor — not reproduced by any MRE above —
 turns that dialog into a grabbing window. Still untested / unknown:
 
 1. **Real external XDND source with different timing** (e.g. dragging from the Nemo file
@@ -173,11 +173,11 @@ turns that dialog into a grabbing window. Still untested / unknown:
 2. **Owner identity at call time.** `owner = () -> current().stage()`. If at that instant
    it returned a popup-like or foreign stage (JavaFX popups/menus *do* use X grabs), the
    modal could nest inside an existing grab.
-3. **Stylesheet/theme or multi-window state** specific to Tessera.
+3. **Stylesheet/theme or multi-window state** specific to Tessilla.
 4. **A race / specific window state** that a scripted reproducer does not hit.
 
 Given none of the synthetic reproducers freeze, the most reliable next step is to capture
-the **real** incident live: reproduce the exact gesture in actual Tessera and, while
+the **real** incident live: reproduce the exact gesture in actual Tessilla and, while
 frozen, run `grabprobe.py` (it does not block even when input is grabbed) to confirm
 `FROZEN=YES` and record which input is grabbed; then test what releases it.
 
@@ -255,6 +255,6 @@ first things the maintainers ask:
 
 - The external `wmctrl -c` recovery is a **survival trick for testing**, not a fix.
 - This report was derived from a real incident: a file-overwrite confirmation dialog in a
-  JavaFX app (Tessera) froze the Mint/Cinnamon desktop; see
+  JavaFX app (Tessilla) froze the Mint/Cinnamon desktop; see
   `docs/bugs/modal-grab-desktop-freeze.md` in this repo for the app-side investigation and
   the application-level fix.

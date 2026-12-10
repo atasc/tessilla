@@ -50,7 +50,7 @@ Le divergenze sono già cominciate, e sono il motivo per cui conviene intervenir
 `Region.USE_PREF_SIZE` invece di `USE_PREF_SIZE` importato. Sono differenze innocue oggi, ma mostrano
 che le sette copie non cambiano più insieme.
 
-**Proposta.** Una classe `app.tessera.ui.Forms` (accanto a `Icons`, che fa già esattamente questo per
+**Proposta.** Una classe `app.tessilla.ui.Forms` (accanto a `Icons`, che fa già esattamente questo per
 i pulsanti con icona) con `button`, `wrapped(text)`, `wrapped(text, maxWidth)`, `title`, `row`,
 `spacer`, `buttons`, `form`. Circa **170 righe in meno** e un solo posto dove cambiare l'aspetto dei
 moduli. È il cambiamento con il miglior rapporto fra beneficio e rischio: sono metodi puri di
@@ -118,11 +118,11 @@ controlli i token in eccesso. Sei di questi `JsonMapper` sono inoltre campi **di
 `static final`: `JsonMapper` è thread-safe e costoso da costruire, quindi è uno spreco per nulla.
 
 **Proposta, in due passi indipendenti:**
-- **D3a** (piccolo, sicuro): una sola costante `app.tessera.storage.Json` con il `JsonMapper`
+- **D3a** (piccolo, sicuro): una sola costante `app.tessilla.storage.Json` con il `JsonMapper`
   condiviso, nella variante più severa (quella di `SettingsStore`), e i 15 campi sostituiti dal
   riferimento. Da verificare caso per caso che nessun file esistente diventi illeggibile: alzare la
   severità può rifiutare file che oggi si leggono. Per questo propongo di tenerlo separato da D3b.
-- **D3b** (più grande): un `JsonStateFile<T>` in `app.tessera.storage` che incapsula limite di
+- **D3b** (più grande): un `JsonStateFile<T>` in `app.tessilla.storage` che incapsula limite di
   dimensione, lettura, controllo della versione, log e `PrivateFile.replace`. Toglie circa **100-120
   righe** e rende impossibile dimenticare un controllo in una classe nuova.
 
@@ -134,7 +134,7 @@ controlli i token in eccesso. Sei di questi `JsonMapper` sono inoltre campi **di
 `try/catch InterruptedIOException/catch IOException`, e `read`, `read(byte[],int,int)`, `available`,
 `take` praticamente uguali (`take()` è identico riga per riga in entrambe).
 
-**Proposta.** Estrarre in `app.tessera.terminal` un `QueuedStream` (coda + thread copiatore +
+**Proposta.** Estrarre in `app.tessilla.terminal` un `QueuedStream` (coda + thread copiatore +
 `InputStream` che legge dalla coda), con un gancio per chi deve ispezionare o modificare i byte di
 passaggio. Circa **55 righe in meno**, e soprattutto un solo posto dove sta la logica di terminazione
 e interruzione, che è la parte delicata.
@@ -156,7 +156,7 @@ semantiche che **già divergono**:
 |---|---|
 | `LocalFilesPane.java:270` | `~` e `~/` |
 | `FavoritesEditor.java:123-124` | `~` e `~/` |
-| `TesseraTools.java:1079` | `~` e `~/` |
+| `TessillaTools.java:1079` | `~` e `~/` |
 | `HostProfile.java:146` | **solo** `~/` |
 
 `LocalFilesPane` ha anche un `home()` privato (riga 263) e poi, nel metodo subito dopo, scrive di nuovo
@@ -212,7 +212,7 @@ opzioni specifiche della piattaforma aggiunte dopo. ~40 righe in meno, e nessun 
 
 ### M1 · ✅ *fatto* — `FilesPane.setSyncBrowsing` non è usato da nessuno
 
-`src/main/java/app/tessera/ui/FilesPane.java:588`. Il suo gemello `isSyncBrowsing()` è usato dai test;
+`src/main/java/app/tessilla/ui/FilesPane.java:588`. Il suo gemello `isSyncBrowsing()` è usato dai test;
 il setter non è chiamato né dal codice né dai test. **Da togliere** (4 righe).
 
 È l'unico metodo morto che ho trovato: a parte i costruttori privati delle classi di utilità, tutto
@@ -346,15 +346,15 @@ attributi dei file e l'apertura degli editor. È il file più grande del progett
 campi: ogni funzione nuova ne allarga lo stato condiviso.
 
 Per confronto, le altre grandi: `TerminalPane` 1022 righe/~25 campi, `WorkspaceView` 971/~24,
-`ShellFiles` 937/~18, `TesseraTools` 1117/~9 (ma lì 121 righe sono la lista dichiarativa degli
+`ShellFiles` 937/~18, `TessillaTools` 1117/~9 (ma lì 121 righe sono la lista dichiarativa degli
 strumenti MCP, che va benissimo com'è).
 
 Se un giorno la dividi, i confini che si vedono dal codice sono: la coda e la riga dei trasferimenti
 (già quasi separate, `createRow`/`updateTransfers`), e la navigazione sincronizzata (`setSyncBrowsing`,
 `followRemote`, `followLocal`, che hanno già `SyncedBrowsing` come logica pura fuori dalla UI).
 
-### S2 · `TesseraApp` come punto di cablaggio
+### S2 · `TessillaApp` come punto di cablaggio
 
-**780 righe, ~37 campi.** `PIANO.md` dice «`TesseraApp` crea i servizi e li passa nei costruttori», e
+**780 righe, ~37 campi.** `PIANO.md` dice «`TessillaApp` crea i servizi e li passa nei costruttori», e
 così è: non è un difetto, è la scelta dichiarata. Ma 37 campi significa che aggiungere un servizio
 tocca sempre lo stesso file. Da tenere d'occhio, non da cambiare adesso.

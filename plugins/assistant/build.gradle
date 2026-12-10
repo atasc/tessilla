@@ -2,11 +2,11 @@ plugins {
     id 'java'
 }
 
-group = 'app.tessera'
+group = 'app.tessilla'
 version = rootProject.version
 
 base {
-    archivesName = 'tessera-assistant'
+    archivesName = 'tessilla-assistant'
 }
 
 repositories {
@@ -26,7 +26,7 @@ tasks.withType(JavaCompile).configureEach {
     options.compilerArgs.addAll(['-Xlint:deprecation,unchecked'])
 }
 
-// Only the API, and the libraries that Tessera brings: nothing of the plugin is bundled twice.
+// Only the API, and the libraries that Tessilla brings: nothing of the plugin is bundled twice.
 dependencies {
     compileOnly project(':plugin-api')
     compileOnly files(rootProject.configurations.javafx)
@@ -36,7 +36,7 @@ dependencies {
     compileOnly "org.slf4j:slf4j-api:${providers.gradleProperty('slf4jVersion').get()}"
 }
 
-// The package of Tessera collects the license of every JAR it bundles from the JAR itself.
+// The package of Tessilla collects the license of every JAR it bundles from the JAR itself.
 tasks.named('jar') {
     from([rootProject.file('LICENSE'), rootProject.file('NOTICE')]) { into('META-INF') }
 }

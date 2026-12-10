@@ -1,6 +1,6 @@
-# Contributing to Tessera
+# Contributing to Tessilla
 
-Thank you for taking the time. Tessera is a small project with one maintainer, so the fastest way to
+Thank you for taking the time. Tessilla is a small project with one maintainer, so the fastest way to
 get a change in is to keep it focused and to explain what you saw.
 
 ## Before you write code
@@ -57,20 +57,20 @@ real interface when it cannot.
 
 ## License
 
-Tessera is released under the [GNU General Public License version 3](LICENSE) only; see also
+Tessilla is released under the [GNU General Public License version 3](LICENSE) only; see also
 [NOTICE](NOTICE). By sending a contribution (a pull request, a patch or any other code or text meant
-for Tessera) you agree to the following:
+for Tessilla) you agree to the following:
 
 1. Your contribution is released under the GNU General Public License version 3, like the rest of
-   Tessera.
-2. You keep the copyright on your contribution. You also grant Andrea Tasca, the author of Tessera, and
-   anyone who later holds the rights of the author on Tessera, a perpetual, worldwide, non-exclusive,
+   Tessilla.
+2. You keep the copyright on your contribution. You also grant Andrea Tasca, the author of Tessilla, and
+   anyone who later holds the rights of the author on Tessilla, a perpetual, worldwide, non-exclusive,
    royalty-free and irrevocable license to use, copy, modify, distribute and sublicense your
-   contribution, and to release it, alone or as part of Tessera, under any license the author chooses:
+   contribution, and to release it, alone or as part of Tessilla, under any license the author chooses:
    for example a later version of the GNU General Public License, the Apache License 2.0, or any other
    license, free or not.
 3. You have the right to make this grant: the contribution is your own work, or you received it under
    terms that allow it, and nobody else, such as your employer, has rights on it that prevent it.
 
-This lets the license of Tessera change in the future without asking every contributor again. Do
+This lets the license of Tessilla change in the future without asking every contributor again. Do
 not send a contribution if you do not agree.
