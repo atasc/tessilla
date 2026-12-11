@@ -25,8 +25,8 @@ import javafx.scene.input.*;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.io.TempDir;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
 import java.io.IOException;
