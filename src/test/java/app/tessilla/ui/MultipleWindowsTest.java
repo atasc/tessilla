@@ -296,6 +296,41 @@ class MultipleWindowsTest implements Windows {
     awaitText(second, tab.focused(), "MOVEDEND");
   }
 
+  @Test
+  void aTabDroppedOnAPaneOfAnotherWindowGoesBesideIt() throws Exception {
+    run(first::newTab);
+    var second = Fx.call(() -> {
+      var view = open();
+      view.newTab();
+      return view;
+    });
+    awaitSessions(3);
+    var tab = Fx.call(() -> first.workspace().tabs().getFirst());
+    var pane = Fx.call(() -> focused(second));
+    // Near the right edge of the pane, as in the same window.
+    var point = Fx.call(() -> {
+      var frame = second.frame(pane);
+      var bounds = frame.getLayoutBounds();
+      return frame.localToScreen(bounds.getWidth() * 0.9, bounds.getHeight() / 2);
+    });
+
+    var header = Fx.call(() -> header(first, tab.id()));
+    var start = Fx.call(() -> center(header));
+    mouse(first, header, MouseEvent.MOUSE_PRESSED, start);
+    mouse(first, header, MouseEvent.MOUSE_DRAGGED, start.add(10, 10));
+    mouse(first, header, MouseEvent.MOUSE_DRAGGED, point);
+    assertTrue(Fx.call(() -> second.lookup(".drop-preview").isVisible()), "no hint where it goes");
+    mouse(first, header, MouseEvent.MOUSE_RELEASED, point);
+
+    assertFalse(Fx.call(() -> second.lookup(".drop-preview").isVisible()), "hint left");
+    assertEquals(1, Fx.call(() -> second.workspace().tabs().size()));
+    assertEquals(List.of(pane, tab.focused()),
+        Fx.call(() -> second.workspace().selectedTab().orElseThrow().root().panes().toList()));
+    assertEquals(1, Fx.call(() -> first.workspace().tabs().size()));
+    type(second, tab.focused(), "echo BESIDE'E'ND");
+    awaitText(second, tab.focused(), "BESIDEEND");
+  }
+
   // --- Helpers ---
 
   private static Node header(WorkspaceView view, TabId tab) {

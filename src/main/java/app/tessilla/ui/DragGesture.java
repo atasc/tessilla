@@ -84,7 +84,10 @@ final class DragGesture {
     void dropOutside(Source source, double screenX, double screenY);
   }
 
-  private enum Phase {IDLE, ARMED, DRAGGING, CANCELLED}
+  /**
+   * INCOMING shows the hints for a drag that began in another window.
+   */
+  private enum Phase {IDLE, ARMED, DRAGGING, CANCELLED, INCOMING}
 
   private final LayoutArea area;
   private final TabBar tabBar;
@@ -106,7 +109,7 @@ final class DragGesture {
     this.tabBar = tabBar;
     this.host = host;
     hover.setOnFinished(_ -> {
-      if (phase == Phase.DRAGGING && hovered != null) {
+      if ((phase == Phase.DRAGGING || phase == Phase.INCOMING) && hovered != null) {
         host.preview(hovered);
         update(lastX, lastY);
       }
@@ -175,6 +178,22 @@ final class DragGesture {
   }
 
   /**
+   * Shows where a pane or a tab dragged from another window would go, as if it were dragged here.
+   * Ends with {@link #reset}.
+   *
+   * @return where it would go, or null for nowhere in particular
+   */
+  Target showIncoming(Source dragged, double sceneX, double sceneY) {
+    if (phase != Phase.INCOMING) {
+      reset();
+      phase = Phase.INCOMING;
+    }
+    source = dragged;
+    update(sceneX, sceneY);
+    return target;
+  }
+
+  /**
    * True from the start of a drag until the button is released, even after a cancellation.
    */
   boolean isInProgress() {
@@ -195,7 +214,7 @@ final class DragGesture {
    * Ends the gesture without a drop. Also used when the release event got lost.
    */
   void reset() {
-    boolean dragged = phase == Phase.DRAGGING;
+    boolean dragged = phase == Phase.DRAGGING || phase == Phase.INCOMING;
     phase = Phase.IDLE;
     source = null;
     if (dragged) {
@@ -270,7 +289,7 @@ final class DragGesture {
 
   private Target targetOnTabBar(TabId tab, double sceneX) {
     if (source instanceof PaneSource(var pane) && tab != null && tabBar.isOverCenter(tab, sceneX)) {
-      return tab.equals(host.tabOf(pane)) ? null : new IntoTab(tab);
+      return phase != Phase.INCOMING && tab.equals(host.tabOf(pane)) ? null : new IntoTab(tab);
     }
     return new Gap(tabBar.gapAt(sceneX));
   }
@@ -285,7 +304,7 @@ final class DragGesture {
     return switch (source) {
       case PaneSource(var dragged) when dragged.equals(pane) -> null;
       case PaneSource _ when Math.abs(across) < SWAP_ZONE && Math.abs(down) < SWAP_ZONE -> new Swap(pane);
-      case TabSource(var dragged) when dragged.equals(host.tabOf(pane)) -> null;
+      case TabSource(var dragged) when phase != Phase.INCOMING && dragged.equals(host.tabOf(pane)) -> null;
       case PaneSource _, TabSource _ -> new Beside(pane, side);
     };
   }
