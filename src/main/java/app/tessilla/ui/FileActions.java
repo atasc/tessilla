@@ -145,7 +145,9 @@ final class FileActions {
         item(tr("fileActions.copyPathsMenu"), "files-menu-copy-paths", this::copyPaths, some,
             KeyCode.C, CONTROL_DOWN, ALT_DOWN),
         item(tr("fileActions.urlsMenu"), "files-menu-urls", this::showUrls,
-            files -> !files.isEmpty() && !source.url().isEmpty()));
+            files -> !files.isEmpty() && !source.url().isEmpty()),
+        item(tr("fileActions.linkMenu"), "files-menu-link", this::showLinks,
+            files -> !source.longestLink().isZero() && allRegular(files)));
     return menu;
   }
 
@@ -509,6 +511,24 @@ final class FileActions {
     dialogs.showText(tr("fileActions.urlsTitle"), table.selected().stream()
         .map(file -> source.url() + FileNames.encodePath(file.path()) + (file.folder() ? "/" : ""))
         .collect(Collectors.joining("\n")));
+  }
+
+  /**
+   * Links that let anyone download the files for a while, without signing in.
+   */
+  private void showLinks() {
+    var chosen = table.selected();
+    if (!allRegular(chosen) || source.longestLink().isZero()) {
+      return;
+    }
+    dialogs.askLinkTime(source.longestLink()).ifPresent(valid -> run(tr("fileActions.link"), chosen,
+        job -> job.withFiles(remote -> {
+          var links = new StringBuilder();
+          for (var file : chosen) {
+            links.append(links.isEmpty() ? "" : "\n").append(remote.link(file, valid));
+          }
+          return links.toString();
+        }), links -> dialogs.showText(tr("fileActions.linkTitle", WindowFileDialogs.linkTime(valid)), links)));
   }
 
   private void showWebUrls() {

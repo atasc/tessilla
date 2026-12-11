@@ -1,6 +1,7 @@
 package app.tessilla.plugin.api;
 
 import java.io.IOException;
+import java.time.Duration;
 
 /**
  * Files kept by a service that is not a host with a terminal, such as the buckets of an object storage.
@@ -39,5 +40,29 @@ public interface FileStore {
    */
   default String id() {
     return "";
+  }
+
+  /**
+   * How long the links of {@link FileConnection#link} can last at most, or {@link Duration#ZERO} if the
+   * store has none.
+   */
+  default Duration longestLink() {
+    return Duration.ZERO;
+  }
+
+  /**
+   * Whether the store has its own window for who can use its files, which Tessilla then opens in
+   * place of the permissions and owners of a host.
+   */
+  default boolean editsAccess() {
+    return false;
+  }
+
+  /**
+   * Shows the window for who can use these files. Called on the JavaFX thread: the window opens its
+   * own connections, on other threads, and must not wait for them.
+   */
+  default void editAccess(javafx.stage.Window owner, java.util.List<FileItem> items) {
+    throw new UnsupportedOperationException();
   }
 }

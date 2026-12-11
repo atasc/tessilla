@@ -42,6 +42,7 @@ final class S3Exception extends IOException {
       case "RequestTimeTooSkewed" -> tr("error.clock");
       case "SlowDown", "ServiceUnavailable" -> tr("error.slowDown");
       case "EntityTooLarge" -> tr("error.tooLarge", subject);
+      case "AccessControlListNotSupported" -> tr("error.aclsOff", subject);
       default -> {
         if (code.isEmpty()) {
           yield status == 404 ? tr("error.missing", subject)

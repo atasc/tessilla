@@ -37,6 +37,27 @@ public interface FileSource {
   }
 
   /**
+   * How long the links of {@link RemoteFiles#link} can last at most, or zero if there are none.
+   */
+  default java.time.Duration longestLink() {
+    return java.time.Duration.ZERO;
+  }
+
+  /**
+   * Whether the source has a window of its own for who can use its files, instead of permissions.
+   */
+  default boolean editsAccess() {
+    return false;
+  }
+
+  /**
+   * Opens the window of {@link #editsAccess()}, on the JavaFX thread.
+   */
+  default void editAccess(javafx.stage.Window owner, java.util.List<RemoteFile> files) {
+    throw new UnsupportedOperationException();
+  }
+
+  /**
    * Start of the URLs of the files, without secrets, or an empty string if there are none.
    */
   default String url() {

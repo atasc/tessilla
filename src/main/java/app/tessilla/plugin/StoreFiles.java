@@ -60,6 +60,21 @@ final class StoreFiles implements RemoteFiles {
       public String id() {
         return store.id();
       }
+
+      @Override
+      public java.time.Duration longestLink() {
+        return store.longestLink();
+      }
+
+      @Override
+      public boolean editsAccess() {
+        return store.editsAccess();
+      }
+
+      @Override
+      public void editAccess(javafx.stage.Window owner, java.util.List<RemoteFile> files) {
+        store.editAccess(owner, files.stream().map(StoreFiles::item).toList());
+      }
     };
   }
 
@@ -261,6 +276,11 @@ final class StoreFiles implements RemoteFiles {
   @Override
   public void publishOver(String temporary, String target) throws IOException {
     throw new FilesException(tr("remoteFiles.cannotStore"));
+  }
+
+  @Override
+  public String link(RemoteFile file, java.time.Duration valid) throws IOException {
+    return connection.link(item(file), valid);
   }
 
   @Override

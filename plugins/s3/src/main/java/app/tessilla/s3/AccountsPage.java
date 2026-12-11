@@ -73,15 +73,7 @@ final class AccountsPage extends BorderPane implements AutoCloseable {
 
     var add = new Button(tr("account.add"));
     add.setId("s3-add");
-    add.setOnAction(_ -> {
-      apply();
-      var created = Account.create(tr("account.newName"));
-      list.getItems().add(created);
-      changed = true;
-      list.getSelectionModel().select(created);
-      name.requestFocus();
-      name.selectAll();
-    });
+    add.setOnAction(_ -> addAccount());
     var remove = new Button(tr("account.remove"));
     remove.setId("s3-remove");
     remove.disableProperty().bind(list.getSelectionModel().selectedItemProperty().isNull());
@@ -160,6 +152,21 @@ final class AccountsPage extends BorderPane implements AutoCloseable {
     } else {
       show(null);
     }
+  }
+
+  /**
+   * Adds a new account and lets the user write its name.
+   */
+  void addAccount() {
+    apply();
+    var created = Account.create(tr("account.newName"));
+    list.getItems().add(created);
+    changed = true;
+    list.getSelectionModel().select(created);
+    Platform.runLater(() -> {
+      name.requestFocus();
+      name.selectAll();
+    });
   }
 
   private static TextField field(String id, String prompt) {

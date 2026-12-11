@@ -44,6 +44,19 @@ class SignerTest {
   }
 
   @Test
+  void signsTheExampleOfALink() {
+    // "Example: GET Object" with the signature in the query, from the documentation of S3.
+    var credentials = new Credentials("AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "");
+    var query = Signer.presign("/test.txt", Map.of(), "examplebucket.s3.amazonaws.com", credentials, "us-east-1",
+        Instant.parse("2013-05-24T00:00:00Z"), java.time.Duration.ofDays(1));
+    assertEquals("aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404", query.get("X-Amz-Signature"));
+    assertEquals("X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1"
+        + "%2Fs3%2Faws4_request&X-Amz-Date=20130524T000000Z&X-Amz-Expires=86400&X-Amz-Signature="
+        + "aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404&X-Amz-SignedHeaders=host",
+        Signer.query(query));
+  }
+
+  @Test
   void encodesKeysOnceKeepingTheSeparators() {
     assertEquals("/b/una%20cartella/%C3%A8%2Bx~_.-", Signer.encodePath("/b/una cartella/è+x~_.-"));
     assertEquals("/b/a//c/", Signer.encodePath("/b/a//c/"));

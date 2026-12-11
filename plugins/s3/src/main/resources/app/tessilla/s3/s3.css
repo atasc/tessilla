@@ -1,0 +1,5 @@
+/* The symbol of the plugin, in the colors of the theme of Tessilla. */
+.ikonli-font-icon.s3-cloud {
+  -fx-icon-size: 36px;
+  -fx-icon-color: -tessilla-accent;
+}

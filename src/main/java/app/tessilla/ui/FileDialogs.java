@@ -91,6 +91,11 @@ public interface FileDialogs {
    */
   void showText(String title, String text);
 
+  /**
+   * Asks how long a link must last, among the usual times up to {@code longest}.
+   */
+  Optional<java.time.Duration> askLinkTime(java.time.Duration longest);
+
   boolean confirm(String question, String action);
 
   /**

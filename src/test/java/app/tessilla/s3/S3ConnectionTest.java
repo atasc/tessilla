@@ -1,6 +1,7 @@
 package app.tessilla.s3;
 
 import app.tessilla.plugin.api.FileItem;
+import app.tessilla.testing.Fx;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -173,6 +174,67 @@ class S3ConnectionTest {
     assertThrows(IOException.class, () -> upload.write(new byte[S3Upload.MIN_PART]));
     upload.close();
     assertEquals(0, s3.openUploads());
+  }
+
+  /**
+   * The service started the upload, but the answer with its identifier never arrived.
+   */
+  @Test
+  void abortsAnUploadWhoseStartWasLost() throws Exception {
+    var upload = connection.write("/dati/perso.bin", S3Upload.SINGLE_LIMIT + 1);
+    var started = new java.util.concurrent.CountDownLatch(1);
+    s3.beforeAnswer = operation -> {
+      if (operation.equals("POST object uploads")) {
+        started.countDown();
+        try {
+          Thread.sleep(2_000);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+      }
+    };
+    var writer = Thread.ofVirtual().start(() -> {
+      try {
+        upload.write(new byte[S3Upload.MIN_PART]);
+      } catch (IOException _) {
+        // Expected: the connection is closed.
+      }
+    });
+    assertTrue(started.await(10, java.util.concurrent.TimeUnit.SECONDS));
+    connection.close();
+    writer.join();
+    s3.beforeAnswer = _ -> {
+    };
+    // The fake started it anyway, after the client gave up.
+    assertTrue(Fx.waitUntil(() -> s3.openUploads() == 1, 5_000));
+    upload.close();
+    assertTrue(Fx.waitUntil(() -> s3.openUploads() == 0, 10_000), "parts left");
+  }
+
+  @Test
+  void linksLetAnyoneDownloadWithoutSigningIn() throws Exception {
+    var upload = connection.write("/dati/condiviso con spazi.txt", 5);
+    upload.write("ciao!".getBytes());
+    upload.commit();
+    upload.close();
+    var item = connection.find("/dati/condiviso con spazi.txt").orElseThrow();
+    var link = connection.link(item, java.time.Duration.ofHours(1));
+    assertTrue(link.contains("X-Amz-Expires=3600"), link);
+    try (var http = java.net.http.HttpClient.newHttpClient()) {
+      var answer = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(link)).build(),
+          java.net.http.HttpResponse.BodyHandlers.ofString());
+      assertEquals(200, answer.statusCode(), answer.body());
+      assertEquals("ciao!", answer.body());
+      // A link changed by hand opens nothing.
+      var forged = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(
+          link.replace("X-Amz-Expires=3600", "X-Amz-Expires=7200"))).build(),
+          java.net.http.HttpResponse.BodyHandlers.ofString());
+      assertEquals(403, forged.statusCode());
+    }
+    assertThrows(IOException.class, () -> connection.link(
+        new app.tessilla.plugin.api.FileItem("manca", "/dati/manca", false, 0, java.time.Instant.EPOCH),
+        java.time.Duration.ofHours(1)));
+    assertThrows(IllegalArgumentException.class, () -> connection.link(item, java.time.Duration.ofDays(8)));
   }
 
   @Test

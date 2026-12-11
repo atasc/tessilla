@@ -71,7 +71,11 @@ editor and follow everything in the operation log.
 local files, with the same transfers, editors and log as the files of a host. It works with Amazon S3
 and with services compatible with it, such as MinIO. Accounts are added in **Settings → Amazon S3**,
 with the name of a profile of the AWS CLI or with keys, which are saved in a file that only you can
-read.
+read. **Copy temporary link…** in the menu of a file gives an address from which anyone can download
+it, without an account, for an hour, a day or a week; nothing changes on the bucket. **Permissions…**
+(F9) shows who can use buckets and files, their access control lists: owner, any AWS user and anyone,
+with **Make public** and **Make private**. For a folder they change on all the files inside it. Buckets
+with these lists turned off, as the new ones of Amazon S3, are said to be so: only their policy decides.
 
 **Vault.** Passwords and passphrases are encrypted with AES-256-GCM, with a key derived from a master
 password with Argon2id. The vault locks by hand, after a while without using Tessilla and when Tessilla

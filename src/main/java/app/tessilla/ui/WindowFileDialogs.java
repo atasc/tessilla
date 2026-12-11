@@ -237,6 +237,43 @@ public final class WindowFileDialogs implements FileDialogs {
     return dialog.showAndWait();
   }
 
+  /**
+   * The times offered for a link, as the user reads them.
+   */
+  static final List<java.time.Duration> LINK_TIMES = List.of(java.time.Duration.ofHours(1),
+      java.time.Duration.ofDays(1), java.time.Duration.ofDays(7));
+
+  @Override
+  public Optional<java.time.Duration> askLinkTime(java.time.Duration longest) {
+    var choice = new ChoiceBox<java.time.Duration>();
+    choice.getItems().setAll(LINK_TIMES.stream().filter(time -> time.compareTo(longest) <= 0).toList());
+    choice.setConverter(new javafx.util.StringConverter<>() {
+      @Override
+      public String toString(java.time.Duration time) {
+        return time == null ? "" : linkTime(time);
+      }
+
+      @Override
+      public java.time.Duration fromString(String text) {
+        throw new UnsupportedOperationException();
+      }
+    });
+    // A day: enough to send it, not so long that it is forgotten.
+    choice.setValue(choice.getItems().contains(java.time.Duration.ofDays(1)) ? java.time.Duration.ofDays(1)
+        : choice.getItems().isEmpty() ? null : choice.getItems().getFirst());
+    var dialog = form(tr("windowFileDialogs.link"), tr("windowFileDialogs.makeLink"),
+        new VBox(10, wrapped(tr("windowFileDialogs.linkHelp"), TEXT_WIDTH), choice), choice::getValue);
+    ((Button) accept(dialog)).disableProperty().bind(choice.valueProperty().isNull());
+    return dialog.showAndWait();
+  }
+
+  static String linkTime(java.time.Duration time) {
+    if (time.toDays() >= 1) {
+      return time.toDays() == 1 ? tr("windowFileDialogs.day") : tr("windowFileDialogs.days", time.toDays());
+    }
+    return time.toHours() == 1 ? tr("windowFileDialogs.hour") : tr("windowFileDialogs.hours", time.toHours());
+  }
+
   @Override
   public void showText(String title, String text) {
     var area = new TextArea(text);

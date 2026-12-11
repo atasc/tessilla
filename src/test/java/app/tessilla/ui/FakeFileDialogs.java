@@ -106,6 +106,13 @@ final class FakeFileDialogs implements FileDialogs {
     return printer;
   }
 
+  Optional<java.time.Duration> linkTime = Optional.empty();
+
+  @Override
+  public Optional<java.time.Duration> askLinkTime(java.time.Duration longest) {
+    return linkTime;
+  }
+
   @Override
   public void showText(String title, String text) {
     shown.add(title + "\n" + text);

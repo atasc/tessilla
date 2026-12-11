@@ -1,12 +1,16 @@
 package app.tessilla.s3;
 
+import app.tessilla.plugin.api.Dialogs;
 import app.tessilla.plugin.api.FileConnection;
+import app.tessilla.plugin.api.FileItem;
 import app.tessilla.plugin.api.FileStore;
 
 import java.io.IOException;
 import java.time.Clock;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import javafx.stage.Window;
 
 /**
  * The buckets of an account, in a tab of Tessilla.
@@ -25,9 +29,31 @@ final class S3Store implements FileStore {
    */
   private final ConcurrentMap<String, String> regions = new ConcurrentHashMap<>();
 
+  /**
+   * For the windows of the store, or null if it has none.
+   */
+  private final Dialogs dialogs;
+
   S3Store(Account account, AwsProfiles profiles) {
+    this(account, profiles, null);
+  }
+
+  S3Store(Account account, AwsProfiles profiles, Dialogs dialogs) {
     this.account = account;
     this.profiles = profiles;
+    this.dialogs = dialogs;
+  }
+
+  @Override
+  public boolean editsAccess() {
+    return dialogs != null;
+  }
+
+  @Override
+  public void editAccess(Window owner, List<FileItem> items) {
+    if (dialogs != null && !items.isEmpty()) {
+      new AccessWindow(owner, items, this::client, dialogs).show();
+    }
   }
 
   @Override
@@ -51,6 +77,11 @@ final class S3Store implements FileStore {
     }
     return new S3Client(account.endpoint(), account.pathStyle(), credentials,
         region.isEmpty() ? Account.DEFAULT_REGION : region, regions, Clock.systemUTC());
+  }
+
+  @Override
+  public java.time.Duration longestLink() {
+    return S3Client.LONGEST_LINK;
   }
 
   @Override

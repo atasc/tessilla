@@ -257,6 +257,42 @@ final class S3Client implements AutoCloseable {
     }
   }
 
+  // --- Access ---
+
+  /**
+   * The access control list of an object, or of the bucket itself with an empty key.
+   */
+  Acl acl(String bucket, String key) throws IOException {
+    var answer = call(new Request("GET", bucket, key, Map.of("acl", ""), Map.of(), null, "/" + bucket + "/" + key));
+    return Acl.parse(Xml.parse(answer.body()));
+  }
+
+  void setAcl(String bucket, String key, Acl acl) throws IOException {
+    var body = acl.xml().getBytes(StandardCharsets.UTF_8);
+    call(new Request("PUT", bucket, key, Map.of("acl", ""), Map.of("content-md5", md5(body),
+        "content-type", "application/xml"), body, "/" + bucket + "/" + key));
+  }
+
+  /**
+   * Whether the access control lists of a bucket are used. Since 2023 a new bucket of Amazon S3 has
+   * them off: its policy alone decides, and changing a list is refused. Where this cannot be asked,
+   * as with other services, they count as used.
+   */
+  boolean usesAcls(String bucket) throws IOException {
+    try {
+      var root = Xml.parse(call(new Request("GET", bucket, "", Map.of("ownershipControls", ""), Map.of(), null,
+          bucket)).body());
+      for (var rule : Xml.children(root, "Rule")) {
+        if (Xml.text(rule, "ObjectOwnership").equals("BucketOwnerEnforced")) {
+          return false;
+        }
+      }
+      return true;
+    } catch (S3Exception e) {
+      return true;
+    }
+  }
+
   // --- Uploads in parts ---
 
   String startUpload(String bucket, String key) throws IOException {
@@ -301,8 +337,51 @@ final class S3Client implements AutoCloseable {
     checkBody(answer.body(), "/" + bucket + "/" + key);
   }
 
+  /**
+   * An upload in parts that was neither completed nor aborted.
+   */
+  record OpenUpload(String key, String id, Instant started) {
+  }
+
+  /**
+   * The uploads in parts of a key that are still open.
+   */
+  List<OpenUpload> openUploads(String bucket, String key) throws IOException {
+    var root = Xml.parse(call(new Request("GET", bucket, "", Map.of("uploads", "", "prefix", key), Map.of(), null,
+        "/" + bucket + "/" + key)).body());
+    var found = new ArrayList<OpenUpload>();
+    for (var upload : Xml.children(root, "Upload")) {
+      if (Xml.text(upload, "Key").equals(key)) {
+        found.add(new OpenUpload(key, Xml.text(upload, "UploadId"), time(Xml.text(upload, "Initiated"))));
+      }
+    }
+    return found;
+  }
+
   void abortUpload(String bucket, String key, String upload) throws IOException {
     call(new Request("DELETE", bucket, key, Map.of("uploadId", upload), Map.of(), null, "/" + bucket + "/" + key));
+  }
+
+  /**
+   * The longest a link can last: a limit of the signatures of AWS.
+   */
+  static final java.time.Duration LONGEST_LINK = java.time.Duration.ofDays(7);
+
+  /**
+   * A link to download an object without signing in, until it expires. Asking for the object first
+   * makes sure it exists, and teaches the region of its bucket, which the link must name.
+   */
+  String link(String bucket, String key, java.time.Duration valid) throws IOException {
+    if (valid.isNegative() || valid.isZero() || valid.compareTo(LONGEST_LINK) > 0) {
+      throw new IllegalArgumentException("A link lasts from a second to seven days: " + valid);
+    }
+    if (head(bucket, key).isEmpty()) {
+      throw new S3Exception(404, "NoSuchKey", "", "/" + bucket + "/" + key);
+    }
+    var bare = address(bucket, key, Map.of());
+    var query = Signer.presign(bare.getRawPath(), Map.of(), bare.getRawAuthority(), credentials,
+        regions.getOrDefault(bucket, region), clock.instant(), valid);
+    return bare + "?" + Signer.query(query);
   }
 
   boolean isOpen() {

@@ -843,7 +843,8 @@ final class FilesPane extends VBox implements AutoCloseable {
     var rename = item(tr("filesPane.renameMenu"), "files-menu-rename", this::rename);
     var delete = item(tr("filesPane.deleteMenu"), "files-menu-delete", this::delete);
     var edit = editMenu();
-    var attributes = item(tr("filesPane.attributesMenu"), "files-menu-attributes", this::changeAttributes);
+    var attributes = item(tr(source.editsAccess() && !source.hasPermissions() ? "filesPane.accessMenu"
+        : "filesPane.attributesMenu"), "files-menu-attributes", this::changeAttributes);
     delete.setAccelerator(new KeyCodeCombination(KeyCode.F8));
     rename.setAccelerator(new KeyCodeCombination(KeyCode.F2));
     attributes.setAccelerator(new KeyCodeCombination(KeyCode.F9));
@@ -862,7 +863,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     var one = table.selectedOne();
     open.setDisable(one.filter(RemoteFile::folder).isEmpty());
     edit.setDisable(one.filter(RemoteFile::regular).isEmpty());
-    attributes.setDisable(!source.hasPermissions() || table.selected().isEmpty()
+    attributes.setDisable(!(source.hasPermissions() || source.editsAccess()) || table.selected().isEmpty()
         || table.selected().stream().anyMatch(RemoteFile::link));
     rename.setDisable(one.isEmpty());
     download.setDisable(table.selected().isEmpty());
@@ -935,7 +936,14 @@ final class FilesPane extends VBox implements AutoCloseable {
 
   private void changeAttributes() {
     var chosen = table.selected();
-    if (chosen.isEmpty() || !source.hasPermissions()) {
+    if (chosen.isEmpty()) {
+      return;
+    }
+    if (!source.hasPermissions()) {
+      if (source.editsAccess() && getScene() != null) {
+        showProblem("");
+        source.editAccess(getScene().getWindow(), chosen);
+      }
       return;
     }
     if (chosen.stream().anyMatch(RemoteFile::link)) {

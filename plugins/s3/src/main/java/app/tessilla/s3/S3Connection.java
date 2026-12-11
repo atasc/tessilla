@@ -166,6 +166,12 @@ final class S3Connection implements FileConnection {
   }
 
   @Override
+  public String link(FileItem item, java.time.Duration valid) throws IOException {
+    var place = fileOf(item.path());
+    return client.link(place.bucket(), place.key(), valid);
+  }
+
+  @Override
   public Upload write(String path, long size) throws IOException {
     var place = fileOf(path);
     return new S3Upload(client, place.bucket(), place.key(), size);

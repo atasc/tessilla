@@ -163,12 +163,15 @@ comparison of folders and the history of the operations. The plugin only reaches
 | `read(path, offset)` | Reads a file from a position, which lets downloads continue after a pause |
 | `write(path, size)` | Writes a file whole: it takes its place only with `Upload.commit()`, so a cancelled transfer leaves nothing behind |
 | `move(item, target)`, `delete(item)` | Also for folders with their contents |
+| `link(item, valid)` | Optional: a web address from which anyone can download a file until it expires. Tessilla offers it only if `FileStore.longestLink()` is not zero, and never asks for longer |
 
 `FileStore.open()` is called on a background thread, once for the list and once for each transfer
 running at the same time; closing a connection from another thread must make a waiting method fail,
 because that is how Tessilla cancels. A message of an `IOException` is shown as it is. The files of a
-store have no permissions, owners or links, and commands cannot run on them: Tessilla hides what needs
-them. If `FileStore.key()` is not empty, the tab is saved, and `sessions().restoreFiles(prefix, …)`
+store have no permissions, owners or symbolic links, and commands cannot run on them: Tessilla hides what needs
+them. A store can still have its own window for who can use its files: if `FileStore.editsAccess()` is
+true, **Permissions…** (F9) calls `editAccess(owner, items)` on the JavaFX thread, and the window opens
+its own connections on other threads. If `FileStore.key()` is not empty, the tab is saved, and `sessions().restoreFiles(prefix, …)`
 creates the store again from it after a restart.
 
 ### Settings and files

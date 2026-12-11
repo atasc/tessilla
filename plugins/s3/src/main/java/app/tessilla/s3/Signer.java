@@ -25,6 +25,11 @@ final class Signer {
    */
   static final String EMPTY_HASH = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
+  /**
+   * The hash of a body that is not signed, as in the links.
+   */
+  static final String UNSIGNED_PAYLOAD = "UNSIGNED-PAYLOAD";
+
   private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
       .withZone(ZoneOffset.UTC);
   private static final String UNRESERVED =
@@ -43,9 +48,52 @@ final class Signer {
   static String authorization(String method, String path, Map<String, String> query, Map<String, String> headers,
                               String payloadHash, Credentials credentials, String region, String service,
                               Instant time) {
+    var canonicalHeaders = canonical(headers);
+    var signedHeaders = String.join(";", canonicalHeaders.keySet());
+    var amzTime = TIME.format(time);
+    var scope = scope(amzTime, region, service);
+    return ALGORITHM + " Credential=" + credentials.accessKey() + "/" + scope
+        + ",SignedHeaders=" + signedHeaders + ",Signature="
+        + signature(method, path, query, canonicalHeaders, payloadHash, credentials, region, service, amzTime);
+  }
+
+  /**
+   * The query of a link that lets anyone read an object until it expires, signature included.
+   *
+   * @param host the name of the host, with the port if it is not the usual one
+   */
+  static Map<String, String> presign(String path, Map<String, String> query, String host, Credentials credentials,
+                                     String region, Instant time, java.time.Duration valid) {
+    var amzTime = TIME.format(time);
+    var signed = new TreeMap<>(query);
+    signed.put("X-Amz-Algorithm", ALGORITHM);
+    signed.put("X-Amz-Credential", credentials.accessKey() + "/" + scope(amzTime, region, "s3"));
+    signed.put("X-Amz-Date", amzTime);
+    signed.put("X-Amz-Expires", Long.toString(valid.toSeconds()));
+    if (!credentials.sessionToken().isEmpty()) {
+      signed.put("X-Amz-Security-Token", credentials.sessionToken());
+    }
+    signed.put("X-Amz-SignedHeaders", "host");
+    var signature = signature("GET", path, signed, canonical(Map.of("host", host)), UNSIGNED_PAYLOAD, credentials,
+        region, "s3", amzTime);
+    signed.put("X-Amz-Signature", signature);
+    return signed;
+  }
+
+  private static TreeMap<String, String> canonical(Map<String, String> headers) {
     var canonicalHeaders = new TreeMap<String, String>();
     headers.forEach((name, value) -> canonicalHeaders.put(name.toLowerCase(Locale.ROOT),
         value.strip().replaceAll(" +", " ")));
+    return canonicalHeaders;
+  }
+
+  private static String scope(String amzTime, String region, String service) {
+    return amzTime.substring(0, 8) + "/" + region + "/" + service + "/aws4_request";
+  }
+
+  private static String signature(String method, String path, Map<String, String> query,
+                                  TreeMap<String, String> canonicalHeaders, String payloadHash,
+                                  Credentials credentials, String region, String service, String amzTime) {
     var signedHeaders = String.join(";", canonicalHeaders.keySet());
     var request = new StringBuilder()
         .append(method).append('\n')
@@ -54,17 +102,14 @@ final class Signer {
     canonicalHeaders.forEach((name, value) -> request.append(name).append(':').append(value).append('\n'));
     request.append('\n').append(signedHeaders).append('\n').append(payloadHash);
 
-    var amzTime = TIME.format(time);
     var day = amzTime.substring(0, 8);
-    var scope = day + "/" + region + "/" + service + "/aws4_request";
+    var scope = scope(amzTime, region, service);
     var toSign = ALGORITHM + "\n" + amzTime + "\n" + scope + "\n" + sha256(request.toString());
     var key = hmac(("AWS4" + credentials.secretKey()).getBytes(StandardCharsets.UTF_8), day);
     key = hmac(key, region);
     key = hmac(key, service);
     key = hmac(key, "aws4_request");
-    var signature = HexFormat.of().formatHex(hmac(key, toSign));
-    return ALGORITHM + " Credential=" + credentials.accessKey() + "/" + scope
-        + ",SignedHeaders=" + signedHeaders + ",Signature=" + signature;
+    return HexFormat.of().formatHex(hmac(key, toSign));
   }
 
   /**

@@ -39,6 +39,9 @@ final class FakeS3 implements AutoCloseable {
   private record Part(byte[] bytes, String tag) {
   }
 
+  private record Upload(String bucket, String key, Instant started) {
+  }
+
   private final HttpServer server;
   private final Map<String, TreeMap<String, Stored>> buckets = new ConcurrentHashMap<>();
   /**
@@ -46,6 +49,12 @@ final class FakeS3 implements AutoCloseable {
    */
   private final Map<String, String> regions = new ConcurrentHashMap<>();
   private final Map<String, TreeMap<Integer, Part>> uploads = new ConcurrentHashMap<>();
+  private final Map<String, Upload> uploadKeys = new ConcurrentHashMap<>();
+  /**
+   * Runs before each request is answered, with its operation.
+   */
+  volatile java.util.function.Consumer<String> beforeAnswer = _ -> {
+  };
   /**
    * "METHOD operation" of every request, in order.
    */
@@ -130,19 +139,89 @@ final class FakeS3 implements AutoCloseable {
         + (query.isEmpty() ? "" : " " + String.join(",", new TreeSet<>(query.keySet())));
     requests.add(operation);
 
+    beforeAnswer.accept(operation);
     var problem = checkSignature(exchange, method, rawPath, query, body, bucket);
     if (problem != null) {
       problem.send(exchange, method);
       return;
     }
     synchronized (this) {
-      if (bucket.isEmpty()) {
+      if (!bucket.isEmpty() && (query.containsKey("acl") || query.containsKey("ownershipControls"))) {
+        accessRequest(exchange, method, bucket, key, query, body);
+      } else if (bucket.isEmpty()) {
         listBuckets(exchange);
       } else if (key.isEmpty()) {
         bucketRequest(exchange, method, bucket, query, body);
       } else {
         objectRequest(exchange, method, bucket, key, query, body);
       }
+    }
+  }
+
+  static final String OWNER_ID = "79a59df900b949e55d96a1e698fbacedfd6e09d98eacf8f8d5218e7cd47ef2be";
+  /**
+   * The access control lists that were set, by bucket and key; the others are private to the owner.
+   */
+  final Map<String, String> acls = new ConcurrentHashMap<>();
+  /**
+   * The buckets whose lists are off, as in the new buckets of Amazon S3.
+   */
+  final Set<String> aclsOff = ConcurrentHashMap.newKeySet();
+  /**
+   * The buckets that refuse to be made public.
+   */
+  final Set<String> blockPublic = ConcurrentHashMap.newKeySet();
+
+  /**
+   * The list of an object, or of a bucket with an empty key.
+   */
+  String acl(String bucket, String key) {
+    return acls.getOrDefault(bucket + "/" + key, "<AccessControlPolicy><Owner><ID>" + OWNER_ID
+        + "</ID><DisplayName>anna</DisplayName></Owner><AccessControlList><Grant><Grantee "
+        + "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:type=\"CanonicalUser\"><ID>" + OWNER_ID
+        + "</ID><DisplayName>anna</DisplayName></Grantee><Permission>FULL_CONTROL</Permission></Grant>"
+        + "</AccessControlList></AccessControlPolicy>");
+  }
+
+  private void accessRequest(HttpExchange exchange, String method, String bucket, String key,
+                             Map<String, String> query, byte[] body) throws IOException {
+    var objects = buckets.get(bucket);
+    if (objects == null) {
+      error(exchange, method, 404, "NoSuchBucket");
+      return;
+    }
+    if (query.containsKey("ownershipControls")) {
+      if (aclsOff.contains(bucket)) {
+        reply(exchange, method, 200, "<OwnershipControls><Rule><ObjectOwnership>BucketOwnerEnforced"
+            + "</ObjectOwnership></Rule></OwnershipControls>");
+      } else {
+        error(exchange, method, 404, "OwnershipControlsNotFoundError");
+      }
+      return;
+    }
+    if (!key.isEmpty() && !objects.containsKey(key)) {
+      error(exchange, method, 404, "NoSuchKey");
+      return;
+    }
+    switch (method) {
+      case "GET" -> reply(exchange, method, 200, acl(bucket, key));
+      case "PUT" -> {
+        var text = new String(body, StandardCharsets.UTF_8);
+        if (aclsOff.contains(bucket)) {
+          error(exchange, method, 400, "AccessControlListNotSupported");
+        } else if (!Base64.getEncoder().encodeToString(HexFormat.of().parseHex(md5(body)))
+            .equals(exchange.getRequestHeaders().getFirst("content-md5"))) {
+          error(exchange, method, 400, "InvalidDigest");
+        } else if (!text.contains("<Owner><ID>" + OWNER_ID + "</ID></Owner>")) {
+          error(exchange, method, 400, "MalformedACLError");
+        } else if (blockPublic.contains(bucket) && text.contains("AllUsers")) {
+          error(exchange, method, 403, "AccessDenied");
+        } else {
+          acls.put(bucket + "/" + key, text);
+          reply(exchange, method, 200, "");
+        }
+      }
+      default -> error(exchange, method, 405, "MethodNotAllowed");
     }
   }
 
@@ -156,6 +235,9 @@ final class FakeS3 implements AutoCloseable {
 
   private Problem checkSignature(HttpExchange exchange, String method, String rawPath, Map<String, String> query,
                                  byte[] body, String bucket) {
+    if (query.containsKey("X-Amz-Signature")) {
+      return checkLink(exchange, method, rawPath, query);
+    }
     var authorization = exchange.getRequestHeaders().getFirst("Authorization");
     var matcher = authorization == null ? null : AUTHORIZATION.matcher(authorization);
     if (matcher == null || !matcher.matches()) {
@@ -186,6 +268,31 @@ final class FakeS3 implements AutoCloseable {
     var again = Signer.authorization(method, rawPath, query, headers, hash,
         new Credentials(ACCESS_KEY, SECRET_KEY, ""), region, "s3", time);
     return again.equals(authorization) ? null : new Problem(403, "SignatureDoesNotMatch", Map.of());
+  }
+
+  /**
+   * A link: the signature is in the query, and only the host is signed.
+   */
+  private Problem checkLink(HttpExchange exchange, String method, String rawPath, Map<String, String> query) {
+    var credential = query.getOrDefault("X-Amz-Credential", "").split("/");
+    if (!method.equals("GET") || credential.length != 5 || !credential[0].equals(ACCESS_KEY)) {
+      return new Problem(403, "AccessDenied", Map.of());
+    }
+    var time = Instant.from(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
+        .parse(query.get("X-Amz-Date")));
+    var valid = java.time.Duration.ofSeconds(Long.parseLong(query.get("X-Amz-Expires")));
+    if (Instant.now().isAfter(time.plus(valid))) {
+      return new Problem(403, "AccessDenied", Map.of());
+    }
+    var rest = new java.util.HashMap<>(query);
+    for (var name : List.of("X-Amz-Algorithm", "X-Amz-Credential", "X-Amz-Date", "X-Amz-Expires",
+        "X-Amz-SignedHeaders", "X-Amz-Signature")) {
+      rest.remove(name);
+    }
+    var again = Signer.presign(rawPath, rest, exchange.getRequestHeaders().getFirst("Host"),
+        new Credentials(ACCESS_KEY, SECRET_KEY, ""), credential[2], time, valid);
+    return again.get("X-Amz-Signature").equals(query.get("X-Amz-Signature")) ? null
+        : new Problem(403, "SignatureDoesNotMatch", Map.of());
   }
 
   private void listBuckets(HttpExchange exchange) throws IOException {
@@ -227,7 +334,20 @@ final class FakeS3 implements AutoCloseable {
         buckets.remove(bucket);
         reply(exchange, method, 204, "");
       }
-      case "GET" -> list(exchange, objects, query);
+      case "GET" -> {
+        if (query.containsKey("uploads")) {
+          var xml = new StringBuilder("<ListMultipartUploadsResult>");
+          uploadKeys.forEach((id, upload) -> {
+            if (upload.bucket().equals(bucket) && upload.key().startsWith(query.getOrDefault("prefix", ""))) {
+              xml.append("<Upload><Key>").append(escape(upload.key())).append("</Key><UploadId>").append(id)
+                  .append("</UploadId><Initiated>").append(upload.started()).append("</Initiated></Upload>");
+            }
+          });
+          reply(exchange, method, 200, xml.append("</ListMultipartUploadsResult>").toString());
+        } else {
+          list(exchange, objects, query);
+        }
+      }
       case "POST" -> {
         if (!query.containsKey("delete") || exchange.getRequestHeaders().getFirst("content-md5") == null) {
           error(exchange, method, 400, "InvalidRequest");
@@ -367,11 +487,15 @@ final class FakeS3 implements AutoCloseable {
         if (query.containsKey("uploads")) {
           var id = "upload-" + ++uploadCount;
           uploads.put(id, new TreeMap<>());
+          uploadKeys.put(id, new Upload(bucket, key, Instant.now()));
           reply(exchange, method, 200, "<InitiateMultipartUploadResult><UploadId>" + id
               + "</UploadId></InitiateMultipartUploadResult>");
           return;
         }
         var parts = uploadId == null ? null : uploads.remove(uploadId);
+        if (uploadId != null) {
+          uploadKeys.remove(uploadId);
+        }
         if (parts == null) {
           error(exchange, method, 404, "NoSuchUpload");
           return;
@@ -395,6 +519,7 @@ final class FakeS3 implements AutoCloseable {
       case "DELETE" -> {
         if (uploadId != null) {
           uploads.remove(uploadId);
+          uploadKeys.remove(uploadId);
         } else {
           objects.remove(key);
         }

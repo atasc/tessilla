@@ -3,6 +3,7 @@ package app.tessilla.plugin.api;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
@@ -60,6 +61,16 @@ public interface FileConnection extends AutoCloseable {
    * Deletes a file, or a folder with its contents.
    */
   void delete(FileItem item) throws IOException;
+
+  /**
+   * A web address from which anyone who has it can download a file, without signing in, until it
+   * expires. Only for the stores whose {@link FileStore#longestLink()} is not zero.
+   *
+   * @param valid how long it lasts, at most {@link FileStore#longestLink()}
+   */
+  default String link(FileItem item, Duration valid) throws IOException {
+    throw new IOException("This store has no links");
+  }
 
   /**
    * Whether the connection can still be used. A connection that is not open is replaced.

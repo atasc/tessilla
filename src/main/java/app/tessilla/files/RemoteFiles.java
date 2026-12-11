@@ -203,6 +203,14 @@ public interface RemoteFiles extends AutoCloseable {
     public abstract void commit() throws IOException;
   }
 
+  /**
+   * A web address from which anyone can download a file until it expires, where the source has
+   * {@link FileSource#longestLink links}.
+   */
+  default String link(RemoteFile file, java.time.Duration valid) throws IOException {
+    throw new FilesException(tr("remoteFiles.noLinks"));
+  }
+
   boolean isOpen();
 
   @Override
