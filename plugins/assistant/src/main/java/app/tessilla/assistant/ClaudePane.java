@@ -80,6 +80,10 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
    */
   private String draft = "";
 
+  private final Button windowButton = Icons.button(FontAwesomeSolid.EXTERNAL_LINK_ALT, "claude-window",
+      tr("claudePane.window"), () -> {
+      });
+
   /**
    * @param chats         starts a conversation that reports to the given listener
    * @param history       the messages sent before, also from other windows
@@ -116,7 +120,10 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
         Icons.button(FontAwesomeSolid.EDIT, "claude-new", tr("claudePane.new"),
             this::newConversation),
         Icons.button(FontAwesomeSolid.TERMINAL, "claude-tab", tr("claudePane.openInTab"), openInTab),
+        windowButton,
         Icons.button(FontAwesomeSolid.TIMES, "claude-close", tr("claudePane.close"), onClose));
+    windowButton.setVisible(false);
+    windowButton.setManaged(false);
     header.setAlignment(Pos.CENTER_LEFT);
     header.getStyleClass().add("claude-header");
 
@@ -205,6 +212,25 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     setBottom(bottom);
     setMinWidth(280);
     setPrefWidth(440);
+  }
+
+  /**
+   * Shows the button that moves the panel to a window of its own, and back beside the tabs.
+   */
+  public void setOnMoveWindow(Runnable action) {
+    windowButton.setOnAction(_ -> action.run());
+    windowButton.setVisible(true);
+    windowButton.setManaged(true);
+  }
+
+  /**
+   * Makes the button say where the panel goes, from where it is now.
+   */
+  public void showInWindow(boolean inWindow) {
+    var text = tr(inWindow ? "claudePane.beside" : "claudePane.window");
+    windowButton.setGraphic(Icons.icon(inWindow ? FontAwesomeSolid.COLUMNS : FontAwesomeSolid.EXTERNAL_LINK_ALT));
+    windowButton.getTooltip().setText(text);
+    windowButton.setAccessibleText(text);
   }
 
   public void focusInput() {

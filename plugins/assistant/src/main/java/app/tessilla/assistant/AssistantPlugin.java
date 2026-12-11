@@ -30,7 +30,7 @@ public final class AssistantPlugin implements TessillaPlugin {
   /**
    * The conversations, one for each window that opened one.
    */
-  private final Map<AppWindow, ClaudePane> panes = new HashMap<>();
+  private final Map<AppWindow, PanelPlace> places = new HashMap<>();
 
   @Override
   public void start(PluginContext context) throws IOException {
@@ -49,40 +49,33 @@ public final class AssistantPlugin implements TessillaPlugin {
 
   @Override
   public void stop() {
-    panes.values().forEach(ClaudePane::close);
-    panes.clear();
+    places.values().forEach(PanelPlace::close);
+    places.clear();
   }
 
   /**
-   * Shows the conversation beside the tabs of a window, or moves the keyboard to it. When the
-   * keyboard is already there, hides it: the conversation goes on, and comes back.
+   * Shows the conversation of a window, beside its tabs or in a window of its own, or moves the
+   * keyboard to it. When the keyboard is already there, hides it: the conversation goes on, and
+   * comes back.
    */
   private void toggle(AppWindow window) {
-    var pane = panes.get(window);
-    if (pane != null && window.sidePanel().isPresent()) {
-      if (pane.isFocusWithin()) {
-        window.setSidePanel(null);
-      } else {
-        pane.focusInput();
-      }
-      return;
-    }
-    if (pane == null) {
+    var place = places.get(window);
+    if (place == null) {
       offerServer(window.stage());
-      pane = new ClaudePane(claude::chat, history, window::focusedTitle,
+      var pane = new ClaudePane(claude::chat, history, window::focusedTitle,
           () -> window.openTab(claude.program()), () -> signIn(window),
-          assistants::hostName, assistants::showActivity, () -> window.setSidePanel(null),
+          assistants::hostName, assistants::showActivity, () -> places.get(window).hide(),
           assistants::problem);
-      panes.put(window, pane);
+      place = new PanelPlace(window, pane, dialogs::style);
+      places.put(window, place);
       window.onClose(() -> {
-        var closed = panes.remove(window);
+        var closed = places.remove(window);
         if (closed != null) {
           closed.close();
         }
       });
     }
-    window.setSidePanel(pane);
-    pane.focusInput();
+    place.toggle();
   }
 
   /**
@@ -92,9 +85,9 @@ public final class AssistantPlugin implements TessillaPlugin {
     var tab = new AtomicReference<AppWindow.Tab>();
     tab.set(window.openTab(claude.signIn(() -> Platform.runLater(() -> {
       tab.get().close();
-      var pane = panes.get(window);
-      if (pane != null) {
-        pane.signedIn();
+      var place = places.get(window);
+      if (place != null) {
+        place.pane().signedIn();
       }
     }))));
   }
