@@ -27,9 +27,6 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import static app.tessilla.i18n.Texts.tr;
-import static javafx.scene.input.KeyCombination.ALT_DOWN;
-import static javafx.scene.input.KeyCombination.CONTROL_DOWN;
-import static javafx.scene.input.KeyCombination.SHIFT_DOWN;
 
 /**
  * What can be done with the selected remote files, besides the basic operations of their pane. What
