@@ -579,7 +579,8 @@ class HostsPaneTest {
     int row = hostRow("dev-1");
     assertEquals("Aggiungi dev-1 ai preferiti", starText(row));
     clickStar(row);
-    assertEquals("Preferiti (1)", rowTexts().getFirst());
+    // Under the favorites, the hosts without a group need a title, or they would look like favorites.
+    assertEquals(List.of("Preferiti (1)", "dev-1", "Senza gruppo (21)", "dev-1"), rowTexts().subList(0, 4));
     assertEquals("Togli dev-1 dai preferiti", starText(hostRow("dev-1")));
     assertEquals(List.of("dev-1"), new HostShortcuts(directory.resolve("recent-hosts.json"),
         directory.resolve("favorite-hosts.json")).favorites(store.hosts())

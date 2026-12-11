@@ -237,6 +237,9 @@ public final class HostsPane extends BorderPane {
       boolean collapsed = !group.isEmpty() && !searching && groups.contains(group);
       if (!group.isEmpty()) {
         rows.add(new GroupRow(group, hosts.size(), collapsed, searching));
+      } else if (!rows.isEmpty()) {
+        // Without a title they would look like more hosts of the section above.
+        rows.add(new SectionRow(tr("hostsPane.ungrouped"), hosts.size(), FontAwesomeSolid.SERVER));
       }
       // A host that cannot be seen must not be in the list: it could be selected, then deleted.
       if (!collapsed) {
