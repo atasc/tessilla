@@ -22,6 +22,13 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import org.kordamp.ikonli.Ikon;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 
 import java.util.*;
 import java.util.function.Consumer;
@@ -43,6 +50,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
    * How far from the corner of a new window is the point where a tab was dropped to open it.
    */
   private static final double NEW_WINDOW_GRIP = 40;
+  private static final Logger LOG = LoggerFactory.getLogger(WorkspaceView.class);
 
   /**
    * Shared by all windows, so panes and tabs keep their IDs when they move. Use on the JavaFX thread only.
@@ -947,13 +955,59 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     }
     var everywhere = item(tr("workspaceView.runOnAll"), this::runOnAllTerminals);
     everywhere.setDisable(textPrompt == null || openTerminals().size() < 2);
+    var save = item(tr("workspaceView.saveOutput"), () -> saveOutput(pane));
+    save.setDisable(fileTools == null);
     menu.getItems().addAll(
         item(tr("workspaceView.newTerminal"), this::newTab),
         everywhere,
+        save,
         new SeparatorMenuItem(),
         item(tr("common.close"), () -> closePane(pane)),
         split);
     return menu;
+  }
+
+  /**
+   * Saves in a file everything the terminal shows, the lines that scrolled away included.
+   */
+  void saveOutput(PaneId pane) {
+    var frame = frames.get(pane);
+    // Read before the dialog: the program can go on writing while the user chooses.
+    var text = frame.terminal().contents();
+    var dialogs = fileTools.dialogs();
+    dialogs.chooseOutputFile(outputFileName(frame.title(), LocalDateTime.now())).ifPresent(file -> {
+      try {
+        Files.writeString(file, output(text));
+      } catch (IOException | RuntimeException e) {
+        LOG.warn("Could not save the output of a terminal to {}", file, e);
+        dialogs.showText(tr("workspaceView.saveOutputFailed"),
+            file + "\n\n" + (e.getMessage() == null ? e.toString() : e.getMessage()));
+      }
+    });
+  }
+
+  /**
+   * The name of the terminal and the time, with no characters that some systems refuse in names.
+   */
+  static String outputFileName(String title, LocalDateTime time) {
+    var name = title.replaceAll("[^\\p{L}\\p{N}._@-]+", "_").replaceAll("^[_.]+|_+$", "");
+    if (name.length() > 60) {
+      name = name.substring(0, 60);
+    }
+    return (name.isEmpty() ? "output" : name) + "-"
+        + time.format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmmss")) + ".txt";
+  }
+
+  /**
+   * The text as a file: without the spaces that fill the lines and the empty rows below the last one.
+   */
+  static String output(String text) {
+    var lines = text.lines().map(String::stripTrailing).toList();
+    int end = lines.size();
+    while (end > 0 && lines.get(end - 1).isEmpty()) {
+      end--;
+    }
+    return end == 0 ? "" : String.join("\n", lines.subList(0, end)) + "\n";
   }
 
   ContextMenu tabMenu(TabId tab) {

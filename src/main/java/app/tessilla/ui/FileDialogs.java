@@ -34,6 +34,13 @@ public interface FileDialogs {
   Optional<Path> chooseSaveFile(String name);
 
   /**
+   * Where to save the text of a terminal. Asks before replacing a file.
+   */
+  default Optional<Path> chooseOutputFile(String name) {
+    return chooseSaveFile(name);
+  }
+
+  /**
    * Changes to the attributes of some files, or empty to give up.
    */
   Optional<AttributeChange> askAttributes(List<RemoteFile> files);

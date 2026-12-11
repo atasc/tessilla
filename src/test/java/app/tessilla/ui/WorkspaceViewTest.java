@@ -25,10 +25,13 @@ import javafx.scene.input.*;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -551,6 +554,44 @@ class WorkspaceViewTest {
     sendLine(panes.get(0), "exit 0");
     assertTrue(Fx.waitUntil(() -> get(() -> view.frame(panes.get(0)).lookup(".session-ended") != null), 15_000));
     assertFocused(panes.get(1));
+  }
+
+  @Test
+  void savesTheOutputOfATerminalToAFile(@TempDir Path directory) throws Exception {
+    var pane = focused();
+    // Without the file tools there is nowhere to ask where to save.
+    assertTrue(Fx.call(() -> item(view.terminalMenu(pane), "Salva l'output in un file…").isDisable()));
+    var answers = new FakeFileDialogs();
+    run(() -> view.setFileTools(new FileTools(answers, app.tessilla.files.PartialFiles.inMemory(),
+        app.tessilla.files.Places.inMemory(), new app.tessilla.files.Scratch(directory.resolve("appunti")),
+        new app.tessilla.files.LocalPrograms("diff", "lp", "lpstat"))));
+    // More lines than the window shows: those that scrolled away are saved too.
+    sendLine(pane, "for i in $(seq 1 200); do echo riga$i; done; echo FI'N'E");
+    assertTrue(Fx.waitUntil(() -> occurrences(pane, "FINE") >= 1, 15_000));
+
+    var file = directory.resolve("output.txt");
+    answers.copy = Optional.of(file);
+    run(() -> item(view.terminalMenu(pane), "Salva l'output in un file…").fire());
+    var saved = Files.readString(file);
+    assertTrue(saved.contains("riga1\n"), saved);
+    assertTrue(saved.contains("riga200\nFINE\n"), saved);
+    assertFalse(saved.lines().anyMatch(line -> line.endsWith(" ")), "spaces at the end of a line");
+    assertTrue(saved.endsWith("\n") && !saved.endsWith("\n\n"), "empty rows at the end");
+
+    // A folder cannot be written as a file: the user is told.
+    answers.copy = Optional.of(directory);
+    run(() -> item(view.terminalMenu(pane), "Salva l'output in un file…").fire());
+    assertEquals(1, answers.shown.size());
+    assertTrue(answers.shown.getFirst().startsWith("Impossibile salvare l'output"), answers.shown.toString());
+  }
+
+  @Test
+  void namesTheFileOfTheOutputAfterTheTerminalAndTheTime() {
+    var time = java.time.LocalDateTime.of(2026, 12, 11, 15, 30, 5);
+    assertEquals("andreat@dev-8-2026-12-11_153005.txt", WorkspaceView.outputFileName("andreat@dev-8: ~", time));
+    assertEquals("output-2026-12-11_153005.txt", WorkspaceView.outputFileName(" ~/ ", time));
+    assertEquals("riga\n\nfine\n", WorkspaceView.output("riga   \n\nfine  \n   \n\n"));
+    assertEquals("", WorkspaceView.output("  \n\n"));
   }
 
   @Test

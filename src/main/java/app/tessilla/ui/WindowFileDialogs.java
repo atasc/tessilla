@@ -94,6 +94,20 @@ public final class WindowFileDialogs implements FileDialogs {
   }
 
   @Override
+  public Optional<Path> chooseOutputFile(String name) {
+    var chooser = new FileChooser();
+    chooser.setTitle(tr("windowFileDialogs.saveOutput"));
+    chooser.setInitialFileName(name);
+    chooser.getExtensionFilters().addAll(
+        new FileChooser.ExtensionFilter(tr("windowFileDialogs.textFiles"), "*.txt", "*.log"),
+        new FileChooser.ExtensionFilter(tr("windowFileDialogs.allFiles"), "*"));
+    lastFolder.last().ifPresent(folder -> chooser.setInitialDirectory(folder.toFile()));
+    var chosen = Optional.ofNullable(chooser.showSaveDialog(owner.get())).map(File::toPath);
+    chosen.ifPresent(lastFolder::rememberFile);
+    return chosen;
+  }
+
+  @Override
   public Optional<AttributeChange> askAttributes(List<RemoteFile> files) {
     var form = new AttributeForm(files);
     var problem = Messages.message(new Label(), Messages.Kind.ERROR);
