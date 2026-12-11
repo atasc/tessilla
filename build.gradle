@@ -223,6 +223,9 @@ tasks.register('ideArguments') {
     group = 'ide'
     description = 'Writes the Java options for editors that do not run Tessilla with Gradle.'
     dependsOn(tasks.named('processResources'))
+    // VS Code takes the built-in plugins from their JARs, not from their classes: without this it
+    // would start them as they were when the JARs were last built.
+    dependsOn(project(':plugins:assistant').tasks.named('jar'))
     def heap = providers.gradleProperty('maxHeap').get()
     def arguments = new RuntimeArguments(configurations.javafx)
     def target = layout.buildDirectory.file('ide/java.args')
