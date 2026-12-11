@@ -13,9 +13,10 @@ import javafx.util.Duration;
 import java.util.Optional;
 
 /**
- * Drags panes and tabs inside the window. It uses plain mouse events, because nothing is ever
- * dragged to another window. Until the drop it changes only hints and the previewed tab, so
- * cancelling has nothing to undo.
+ * Drags panes and tabs inside the window, and out of it: to another window of Tessilla, or to a
+ * new one where the button is released outside them all. It uses plain mouse events, which keep
+ * reaching the node where the drag began also outside the window. Until the drop it changes only
+ * hints and the previewed tab, so cancelling has nothing to undo.
  */
 final class DragGesture {
 
@@ -65,6 +66,22 @@ final class DragGesture {
     void preview(TabId tab);
 
     void drop(Source source, Target target);
+
+    /**
+     * Whether a point of the screen is on this window.
+     */
+    boolean isOnWindow(double screenX, double screenY);
+
+    /**
+     * Shows where the source would go if released at this point outside the window, or removes
+     * the hint when {@code source} is null.
+     */
+    void hintOutside(Source source, double screenX, double screenY);
+
+    /**
+     * Moves the source to the window at this point of the screen, or to a new window there.
+     */
+    void dropOutside(Source source, double screenX, double screenY);
   }
 
   private enum Phase {IDLE, ARMED, DRAGGING, CANCELLED}
@@ -82,6 +99,7 @@ final class DragGesture {
   private double startY;
   private double lastX;
   private double lastY;
+  private boolean outside;
 
   DragGesture(LayoutArea area, TabBar tabBar, Host host) {
     this.area = area;
@@ -114,7 +132,13 @@ final class DragGesture {
         phase = Phase.DRAGGING;
       }
       if (phase == Phase.DRAGGING) {
-        update(event.getSceneX(), event.getSceneY());
+        if (isInside(event)) {
+          enterWindow();
+          update(event.getSceneX(), event.getSceneY());
+        } else {
+          leaveWindow();
+          host.hintOutside(source, event.getScreenX(), event.getScreenY());
+        }
         event.consume();
       }
     });
@@ -122,7 +146,11 @@ final class DragGesture {
       if (event.getButton() != MouseButton.PRIMARY) {
         return;
       }
-      if (phase == Phase.DRAGGING) {
+      if (phase == Phase.DRAGGING && !isInside(event)) {
+        var droppedSource = source;
+        reset();
+        host.dropOutside(droppedSource, event.getScreenX(), event.getScreenY());
+      } else if (phase == Phase.DRAGGING) {
         update(event.getSceneX(), event.getSceneY());
         var droppedSource = source;
         var droppedTarget = target;
@@ -134,6 +162,16 @@ final class DragGesture {
         reset();
       }
     });
+  }
+
+  /**
+   * On the scene, or on the frame of its window.
+   */
+  private boolean isInside(MouseEvent event) {
+    var scene = ((Node) event.getSource()).getScene();
+    return scene != null && event.getSceneX() >= 0 && event.getSceneY() >= 0
+        && event.getSceneX() < scene.getWidth() && event.getSceneY() < scene.getHeight()
+        || host.isOnWindow(event.getScreenX(), event.getScreenY());
   }
 
   /**
@@ -172,6 +210,32 @@ final class DragGesture {
     area.setPreview(null);
     tabBar.clearDropHints();
     host.preview(null);
+    if (outside) {
+      outside = false;
+      host.hintOutside(null, 0, 0);
+    }
+  }
+
+  /**
+   * Outside, nothing in this window is a target, and the tab shown is the selected one again.
+   */
+  private void leaveWindow() {
+    if (!outside) {
+      outside = true;
+      hover.stop();
+      hovered = null;
+      target = null;
+      area.setPreview(null);
+      tabBar.clearDropHints();
+      host.preview(null);
+    }
+  }
+
+  private void enterWindow() {
+    if (outside) {
+      outside = false;
+      host.hintOutside(null, 0, 0);
+    }
   }
 
   private void update(double sceneX, double sceneY) {

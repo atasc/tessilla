@@ -40,6 +40,11 @@ import static app.tessilla.i18n.Texts.tr;
 public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
   /**
+   * How far from the corner of a new window is the point where a tab was dropped to open it.
+   */
+  private static final double NEW_WINDOW_GRIP = 40;
+
+  /**
    * Shared by all windows, so panes and tabs keep their IDs when they move. Use on the JavaFX thread only.
    */
   private static long lastId;
@@ -717,6 +722,96 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     windows.show(target);
   }
 
+  /**
+   * Whether a point of the screen is on this window.
+   */
+  boolean isOnWindow(double screenX, double screenY) {
+    var window = getScene() == null ? null : getScene().getWindow();
+    return window != null && window.isShowing()
+        && !(window instanceof javafx.stage.Stage stage && stage.isIconified())
+        && screenX >= window.getX() && screenX < window.getX() + window.getWidth()
+        && screenY >= window.getY() && screenY < window.getY() + window.getHeight();
+  }
+
+  /**
+   * The other window at a point of the screen.
+   */
+  private Optional<WorkspaceView> windowAt(double screenX, double screenY) {
+    if (windows == null) {
+      return Optional.empty();
+    }
+    return windows.others(this).stream().map(Windows.Destination::workspace)
+        .filter(other -> other.isOnWindow(screenX, screenY))
+        .findFirst();
+  }
+
+  /**
+   * Where a tab from another window goes: the gap under the pointer when it is on the bar of the
+   * tabs, otherwise after the selected tab, as with the menu.
+   */
+  int incomingGap(double screenX, double screenY) {
+    var point = tabBar.screenToLocal(screenX, screenY);
+    if (point != null && tabBar.contains(point)) {
+      return tabBar.gapAt(tabBar.localToScene(point).getX());
+    }
+    var ids = workspace.tabs().stream().map(TabState::id).toList();
+    return workspace.selected().map(id -> ids.indexOf(id) + 1).orElse(ids.size());
+  }
+
+  /**
+   * Shows where a tab dragged from another window would go, or nothing.
+   */
+  void showIncoming(boolean shown, double screenX, double screenY) {
+    if (shown) {
+      tabBar.showGap(incomingGap(screenX, screenY));
+    } else {
+      tabBar.clearDropHints();
+    }
+  }
+
+  /**
+   * Moves a tab that has just arrived to a gap found before it arrived.
+   */
+  private void placeIncoming(TabId tab, int gap) {
+    int from = workspace.tabs().stream().map(TabState::id).toList().indexOf(tab);
+    // The gaps after the new tab have moved one place on.
+    apply(workspace.moveTabToGap(tab, gap > from ? gap + 1 : gap));
+  }
+
+  private void dropOutside(DragGesture.Source source, double screenX, double screenY) {
+    if (windows == null) {
+      return;
+    }
+    Supplier<DetachedTab> detach;
+    Stream<PaneId> panes;
+    switch (source) {
+      case DragGesture.PaneSource(var pane) -> {
+        detach = () -> detachPane(pane);
+        panes = Stream.of(pane);
+      }
+      case DragGesture.TabSource(var tab) -> {
+        detach = () -> detachTab(tab);
+        panes = workspace.tab(tab).root().panes();
+      }
+    }
+    var other = windowAt(screenX, screenY);
+    if (other.isPresent()) {
+      var target = other.get();
+      int gap = target.incomingGap(screenX, screenY);
+      target.showIncoming(false, 0, 0);
+      var detached = detach.get();
+      moveTo(target, () -> detached);
+      target.placeIncoming(detached.tab().id(), gap);
+    } else if (!isOnly(panes)) {
+      // Opened where the button was released, as if the tab had been carried there.
+      var opened = windows.open();
+      moveTo(opened, detach);
+      var window = opened.getScene().getWindow();
+      window.setX(screenX - NEW_WINDOW_GRIP);
+      window.setY(screenY - NEW_WINDOW_GRIP);
+    }
+  }
+
   private Menu windowMenu(Stream<PaneId> panes, Runnable toNewWindow, Supplier<DetachedTab> detach) {
     var menu = new Menu(tr("workspaceView.moveToWindow"));
     var toNew = item(tr("workspaceView.newWindow"), toNewWindow);
@@ -1087,6 +1182,28 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     public void preview(TabId tab) {
       previewed = workspace.selected().equals(Optional.ofNullable(tab)) ? null : tab;
       render();
+    }
+
+    @Override
+    public boolean isOnWindow(double screenX, double screenY) {
+      return WorkspaceView.this.isOnWindow(screenX, screenY);
+    }
+
+    @Override
+    public void hintOutside(DragGesture.Source source, double screenX, double screenY) {
+      if (windows == null) {
+        return;
+      }
+      var target = source == null ? Optional.<WorkspaceView>empty() : windowAt(screenX, screenY);
+      for (var other : windows.others(WorkspaceView.this)) {
+        var view = other.workspace();
+        view.showIncoming(target.isPresent() && target.get() == view, screenX, screenY);
+      }
+    }
+
+    @Override
+    public void dropOutside(DragGesture.Source source, double screenX, double screenY) {
+      WorkspaceView.this.dropOutside(source, screenX, screenY);
     }
 
     @Override

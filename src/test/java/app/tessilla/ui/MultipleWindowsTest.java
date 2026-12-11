@@ -8,10 +8,17 @@ import app.tessilla.terminal.TerminalSession;
 import app.tessilla.testing.Fx;
 import app.tessilla.testing.IsolatedInput;
 import app.tessilla.testing.TestShell;
+import app.tessilla.workspace.TabId;
+import app.tessilla.workspace.TabState;
+import javafx.event.EventType;
+import javafx.geometry.Point2D;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -19,6 +26,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -32,8 +40,11 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named = "DISPLAY", matches = ".+")
 class MultipleWindowsTest implements Windows {
 
-  private record Open(Stage stage, WorkspaceView view) {
+  private record Open(Stage stage, WorkspaceView view, IsolatedInput input) {
   }
+
+  private static final double WINDOW_WIDTH = 600;
+  private static final double WINDOW_GAP = 60;
 
   private final List<LocalTerminal> sessions = new CopyOnWriteArrayList<>();
   private final List<Open> windows = new ArrayList<>();
@@ -71,13 +82,16 @@ class MultipleWindowsTest implements Windows {
   @Override
   public WorkspaceView open() {
     var stage = new Stage();
-    new IsolatedInput(stage);
+    var input = new IsolatedInput(stage);
     var view = new WorkspaceView(this::openShell, Appearance.defaults(), _ -> true, stage::close);
     view.setWindows(this);
-    var window = new Open(stage, view);
+    var window = new Open(stage, view, input);
+    // Side by side, so that a point of the screen is on one window only.
+    stage.setX(WINDOW_GAP + windows.size() * (WINDOW_WIDTH + WINDOW_GAP));
+    stage.setY(WINDOW_GAP);
     windows.add(window);
     stage.setTitle("Tessilla UI test");
-    stage.setScene(new Themes().install(new Scene(view, 900, 600)));
+    stage.setScene(new Themes().install(new Scene(view, WINDOW_WIDTH, 500)));
     stage.setOnHidden(_ -> {
       windows.remove(window);
       view.close();
@@ -208,7 +222,115 @@ class MultipleWindowsTest implements Windows {
     awaitText(second, pane, "ALIVEEND");
   }
 
+  @Test
+  void aTabDroppedOutsideTheWindowsOpensANewOne() throws Exception {
+    run(first::newTab);
+    awaitSessions(2);
+    var tab = Fx.call(() -> first.workspace().tabs().getFirst());
+    var outside = Fx.call(() -> {
+      var window = first.getScene().getWindow();
+      return new Point2D(window.getX() + window.getWidth() + 100, window.getY() + 100);
+    });
+
+    dragTab(first, tab.id(), outside);
+
+    assertEquals(2, windows.size());
+    var second = windows.get(1).view();
+    assertEquals(List.of(tab), Fx.call(() -> second.workspace().tabs()));
+    assertEquals(1, Fx.call(() -> first.workspace().tabs().size()));
+    assertTrue(Fx.call(() -> second.isOnWindow(outside.getX(), outside.getY())), "not opened where dropped");
+    assertEquals(2, sessions.size());
+    type(second, tab.focused(), "echo DROPPED'E'ND");
+    awaitText(second, tab.focused(), "DROPPEDEND");
+
+    // The only tab of a window has nowhere new to go.
+    var last = Fx.call(() -> first.workspace().tabs().getFirst().id());
+    var further = Fx.call(() -> {
+      var window = second.getScene().getWindow();
+      return new Point2D(window.getX() + window.getWidth() + 100, window.getY() + 300);
+    });
+    dragTab(first, last, further);
+    assertEquals(2, windows.size());
+    assertEquals(1, Fx.call(() -> first.workspace().tabs().size()));
+  }
+
+  @Test
+  void aTabDroppedOnAnotherWindowGoesWhereItWasDropped() throws Exception {
+    run(first::newTab);
+    var second = Fx.call(() -> {
+      var view = open();
+      view.newTab();
+      view.newTab();
+      return view;
+    });
+    awaitSessions(4);
+    var tab = Fx.call(() -> first.workspace().tabs().getFirst());
+    var target = Fx.call(() -> second.workspace().tabs().stream().map(TabState::id).toList());
+    // On the right half of the first tab, so in the gap after it.
+    var point = Fx.call(() -> {
+      var header = header(second, target.getFirst());
+      var bounds = header.getLayoutBounds();
+      return header.localToScreen(bounds.getWidth() * 0.8, bounds.getHeight() / 2);
+    });
+
+    var header = Fx.call(() -> header(first, tab.id()));
+    var start = Fx.call(() -> center(header));
+    mouse(first, header, MouseEvent.MOUSE_PRESSED, start);
+    mouse(first, header, MouseEvent.MOUSE_DRAGGED, start.add(10, 10));
+    mouse(first, header, MouseEvent.MOUSE_DRAGGED, point);
+    assertTrue(Fx.call(() -> header(second, target.getFirst()).getPseudoClassStates().stream()
+        .anyMatch(state -> state.getPseudoClassName().equals("gap-after"))
+        || header(second, target.get(1)).getPseudoClassStates().stream()
+        .anyMatch(state -> state.getPseudoClassName().equals("gap-before"))), "no hint where it goes");
+    mouse(first, header, MouseEvent.MOUSE_RELEASED, point);
+
+    assertEquals(2, windows.size());
+    assertEquals(List.of(target.getFirst(), tab.id(), target.get(1)),
+        Fx.call(() -> second.workspace().tabs().stream().map(TabState::id).toList()));
+    assertEquals(Optional.of(tab.id()), Fx.call(() -> second.workspace().selected()));
+    assertEquals(1, Fx.call(() -> first.workspace().tabs().size()));
+    assertFalse(Fx.call(() -> second.tabBar().lookupAll(".tab-header").stream()
+        .anyMatch(node -> !node.getPseudoClassStates().stream()
+            .filter(state -> state.getPseudoClassName().startsWith("gap")).toList().isEmpty())), "hint left");
+    type(second, tab.focused(), "echo MOVED'E'ND");
+    awaitText(second, tab.focused(), "MOVEDEND");
+  }
+
   // --- Helpers ---
+
+  private static Node header(WorkspaceView view, TabId tab) {
+    return view.tabBar().lookupAll(".tab-header").stream()
+        .filter(node -> ((TabBar.Header) node).tabId().equals(tab)).findFirst().orElseThrow();
+  }
+
+  private static Point2D center(Node node) {
+    var bounds = node.getLayoutBounds();
+    return node.localToScreen(bounds.getCenterX(), bounds.getCenterY());
+  }
+
+  private void dragTab(WorkspaceView view, TabId tab, Point2D screen) throws Exception {
+    var header = Fx.call(() -> header(view, tab));
+    var start = Fx.call(() -> center(header));
+    mouse(view, header, MouseEvent.MOUSE_PRESSED, start);
+    mouse(view, header, MouseEvent.MOUSE_DRAGGED, start.add(10, 10));
+    mouse(view, header, MouseEvent.MOUSE_DRAGGED, screen);
+    mouse(view, header, MouseEvent.MOUSE_RELEASED, screen);
+  }
+
+  /**
+   * Sends a mouse event at a point of the screen, as the window where the drag began gets it.
+   */
+  private void mouse(WorkspaceView view, Node node, EventType<MouseEvent> type, Point2D screen) throws Exception {
+    run(() -> {
+      var scene = view.getScene();
+      double sceneX = screen.getX() - scene.getWindow().getX() - scene.getX();
+      double sceneY = screen.getY() - scene.getWindow().getY() - scene.getY();
+      boolean down = type != MouseEvent.MOUSE_RELEASED;
+      var input = windows.stream().filter(window -> window.view() == view).findFirst().orElseThrow().input();
+      input.send(node, new MouseEvent(type, sceneX, sceneY, screen.getX(), screen.getY(), MouseButton.PRIMARY,
+          1, false, false, false, false, down, false, false, false, false, false, null));
+    });
+  }
 
   private TerminalSession openShell(int columns, int rows, Object prompts) throws IOException {
     var session = LocalTerminal.open(TestShell.COMMAND, columns, rows);
