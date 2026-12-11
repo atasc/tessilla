@@ -67,6 +67,12 @@ be imported from `~/.ssh/config` and from [Tabby](https://github.com/Eugeny/tabb
 and permissions, compare and synchronize folders, browse both sides together, open files in your own
 editor and follow everything in the operation log.
 
+**Amazon S3.** The **☁** button beside the tabs opens the buckets of an account in a tab, beside the
+local files, with the same transfers, editors and log as the files of a host. It works with Amazon S3
+and with services compatible with it, such as MinIO. Accounts are added in **Settings → Amazon S3**,
+with the name of a profile of the AWS CLI or with keys, which are saved in a file that only you can
+read.
+
 **Vault.** Passwords and passphrases are encrypted with AES-256-GCM, with a key derived from a master
 password with Argon2id. The vault locks by hand, after a while without using Tessilla and when Tessilla
 closes; it can also be unlocked with a fingerprint. Settings, hosts and the vault are exported in one
@@ -153,7 +159,7 @@ is made for Ubuntu 24.04 and Linux Mint 22; M5 in the plan lists what is still o
 covers, the shortcuts and what is still open. It is written in Italian.
 
 [`docs/PLUGIN.md`](docs/PLUGIN.md) explains how to write a plugin, which adds commands, buttons, side
-panels, tabs and settings pages; [`examples/hello`](examples/hello) is a minimal one. Plugins are
+panels, tabs, settings pages and files of other services; [`examples/hello`](examples/hello) is a minimal one. Plugins are
 managed in **Settings → Plugins**.
 
 ## Contributing

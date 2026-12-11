@@ -88,6 +88,10 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
    * Not null if the files must open with the session.
    */
   private FileTools filesWhenReady;
+  /**
+   * For a session that only has files: shows them again when a new session opens.
+   */
+  private FileTools filesAlways;
   private Runnable onCloseRequest;
   private Consumer<ContextMenuEvent> onMenuRequest = _ -> {
   };
@@ -550,11 +554,16 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
   public void toggleFiles(FileTools tools) {
     if (files == null) {
       run.files().ifPresent(source -> {
+        // Without a terminal, closing the files closes the pane.
         files = new FilesPane(source, tools, fileLog, factory.key(), run.view.currentDirectoryProperty(),
-            this::insert, this::setFilesWide, () -> toggleFiles(tools));
+            this::insert, this::setFilesWide, factory.filesOnly() ? () -> onCloseRequest.run() : () -> toggleFiles(tools),
+            !factory.filesOnly());
         files.prefWidthProperty().bind(widthProperty().multiply(SIDE_WIDTH));
         setRight(files);
       });
+    } else if (factory.filesOnly()) {
+      // Behind them there is nothing to show.
+      files.focusFiles();
     } else if (files.confirmClose()) {
       hideFiles();
       requestFocus();
@@ -566,7 +575,9 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
    * them. Asks before it interrupts a transfer.
    */
   void toggleFileManager(FileTools tools) {
-    if (files == null) {
+    if (factory.filesOnly() && files != null) {
+      files.focusFiles();
+    } else if (files == null) {
       toggleFiles(tools);
       setFilesWide(true);
     } else if (files.isWide()) {
@@ -580,6 +591,9 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
    * Shows the local and the remote files as soon as the session is open.
    */
   void showFileManagerWhenReady(FileTools tools) {
+    if (factory.filesOnly()) {
+      filesAlways = tools;
+    }
     if (hasFiles()) {
       if (files == null || !files.isWide()) {
         toggleFileManager(tools);
@@ -590,6 +604,9 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
   }
 
   private void openRequestedFiles(Run source) {
+    if (!closed && source == run && filesWhenReady == null && filesAlways != null) {
+      filesWhenReady = filesAlways;
+    }
     if (!closed && source == run && filesWhenReady != null) {
       var tools = filesWhenReady;
       filesWhenReady = null;
@@ -598,7 +615,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
   }
 
   private void setFilesWide(boolean wide) {
-    if (files == null || files.isWide() == wide) {
+    if (files == null || files.isWide() == wide || !wide && factory.filesOnly()) {
       return;
     }
     boolean hadFocus = Focus.isInside(this);

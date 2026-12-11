@@ -140,12 +140,15 @@ final class FileCopier {
       if (!existing.get().regular()) {
         throw new FilesException(tr("fileCopier.cannotReplace", RemoteFile.visible(target)));
       }
-      if (!remote.canReplace()) {
+      if (!remote.canReplace() && !remote.storesWhole()) {
         throw new FilesException(tr("fileCopier.unsafeReplace", RemoteFile.visible(target)));
       }
       // Replace the file a link points to, not the link, and keep its permissions.
       target = existing.get().link() ? remote.resolve(target) : target;
       permissions = existing.get().permissions();
+    }
+    if (remote.storesWhole()) {
+      return store(remote, transfer, progress, step, original, existing.isPresent());
     }
     var claim = partials.claim(new PartialFiles.Key(source.id(), Direction.UPLOAD, step.source().toString(),
         original.size(), original.modified().toEpochMilli(), target));
@@ -196,6 +199,31 @@ final class FileCopier {
       giveUp(remote, transfer, partial, created, e);
       throw e;
     }
+  }
+
+  /**
+   * Writes the file whole, where it goes: there is nothing to continue, and nothing incomplete is left
+   * if it fails.
+   */
+  private static boolean store(RemoteFiles remote, Transfer transfer, FileProgress progress, Upload step,
+                               LocalFile original, boolean replaces) throws IOException {
+    var name = step.source().getFileName().toString();
+    try (var input = openLocal(step.source(), 0);
+         var output = remote.store(step.target(), original.size())) {
+      long copied = copy(input, output, transfer, progress);
+      var now = LocalFiles.find(step.source());
+      if (copied != original.size() || now.isEmpty() || now.get().size() != original.size()
+          || !now.get().modified().equals(original.modified())) {
+        throw new Changed(name);
+      }
+      transfer.checkRunning();
+      // Almost certainly still the file that was found before a transfer that can take hours.
+      if (replaces && !step.expected().allows(remote.find(step.target()))) {
+        throw new Changed(name);
+      }
+      output.commit();
+    }
+    return true;
   }
 
   /**

@@ -1,6 +1,7 @@
 package app.tessilla.assistant;
 
 import app.tessilla.plugin.api.AppWindow;
+import app.tessilla.plugin.api.FileStore;
 import app.tessilla.plugin.api.Program;
 import app.tessilla.plugin.api.Registration;
 import app.tessilla.testing.Fx;
@@ -146,6 +147,11 @@ class PanelPlaceTest {
 
     @Override
     public Tab openTab(Program program) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Tab openFiles(FileStore store) {
       throw new UnsupportedOperationException();
     }
 

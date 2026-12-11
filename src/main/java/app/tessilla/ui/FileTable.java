@@ -46,6 +46,8 @@ final class FileTable<T extends FileEntry> extends TableView<FileTable.Row<T>> {
   private final TableColumn<Row<T>, Row<T>> owner;
   private final Consumer<T> onActivate;
   private final Runnable onUp;
+  private boolean detailed;
+  private boolean withPermissions = true;
   private final IntegerBinding selectedCount = Bindings.createIntegerBinding(
       () -> selected().size(), getSelectionModel().getSelectedItems());
 
@@ -66,7 +68,8 @@ final class FileTable<T extends FileEntry> extends TableView<FileTable.Row<T>> {
     addColumn(tr("fileTable.size"), 100, Comparator.comparingLong(FileEntry::size), file ->
         file.regular() ? TransferRow.size(file.size()) : "");
     addColumn(tr("fileTable.modified"), 130, Comparator.comparing(FileEntry::modified),
-        file -> DATE.format(file.modified()));
+        // Some files have no time, like the folders of an object storage.
+        file -> file.modified().equals(java.time.Instant.EPOCH) ? "" : DATE.format(file.modified()));
     permissions = addColumn(tr("fileTable.permissions"), 105, Comparator.comparingInt(FileEntry::permissions),
         file -> permissions(file.permissions()));
     owner = addColumn(tr("fileTable.owner"), 105, Comparator.comparing(FileEntry::owner),
@@ -97,8 +100,17 @@ final class FileTable<T extends FileEntry> extends TableView<FileTable.Row<T>> {
    * Shows or hides the columns that need more space.
    */
   void setDetailed(boolean detailed) {
-    permissions.setVisible(detailed);
-    owner.setVisible(detailed);
+    this.detailed = detailed;
+    permissions.setVisible(detailed && withPermissions);
+    owner.setVisible(detailed && withPermissions);
+  }
+
+  /**
+   * Hides the permissions and the owners of files that have none.
+   */
+  void setPermissionsShown(boolean shown) {
+    withPermissions = shown;
+    setDetailed(detailed);
   }
 
   /**

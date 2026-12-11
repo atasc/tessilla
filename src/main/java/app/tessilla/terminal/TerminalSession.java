@@ -79,5 +79,13 @@ public interface TerminalSession extends Terminal {
     default boolean reconnects() {
       return false;
     }
+
+    /**
+     * Whether these sessions have no terminal, only {@link TerminalSession#files}: their pane shows
+     * the files alone, beside the local ones.
+     */
+    default boolean filesOnly() {
+      return false;
+    }
   }
 }

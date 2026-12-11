@@ -173,6 +173,36 @@ public interface RemoteFiles extends AutoCloseable {
    */
   void publishOver(String temporary, String target) throws IOException;
 
+  /**
+   * Whether files are written whole with {@link #store}, instead of with a temporary name that is
+   * then moved. Such stores cannot continue a file, nor move one cheaply, but never show an incomplete one.
+   */
+  default boolean storesWhole() {
+    return false;
+  }
+
+  /**
+   * Writes a file whole, replacing the one in its place. It appears only with {@link Stored#commit}.
+   * Only for the stores that {@link #storesWhole}. Unlike the other streams, it lets the channel be used
+   * while it is open.
+   *
+   * @param size exact number of bytes that will be written
+   */
+  default Stored store(String path, long size) throws IOException {
+    throw new FilesException(tr("remoteFiles.cannotStore"));
+  }
+
+  /**
+   * The contents of a file written by {@link #store}.
+   */
+  abstract class Stored extends OutputStream {
+
+    /**
+     * Called once every byte was written: the file takes its place. Closing without it changes nothing.
+     */
+    public abstract void commit() throws IOException;
+  }
+
   boolean isOpen();
 
   @Override

@@ -4,5 +4,7 @@ rootProject.name = 'tessilla'
 include 'plugin-api'
 // The panel of Claude, the first plugin, which comes with Tessilla.
 include 'plugins:assistant'
+// The files of Amazon S3 and of the services compatible with it.
+include 'plugins:s3'
 // A minimal plugin for those who write one: built with the rest, so that it keeps working.
 include 'examples:hello'

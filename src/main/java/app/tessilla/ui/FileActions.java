@@ -27,6 +27,9 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import static app.tessilla.i18n.Texts.tr;
+import static javafx.scene.input.KeyCombination.ALT_DOWN;
+import static javafx.scene.input.KeyCombination.CONTROL_DOWN;
+import static javafx.scene.input.KeyCombination.SHIFT_DOWN;
 
 /**
  * What can be done with the selected remote files, besides the basic operations of their pane. What
@@ -91,7 +94,7 @@ final class FileActions {
 
   MenuItem duplicateItem() {
     return item(tr("fileActions.duplicateMenu"), "files-menu-duplicate", this::duplicate,
-        files -> !files.isEmpty(), KeyCode.F5, SHIFT_DOWN);
+        withShell(files -> !files.isEmpty()), KeyCode.F5, SHIFT_DOWN);
   }
 
   MenuItem moveItem() {
@@ -114,17 +117,17 @@ final class FileActions {
     var menu = new Menu(tr("fileActions.commandsMenu"));
     menu.setId("files-menu-commands");
     menu.getItems().addAll(
-        item(tr("fileActions.touchMenu"), "files-menu-touch", this::touch, some),
-        item(tr("fileActions.compressMenu"), "files-menu-compress", this::compress, some),
+        item(tr("fileActions.touchMenu"), "files-menu-touch", this::touch, withShell(some)),
+        item(tr("fileActions.compressMenu"), "files-menu-compress", this::compress, withShell(some)),
         item(tr("fileActions.extractMenu"), "files-menu-extract", this::extract,
-            FileActions::allRegular),
-        item(tr("fileActions.searchMenu"), "files-menu-search", this::search, some),
+            withShell(FileActions::allRegular)),
+        item(tr("fileActions.searchMenu"), "files-menu-search", this::search, withShell(some)),
         item(tr("fileActions.printMenu"), "files-menu-print", this::print, FileActions::allRegular),
         new SeparatorMenuItem(),
         item(tr("fileActions.compareMenu"), "files-menu-compare", this::compare,
             _ -> pair().isPresent(), KeyCode.C, CONTROL_DOWN, ALT_DOWN, SHIFT_DOWN),
         item(tr("fileActions.checksumMenu"), "files-menu-checksum", this::verifyChecksum,
-            _ -> pair().isPresent()),
+            withShell(_ -> pair().isPresent())),
         item(tr("fileActions.renameMenu"), "files-menu-rename-all", this::renameAll, some),
         item(tr("fileActions.webUrlsMenu"), "files-menu-http", this::showWebUrls, some));
     return menu;
@@ -191,6 +194,13 @@ final class FileActions {
     item.setOnAction(_ -> action.run());
     conditions.put(item, condition);
     return item;
+  }
+
+  /**
+   * Only where the server can run commands.
+   */
+  private Predicate<List<RemoteFile>> withShell(Predicate<List<RemoteFile>> condition) {
+    return files -> source.hasCommands() && condition.test(files);
   }
 
   private static boolean allRegular(List<RemoteFile> files) {

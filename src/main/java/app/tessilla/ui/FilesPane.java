@@ -162,6 +162,14 @@ final class FilesPane extends VBox implements AutoCloseable {
    */
   FilesPane(FileSource source, FileTools tools, OperationLog log, String host, ObservableValue<String> terminalFolder,
             Predicate<String> onInsert, Consumer<Boolean> onWide, Runnable onClose) {
+    this(source, tools, log, host, terminalFolder, onInsert, onWide, onClose, true);
+  }
+
+  /**
+   * @param withTerminal whether there is a terminal to show in place of the local files, or to type in
+   */
+  FilesPane(FileSource source, FileTools tools, OperationLog log, String host, ObservableValue<String> terminalFolder,
+            Predicate<String> onInsert, Consumer<Boolean> onWide, Runnable onClose, boolean withTerminal) {
     this.source = source;
     this.tools = tools;
     this.host = host;
@@ -209,6 +217,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     var here = Icons.button(FontAwesomeSolid.LOCATION_ARROW, "files-here", tr("filesPane.terminalFolder"),
         () -> terminalPath(terminalFolder.getValue()).ifPresent(this::open));
     here.disableProperty().bind(terminalFolder.map(text -> terminalPath(text).isEmpty()).orElse(true));
+    showWhen(here, new SimpleBooleanProperty(withTerminal));
     var favorites = new PlacesButton("files-places", new PlacesButton.Store() {
       @Override
       public Favorites load() throws IOException {
@@ -247,6 +256,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     showWhen(copy, wide);
     List.of(download, upload, uploadFolder).forEach(button -> showWhen(button, wide.not()));
     var layout = Icons.button(FontAwesomeSolid.COLUMNS, "files-wide", "", () -> onWide.accept(!wide.get()));
+    showWhen(layout, new SimpleBooleanProperty(withTerminal));
     wide.subscribe(now -> {
       layout.setGraphic(Icons.icon(now ? FontAwesomeSolid.TERMINAL : FontAwesomeSolid.COLUMNS));
       layout.setAccessibleText(now ? tr("filesPane.showTerminal") : tr("filesPane.twoPanes"));
@@ -264,6 +274,7 @@ final class FilesPane extends VBox implements AutoCloseable {
         .map(IconSlot::new).forEach(actions.getChildren()::add);
 
     createTable();
+    table.setPermissionsShown(source.hasPermissions());
     VBox.setVgrow(table, Priority.ALWAYS);
 
     message.setId("files-message");
@@ -851,7 +862,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     var one = table.selectedOne();
     open.setDisable(one.filter(RemoteFile::folder).isEmpty());
     edit.setDisable(one.filter(RemoteFile::regular).isEmpty());
-    attributes.setDisable(table.selected().isEmpty()
+    attributes.setDisable(!source.hasPermissions() || table.selected().isEmpty()
         || table.selected().stream().anyMatch(RemoteFile::link));
     rename.setDisable(one.isEmpty());
     download.setDisable(table.selected().isEmpty());
@@ -924,7 +935,7 @@ final class FilesPane extends VBox implements AutoCloseable {
 
   private void changeAttributes() {
     var chosen = table.selected();
-    if (chosen.isEmpty()) {
+    if (chosen.isEmpty() || !source.hasPermissions()) {
       return;
     }
     if (chosen.stream().anyMatch(RemoteFile::link)) {

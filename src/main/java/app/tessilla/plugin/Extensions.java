@@ -1,12 +1,14 @@
 package app.tessilla.plugin;
 
 import app.tessilla.plugin.api.AppWindow;
+import app.tessilla.plugin.api.FileStore;
 import app.tessilla.plugin.api.Program;
 import app.tessilla.settings.Command;
 import javafx.scene.Node;
 
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -34,6 +36,10 @@ public final class Extensions {
    */
   private final Map<Command, String> buttons = new LinkedHashMap<>();
   private final Map<String, Supplier<Program>> restorers = new LinkedHashMap<>();
+  /**
+   * By the prefix of their keys.
+   */
+  private final Map<String, Function<String, FileStore>> storeRestorers = new LinkedHashMap<>();
   private final List<Page> pages = new ArrayList<>();
 
   /**
@@ -55,6 +61,14 @@ public final class Extensions {
    */
   public Optional<Supplier<Program>> restorer(String key) {
     return Optional.ofNullable(restorers.get(key));
+  }
+
+  /**
+   * What creates again the store of a saved tab, if a plugin knows the start of its key.
+   */
+  public Optional<Function<String, FileStore>> storeRestorer(String key) {
+    return storeRestorers.entrySet().stream().filter(entry -> key.startsWith(entry.getKey()))
+        .map(Map.Entry::getValue).findFirst();
   }
 
   public List<Page> pages() {
@@ -91,6 +105,17 @@ public final class Extensions {
 
   void removeRestorer(String key) {
     restorers.remove(key);
+  }
+
+  void addStoreRestorer(String prefix, Function<String, FileStore> store) {
+    if (storeRestorers.keySet().stream().anyMatch(other -> other.startsWith(prefix) || prefix.startsWith(other))) {
+      throw new IllegalArgumentException("Another plugin brings back the tabs with the keys that start with " + prefix);
+    }
+    storeRestorers.put(prefix, store);
+  }
+
+  void removeStoreRestorer(String prefix) {
+    storeRestorers.remove(prefix);
   }
 
   void add(Page page) {

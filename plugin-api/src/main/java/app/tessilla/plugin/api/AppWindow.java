@@ -35,6 +35,13 @@ public interface AppWindow {
   Tab openTab(Program program);
 
   /**
+   * Opens a tab with the files of a store beside the local ones, selects it and gives it the keyboard.
+   *
+   * @since 1.1
+   */
+  Tab openFiles(FileStore store);
+
+  /**
    * Runs when the window closes, on the JavaFX thread.
    */
   Registration onClose(Runnable action);

@@ -1,7 +1,9 @@
 package app.tessilla;
 
 import app.tessilla.plugin.ProgramSessions;
+import app.tessilla.plugin.StoreSessions;
 import app.tessilla.plugin.api.AppWindow;
+import app.tessilla.plugin.api.FileStore;
 import app.tessilla.plugin.api.Program;
 import app.tessilla.plugin.api.Registration;
 import app.tessilla.ui.WorkspaceView;
@@ -54,6 +56,13 @@ final class PluginWindow implements AppWindow {
   public Tab openTab(Program program) {
     var tab = workspace.openTab(ProgramSessions.of(program));
     // Opened from a button of the plugin, often in the side panel: what the user types goes to the program.
+    workspace.focusTab(tab);
+    return () -> workspace.dropTab(tab);
+  }
+
+  @Override
+  public Tab openFiles(FileStore store) {
+    var tab = workspace.openTab(StoreSessions.of(store));
     workspace.focusTab(tab);
     return () -> workspace.dropTab(tab);
   }

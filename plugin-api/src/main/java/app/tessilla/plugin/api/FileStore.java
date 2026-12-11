@@ -1,0 +1,43 @@
+package app.tessilla.plugin.api;
+
+import java.io.IOException;
+
+/**
+ * Files kept by a service that is not a host with a terminal, such as the buckets of an object storage.
+ * Tessilla shows them in a tab of their own, beside the local files, with the same list, transfers,
+ * editors and history of the operations as the files of a host. {@link AppWindow#openFiles} opens one.
+ *
+ * @since 1.1
+ */
+public interface FileStore {
+
+  /**
+   * Opens a connection, independent of the others. Tessilla calls it on a background thread, so it may
+   * block, and opens more than one at a time for the transfers.
+   */
+  FileConnection open() throws IOException;
+
+  /**
+   * Title of the tab.
+   */
+  default String title() {
+    return "";
+  }
+
+  /**
+   * Text, without secrets, from which the plugin can create the store again after a restart, see
+   * {@link Sessions#restoreFiles}. It also keeps the favorite folders apart. With an empty string the
+   * tab is not saved.
+   */
+  default String key() {
+    return "";
+  }
+
+  /**
+   * Tells apart the account and the place of the files, so that incomplete downloads of different
+   * stores are never mixed. With an empty string they are not kept after a transfer ends.
+   */
+  default String id() {
+    return "";
+  }
+}

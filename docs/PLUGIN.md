@@ -1,9 +1,9 @@
 # Writing a plugin for Tessilla
 
-A plugin adds commands, buttons beside the tabs, side panels, tabs that run a program and pages of the
-settings. The panel of Claude is itself a plugin that comes with Tessilla
-([`plugins/assistant`](../plugins/assistant)), and [`examples/hello`](../examples/hello) is a minimal one
-to start from.
+A plugin adds commands, buttons beside the tabs, side panels, tabs that run a program, tabs with the
+files of other services and pages of the settings. The panel of Claude is itself a plugin that comes
+with Tessilla ([`plugins/assistant`](../plugins/assistant)), and so are the files of Amazon S3
+([`plugins/s3`](../plugins/s3)); [`examples/hello`](../examples/hello) is a minimal one to start from.
 
 > **A plugin has the same permissions as Tessilla.** It runs in the same process, without any
 > sandbox: it can read the unlocked vault, the files of the user and every session. Tessilla says so
@@ -119,7 +119,7 @@ public final class HelloPlugin implements TessillaPlugin {
 | `toolbar()` | A button beside the tabs of every window, for a command |
 | `sessions()` | Bringing back the tabs of the plugin after a restart |
 | `settings()` | Pages of the settings window, after those of Tessilla |
-| `windows()` | The main windows: side panel, tabs that run a program, the title of the focused terminal |
+| `windows()` | The main windows: side panel, tabs that run a program or show files, the title of the focused terminal |
 | `dialogs()` | Questions and errors that look like those of Tessilla, and its theme for your own windows |
 | `assistants()` | The MCP server of Tessilla, for plugins that start assistants |
 
@@ -147,6 +147,29 @@ executable or ask the store for a file. If the program returns a `key()`, Tessil
 after a restart, asks the supplier registered with `sessions().restore(key, …)` for the program again.
 Start the key with the id of the plugin. While the plugin is disabled, its saved tabs keep their place
 and say why they are empty.
+
+### Files of other services
+
+Since version 1.1 of the API, `AppWindow.openFiles(store)` opens a tab with the files of a `FileStore`,
+such as the buckets of an object storage, beside the local files. Tessilla brings everything else, as
+for the files of a host: the list, the transfers with their queue, pause and cancel, the editors, the
+comparison of folders and the history of the operations. The plugin only reaches the service:
+
+| `FileConnection` | What it does |
+|---|---|
+| `home()` | The folder shown first |
+| `list(folder)`, `find(path)` | Files and folders, as `FileItem`; paths are absolute, with `/` |
+| `makeFolder(path)` | Makes an empty folder |
+| `read(path, offset)` | Reads a file from a position, which lets downloads continue after a pause |
+| `write(path, size)` | Writes a file whole: it takes its place only with `Upload.commit()`, so a cancelled transfer leaves nothing behind |
+| `move(item, target)`, `delete(item)` | Also for folders with their contents |
+
+`FileStore.open()` is called on a background thread, once for the list and once for each transfer
+running at the same time; closing a connection from another thread must make a waiting method fail,
+because that is how Tessilla cancels. A message of an `IOException` is shown as it is. The files of a
+store have no permissions, owners or links, and commands cannot run on them: Tessilla hides what needs
+them. If `FileStore.key()` is not empty, the tab is saved, and `sessions().restoreFiles(prefix, …)`
+creates the store again from it after a restart.
 
 ### Settings and files
 

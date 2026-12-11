@@ -589,6 +589,16 @@ public final class TessillaApp extends Application {
     if (program.isPresent()) {
       return ProgramSessions.of(program.get().get());
     }
+    var store = plugins.extensions().storeRestorer(key);
+    if (store.isPresent()) {
+      try {
+        return StoreSessions.of(store.get().apply(key));
+      } catch (RuntimeException e) {
+        LOG.warn("A plugin could not open the files of a saved tab again", e);
+        return StoreSessions.unavailable(key, e.getMessage() == null ? tr("plugins.sessionUnavailable")
+            : e.getMessage());
+      }
+    }
     try {
       return sessions.restore(key);
     } catch (IllegalArgumentException e) {

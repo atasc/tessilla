@@ -23,6 +23,20 @@ public interface FileSource {
   }
 
   /**
+   * Whether {@link #openShell} can run commands, as it can on every host reached with SSH.
+   */
+  default boolean hasCommands() {
+    return true;
+  }
+
+  /**
+   * Whether the files have Unix permissions and owners that can be changed.
+   */
+  default boolean hasPermissions() {
+    return true;
+  }
+
+  /**
    * Start of the URLs of the files, without secrets, or an empty string if there are none.
    */
   default String url() {

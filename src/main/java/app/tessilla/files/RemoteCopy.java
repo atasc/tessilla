@@ -28,7 +28,7 @@ public final class RemoteCopy {
    * Reads a file. Fails if it could not be saved safely later, or if it is larger than {@code maxBytes}.
    */
   public static RemoteCopy load(RemoteFiles remote, RemoteFile file, int maxBytes) throws IOException {
-    if (!remote.canReplace()) {
+    if (!remote.canReplace() && !remote.storesWhole()) {
       throw new FilesException(tr("remoteText.unsafeReplace"));
     }
     var found = remote.find(file.path()).filter(RemoteFile::regular)
@@ -84,6 +84,13 @@ public final class RemoteCopy {
       throw new FilesException(tr("remoteText.somethingElse", RemoteFile.visible(path)));
     }
     int wanted = found.map(RemoteFile::permissions).orElse(permissions);
+    if (remote.storesWhole()) {
+      try (var output = remote.store(path, changed.length)) {
+        output.write(changed);
+        output.commit();
+      }
+      return Optional.of(new RemoteCopy(path, wanted, changed.clone(), maxBytes));
+    }
     var temporary = RemoteFiles.join(RemoteFiles.parentOf(path), PartialFiles.newName());
     try {
       try (var output = remote.create(temporary, changed.length)) {

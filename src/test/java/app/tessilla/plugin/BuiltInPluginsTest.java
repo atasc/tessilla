@@ -58,6 +58,35 @@ class BuiltInPluginsTest {
   }
 
   @Test
+  void theFilesOfAmazonS3AreAPlugin() throws Exception {
+    var config = java.nio.file.Files.createDirectories(folder.resolve("config").resolve("s3"));
+    java.nio.file.Files.writeString(config.resolve("accounts.json"), """
+        {"version": 1, "accounts": [{"id": "uno", "name": "Lavoro", "profile": "default"}]}
+        """);
+    host = new PluginHost(new PluginLoader(BuiltInPluginsTest.class.getClassLoader(), List.of()), Set.of(),
+        false, ClassVersions.current(), new Services(),
+        id -> new Folders(folder.resolve("config").resolve(id), folder.resolve("state").resolve(id),
+            folder.resolve("cache").resolve(id)));
+    host.start();
+    var s3 = host.plugins().stream().filter(status -> status.id().equals("s3")).findFirst().orElseThrow();
+    assertEquals(State.ACTIVE, s3.state(), s3.problem());
+    assertTrue(s3.builtIn());
+    assertEquals("Amazon S3", s3.name());
+
+    var open = Command.find("s3.open").orElseThrow();
+    assertEquals("Apri i file di Amazon S3", open.label());
+    assertEquals("☁", host.extensions().button(open).orElseThrow());
+    var restorer = host.extensions().storeRestorer("s3:uno").orElseThrow();
+    var store = restorer.apply("s3:uno");
+    assertEquals("Lavoro", store.title());
+    assertEquals("s3:uno", store.key());
+    var missing = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+        () -> restorer.apply("s3:due"));
+    assertTrue(missing.getMessage().contains("non esiste più"), missing.getMessage());
+    assertTrue(host.extensions().storeRestorer("claude").isEmpty());
+  }
+
+  @Test
   void withoutItTessillaHasNoCommandForClaude() {
     host = new PluginHost(new PluginLoader(BuiltInPluginsTest.class.getClassLoader(), List.of()),
         Set.of("assistant"), false, ClassVersions.current(), new Services(), TestPlugins::noStore);

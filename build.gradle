@@ -64,8 +64,10 @@ dependencies {
     implementation project(':plugin-api')
     // Built-in plugins: on the class path, but the code of Tessilla cannot use them.
     runtimeOnly project(':plugins:assistant')
+    runtimeOnly project(':plugins:s3')
     // Their tests are here, with the helpers and the virtual screen of the others.
     testImplementation project(':plugins:assistant')
+    testImplementation project(':plugins:s3')
     implementation "io.github.vlaaad:ghosttyfx-core:$ghosttyfxVersion"
     implementation "io.github.vlaaad:ghosttyfx-$ghosttyPlatform:$ghosttyfxVersion"
     implementation "org.jetbrains.pty4j:pty4j:$pty4jVersion"
@@ -226,6 +228,7 @@ tasks.register('ideArguments') {
     // VS Code takes the built-in plugins from their JARs, not from their classes: without this it
     // would start them as they were when the JARs were last built.
     dependsOn(project(':plugins:assistant').tasks.named('jar'))
+    dependsOn(project(':plugins:s3').tasks.named('jar'))
     def heap = providers.gradleProperty('maxHeap').get()
     def arguments = new RuntimeArguments(configurations.javafx)
     def target = layout.buildDirectory.file('ide/java.args')

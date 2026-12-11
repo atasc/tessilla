@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * What one plugin receives from Tessilla. It keeps what the plugin registers, to take it away if the
@@ -86,15 +88,31 @@ final class HostContext implements PluginContext {
 
   @Override
   public Sessions sessions() {
-    return (key, program) -> {
-      Objects.requireNonNull(program);
-      if (key == null || key.isBlank()) {
-        throw new IllegalArgumentException("A key cannot be empty");
+    return new Sessions() {
+      @Override
+      public Registration restore(String key, Supplier<Program> program) {
+        Objects.requireNonNull(program);
+        checkKey(key);
+        checkStarting();
+        extensions.addRestorer(key, program);
+        return remember(() -> extensions.removeRestorer(key));
       }
-      checkStarting();
-      extensions.addRestorer(key, program);
-      return remember(() -> extensions.removeRestorer(key));
+
+      @Override
+      public Registration restoreFiles(String prefix, Function<String, FileStore> store) {
+        Objects.requireNonNull(store);
+        checkKey(prefix);
+        checkStarting();
+        extensions.addStoreRestorer(prefix, store);
+        return remember(() -> extensions.removeStoreRestorer(prefix));
+      }
     };
+  }
+
+  private static void checkKey(String key) {
+    if (key == null || key.isBlank()) {
+      throw new IllegalArgumentException("A key cannot be empty");
+    }
   }
 
   @Override
