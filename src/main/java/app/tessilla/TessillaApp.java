@@ -742,9 +742,17 @@ public final class TessillaApp extends Application {
 
       @Override
       public void enable() throws IOException {
-        var current = assistants.settings();
-        assistants.apply(new McpSettings(true, current.port(), current.confirmConnections(),
-            current.otherServers(), current.token()));
+        assistants.apply(assistants.settings().withEnabled(true));
+      }
+
+      @Override
+      public String model() {
+        return assistants.settings().model();
+      }
+
+      @Override
+      public String effort() {
+        return assistants.settings().effort();
       }
 
       @Override

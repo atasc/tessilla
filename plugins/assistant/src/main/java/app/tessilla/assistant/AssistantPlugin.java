@@ -41,7 +41,8 @@ public final class AssistantPlugin implements TessillaPlugin {
     var state = store.stateFolder();
     moveOldFiles(state);
     history = new History(state.resolve("history.json"), store::writePrivately);
-    claude = ClaudeCode.ofUser(state, assistants::running, store);
+    claude = ClaudeCode.ofUser(state, assistants::running, store,
+        () -> new ClaudeCode.Choice(assistants.model(), assistants.effort()));
     var toggle = context.commands().register("toggle", tr("command.toggle"), "Ctrl+Shift+B", this::toggle);
     context.toolbar().add(toggle, "✦");
     context.sessions().restore(ClaudeCode.KEY, claude::program);

@@ -27,6 +27,22 @@ public interface AssistantServer {
   Optional<Server> running();
 
   /**
+   * The model that the user chose for the assistants started by Tessilla, as Claude Code takes it
+   * (an alias like "opus", or a full name), or empty for its own choice. Also without the server.
+   */
+  default String model() {
+    return "";
+  }
+
+  /**
+   * How hard the assistants think, as Claude Code takes it ("low" up to "max"), or empty for its
+   * default.
+   */
+  default String effort() {
+    return "";
+  }
+
+  /**
    * Whether the user turned the server on.
    */
   boolean enabled();

@@ -74,6 +74,15 @@ class ClaudeCodeTest {
     assertEquals(List.of("/usr/bin/claude", "--mcp-config", config.toString(),
         "--append-system-prompt", ClaudeCode.CONTEXT), withOthers);
 
+    // The model and the effort chosen in the settings, read at every start.
+    var choice = new java.util.concurrent.atomic.AtomicReference<>(new ClaudeCode.Choice("opus", "high"));
+    var chosen = new ClaudeCode(config, () -> Optional.of(SERVER), Optional::empty, PrivateFile::replace, choice::get);
+    assertEquals(List.of("/usr/bin/claude", "--model", "opus", "--effort", "high"),
+        chosen.command(Path.of("/usr/bin/claude"), Optional.of(SERVER)).subList(0, 5));
+    choice.set(new ClaudeCode.Choice("", "max"));
+    assertEquals(List.of("/usr/bin/claude", "--effort", "max", "--mcp-config"),
+        chosen.command(Path.of("/usr/bin/claude"), Optional.of(SERVER)).subList(0, 4));
+
     // The panel has a token of its own, in a file of its own, so a tab open at the same time keeps its.
     var panel = claude.command(Path.of("/usr/bin/claude"), Optional.of(SERVER), true);
     assertEquals(claude.panelConfigFile().toString(), panel.get(2));

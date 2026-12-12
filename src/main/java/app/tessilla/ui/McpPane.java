@@ -29,6 +29,11 @@ public final class McpPane extends BorderPane implements AutoCloseable {
   private final CheckBox confirm = new CheckBox(tr("mcpPane.confirm"));
   private final CheckBox otherServers = new CheckBox(tr("mcpPane.otherServers"));
   private final TextField port = new TextField();
+  /**
+   * An alias of Claude Code, or the full name of a model; empty for its own choice.
+   */
+  private final ComboBox<String> model = new ComboBox<>();
+  private final ComboBox<String> effort = new ComboBox<>();
   private final TextArea command = new TextArea();
   private final Label status = wrapped("");
   private final Label error = wrapped("");
@@ -45,6 +50,33 @@ public final class McpPane extends BorderPane implements AutoCloseable {
     otherServers.setId("mcp-other-servers");
     port.setId("mcp-port");
     port.setPrefColumnCount(6);
+    model.setId("mcp-model");
+    model.setEditable(true);
+    model.getItems().setAll(McpSettings.MODELS);
+    model.setPromptText(tr("mcpPane.modelDefault"));
+    model.setPrefWidth(260);
+    effort.setId("mcp-effort");
+    effort.getItems().add("");
+    effort.getItems().addAll(McpSettings.EFFORTS);
+    effort.setConverter(new javafx.util.StringConverter<>() {
+      @Override
+      public String toString(String value) {
+        return switch (value == null ? "" : value) {
+          case "low" -> tr("mcpPane.effortLow");
+          case "medium" -> tr("mcpPane.effortMedium");
+          case "high" -> tr("mcpPane.effortHigh");
+          case "xhigh" -> tr("mcpPane.effortXhigh");
+          case "max" -> tr("mcpPane.effortMax");
+          default -> tr("mcpPane.effortDefault");
+        };
+      }
+
+      @Override
+      public String fromString(String text) {
+        return effort.getItems().stream().filter(value -> toString(value).equals(text)).findFirst().orElse("");
+      }
+    });
+    effort.setPrefWidth(260);
     command.setId("mcp-command");
     command.setEditable(false);
     command.setWrapText(true);
@@ -59,6 +91,8 @@ public final class McpPane extends BorderPane implements AutoCloseable {
     row(form, tr("mcpPane.port"), port);
     row(form, "", confirm);
     row(form, "", tr("mcpPane.otherServersHelp"), otherServers);
+    row(form, tr("mcpPane.model"), tr("mcpPane.modelHelp"), model);
+    row(form, tr("mcpPane.effort"), tr("mcpPane.effortHelp"), effort);
 
     status.setId("mcp-status");
     error.setId("mcp-error");
@@ -96,6 +130,9 @@ public final class McpPane extends BorderPane implements AutoCloseable {
     confirm.setSelected(settings.confirmConnections());
     otherServers.setSelected(settings.otherServers());
     port.setText(Integer.toString(settings.port()));
+    model.setValue(settings.model());
+    model.getEditor().setText(settings.model());
+    effort.setValue(settings.effort());
   }
 
   private void showStatus() {
@@ -121,8 +158,10 @@ public final class McpPane extends BorderPane implements AutoCloseable {
     }
     try {
       var current = service.settings();
+      // An editable list keeps what is typed in its field until Enter: the field has it already.
       service.apply(new McpSettings(enabled.isSelected(), number, confirm.isSelected(),
-          otherServers.isSelected(), current.token()));
+          otherServers.isSelected(), current.token(), model.getEditor().getText(),
+          effort.getValue() == null ? "" : effort.getValue()));
     } catch (IllegalArgumentException | IOException e) {
       LOG.warn("Could not save the settings of the MCP server", e);
       error.setText(e.getMessage());

@@ -12,6 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.List;
+import java.util.regex.Pattern;
 
 import static app.tessilla.i18n.Texts.tr;
 
@@ -27,11 +29,23 @@ import static app.tessilla.i18n.Texts.tr;
  *                           each of them is a program of its own, started again for every
  *                           conversation, and the panel is here to work on the hosts of Tessilla
  * @param token              what clients must send to be served
+ * @param model              the model of Claude, started by Tessilla: an alias like "opus" or a full
+ *                           name; empty for the one that Claude Code chooses
+ * @param effort             how hard Claude thinks, one of {@link #EFFORTS}; empty for its default
  */
 public record McpSettings(boolean enabled, int port, boolean confirmConnections, boolean otherServers,
-                          String token) {
+                          String token, String model, String effort) {
 
   public static final int DEFAULT_PORT = 47_821;
+  /**
+   * The aliases that Claude Code knows, for the latest model of each family.
+   */
+  public static final List<String> MODELS = List.of("fable", "opus", "sonnet", "haiku");
+  public static final List<String> EFFORTS = List.of("low", "medium", "high", "xhigh", "max");
+  /**
+   * A model goes to Claude Code as an argument: letters, digits and the signs of its names only.
+   */
+  private static final Pattern MODEL = Pattern.compile("[A-Za-z0-9._:\\[\\]-]{1,100}");
 
   private static final JsonMapper JSON = JsonMapper.builder()
       .enable(SerializationFeature.INDENT_OUTPUT)
@@ -45,6 +59,21 @@ public record McpSettings(boolean enabled, int port, boolean confirmConnections,
     if (token == null || token.length() < 32) {
       token = newToken();
     }
+    model = model == null ? "" : model.strip();
+    if (!model.isEmpty() && !MODEL.matcher(model).matches()) {
+      throw new IllegalArgumentException(tr("mcp.invalidModel", model));
+    }
+    effort = effort == null ? "" : effort.strip();
+    if (!effort.isEmpty() && !EFFORTS.contains(effort)) {
+      throw new IllegalArgumentException(tr("mcp.invalidEffort", effort, String.join(", ", EFFORTS)));
+    }
+  }
+
+  /**
+   * With the model and the effort that Claude Code chooses.
+   */
+  public McpSettings(boolean enabled, int port, boolean confirmConnections, boolean otherServers, String token) {
+    this(enabled, port, confirmConnections, otherServers, token, "", "");
   }
 
   /**
@@ -55,7 +84,11 @@ public record McpSettings(boolean enabled, int port, boolean confirmConnections,
   }
 
   public McpSettings withToken(String newToken) {
-    return new McpSettings(enabled, port, confirmConnections, otherServers, newToken);
+    return new McpSettings(enabled, port, confirmConnections, otherServers, newToken, model, effort);
+  }
+
+  public McpSettings withEnabled(boolean on) {
+    return new McpSettings(on, port, confirmConnections, otherServers, token, model, effort);
   }
 
   public static String newToken() {

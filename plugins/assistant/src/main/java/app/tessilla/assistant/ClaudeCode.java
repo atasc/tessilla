@@ -55,6 +55,29 @@ public final class ClaudeCode {
   private final Supplier<Optional<Server>> server;
   private final Supplier<Optional<Path>> program;
   private final Writer writer;
+  private final Supplier<Choice> choice;
+
+  /**
+   * The model and the effort that the user chose; each one empty for the choice of Claude Code.
+   */
+  record Choice(String model, String effort) {
+
+    static final Choice DEFAULT = new Choice("", "");
+
+    /**
+     * The arguments of Claude Code that ask for them.
+     */
+    List<String> arguments() {
+      var arguments = new ArrayList<String>();
+      if (!model.isBlank()) {
+        arguments.addAll(List.of("--model", model.strip()));
+      }
+      if (!effort.isBlank()) {
+        arguments.addAll(List.of("--effort", effort.strip()));
+      }
+      return arguments;
+    }
+  }
 
   /**
    * Writes a file that only its owner can read, see {@link PluginStore#writePrivately}.
@@ -70,18 +93,28 @@ public final class ClaudeCode {
    */
   ClaudeCode(Path configFile, Supplier<Optional<Server>> server, Supplier<Optional<Path>> program,
              Writer writer) {
+    this(configFile, server, program, writer, () -> Choice.DEFAULT);
+  }
+
+  /**
+   * @param choice the model and the effort, read at every start: a change applies to new conversations
+   */
+  ClaudeCode(Path configFile, Supplier<Optional<Server>> server, Supplier<Optional<Path>> program,
+             Writer writer, Supplier<Choice> choice) {
     this.configFile = configFile;
     this.server = server;
     this.program = program;
     this.writer = writer;
+    this.choice = choice;
   }
 
   /**
    * @param stateFolder where the configuration for the server is written
    */
-  static ClaudeCode ofUser(Path stateFolder, Supplier<Optional<Server>> server, PluginStore store) {
+  static ClaudeCode ofUser(Path stateFolder, Supplier<Optional<Server>> server, PluginStore store,
+                           Supplier<Choice> choice) {
     return new ClaudeCode(stateFolder.resolve("claude-mcp.json"), server,
-        () -> find(System.getenv("PATH"), home()), store::writePrivately);
+        () -> find(System.getenv("PATH"), home()), store::writePrivately, choice);
   }
 
   /**
@@ -127,6 +160,7 @@ public final class ClaudeCode {
   List<String> command(Path claude, Optional<Server> running, boolean panel) throws IOException {
     var command = new ArrayList<String>();
     command.add(claude.toString());
+    command.addAll(choice.get().arguments());
     if (running.isPresent()) {
       var file = panel ? panelConfigFile() : configFile;
       writeConfig(file, running.get().url(), panel ? running.get().panelToken() : running.get().token());
