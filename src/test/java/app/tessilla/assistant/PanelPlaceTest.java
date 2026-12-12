@@ -6,6 +6,7 @@ import app.tessilla.plugin.api.Program;
 import app.tessilla.plugin.api.Registration;
 import app.tessilla.testing.Fx;
 import app.tessilla.ui.Themes;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -85,6 +86,11 @@ class PanelPlaceTest {
     assertTrue(Fx.call(own::isShowing));
     assertSame(place.pane(), Fx.call(() -> own.getScene().getRoot()));
     assertEquals("Claude - Tessilla", Fx.call(own::getTitle));
+    // Inside the main window, in the middle, without making the user resize it.
+    assertEquals(840, Fx.call(own::getWidth), 1);
+    assertEquals(588, Fx.call(own::getHeight), 1);
+    assertTrue(Fx.call(() -> own.getX() >= main.getX() && own.getX() + own.getWidth() <= main.getX() + main.getWidth()),
+        () -> "x " + quietly(own::getX));
     assertEquals("Rimetti il pannello accanto alle schede", Fx.call(() -> windowButton().getAccessibleText()));
     // The theme of Tessilla, as in the main window.
     assertEquals(Fx.call(() -> main.getScene().getStylesheets()), Fx.call(() -> own.getScene().getStylesheets()));
@@ -100,11 +106,50 @@ class PanelPlaceTest {
     assertTrue(Fx.call(own::isShowing));
     assertNull(Fx.call(root::getRight));
 
+    // Moved and resized by the user, it opens again where it was left.
+    Fx.call(() -> {
+      own.setX(300);
+      own.setY(200);
+      own.setWidth(600);
+      own.setHeight(500);
+      return null;
+    });
+    press("claude-window");
+    press("claude-window");
+    var again = Fx.call(place::ownWindow);
+    assertEquals(600, Fx.call(again::getWidth), 1);
+    assertEquals(500, Fx.call(again::getHeight), 1);
     press("claude-window");
     assertNull(Fx.call(place::ownWindow));
     assertFalse(Fx.call(own::isShowing));
     assertSame(place.pane(), Fx.call(root::getRight));
     assertEquals("Sposta il pannello in una finestra", Fx.call(() -> windowButton().getAccessibleText()));
+  }
+
+  @Test
+  void opensInTheMiddleOfTheMainWindowAndInsideTheScreen() {
+    var screen = new Rectangle2D(0, 0, 1920, 1080);
+    // A maximized window: wide, but not too wide to read.
+    var wide = PanelPlace.centered(new Rectangle2D(0, 0, 1920, 1040), screen);
+    assertEquals(410, wide.getMinX(), 0.01);
+    assertEquals(83.2, wide.getMinY(), 0.01);
+    assertEquals(1100, wide.getWidth(), 0.01);
+    assertEquals(873.6, wide.getHeight(), 0.01);
+    var small = PanelPlace.centered(new Rectangle2D(100, 100, 500, 420), screen);
+    assertEquals(420, small.getWidth(), 0.01, "never narrower than the panel needs");
+    assertEquals(400, small.getHeight(), 0.01);
+    assertEquals(140, small.getMinX(), 0.01, "still in the middle");
+    // A main window half out of the screen does not take the conversation out with it.
+    var out = PanelPlace.centered(new Rectangle2D(1500, 600, 1000, 800), screen);
+    assertTrue(out.getMaxX() <= 1920 && out.getMaxY() <= 1080, out.toString());
+  }
+
+  private static <T> T quietly(java.util.concurrent.Callable<T> value) {
+    try {
+      return Fx.call(value);
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   private Button windowButton() {
