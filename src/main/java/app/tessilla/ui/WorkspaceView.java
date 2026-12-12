@@ -363,15 +363,13 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
   }
 
   /**
-   * Opens a saved arrangement with new sessions. Only for an empty workspace.
+   * Opens a saved arrangement with new sessions. Its tabs come after the one that is shown, and the
+   * one that was selected when it was saved is shown.
    *
    * @param sessions creates a session from its key
    * @throws IllegalArgumentException if the arrangement or a key is not valid; nothing is opened
    */
   public void restore(SavedWorkspace saved, Function<String, TerminalSession.Factory> sessions) {
-    if (!workspace.tabs().isEmpty()) {
-      throw new IllegalStateException("The workspace is not empty");
-    }
     var factories = new LinkedHashMap<PaneId, TerminalSession.Factory>();
     var restored = saved.restore(new SavedWorkspace.Panes() {
       @Override
@@ -388,9 +386,17 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     });
     // Sessions start here, after everything has been checked.
     factories.forEach(this::createFrame);
-    if (!restored.tabs().isEmpty()) {
-      apply(restored);
+    if (workspace.tabs().isEmpty()) {
+      if (!restored.tabs().isEmpty()) {
+        apply(restored);
+      }
+      return;
     }
+    var added = workspace;
+    for (var tab : restored.tabs()) {
+      added = added.addTab(tab);
+    }
+    apply(restored.selected().map(added::select).orElse(added));
   }
 
   public Workspace workspace() {

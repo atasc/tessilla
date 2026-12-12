@@ -35,6 +35,7 @@ import app.tessilla.terminal.UserPrompts;
 import app.tessilla.ui.*;
 import app.tessilla.updates.Releases;
 import app.tessilla.vault.*;
+import app.tessilla.workspace.LayoutLibrary;
 import app.tessilla.workspace.LayoutStore;
 import app.tessilla.workspace.SavedWorkspace;
 import javafx.animation.Animation;
@@ -129,6 +130,8 @@ public final class TessillaApp extends Application {
   private final CollapsedGroups collapsedGroups = new CollapsedGroups(CollapsedGroups.defaultFile());
   private final HostShortcuts hostShortcuts = HostShortcuts.ofUser();
   private Stage hostsWindow;
+  private Stage layoutsWindow;
+  private final LayoutLibrary layoutLibrary = new LayoutLibrary(LayoutLibrary.defaultFile());
   /**
    * Content of the hosts window and its data, while it is open.
    */
@@ -238,6 +241,7 @@ public final class TessillaApp extends Application {
     workspace.setWindows(windows);
     workspace.addMenuButton(FontAwesomeSolid.PLUG, tr("connectionsMenu.open"),
         connections(workspace)::items);
+    workspace.addMenuButton(FontAwesomeSolid.TH_LARGE, tr("layoutsMenu.open"), layouts(stage, workspace)::items);
     workspace.addIconCommand(Command.HOSTS, FontAwesomeSolid.SERVER, this::showHosts);
     var lock = workspace.addIconCommand(Command.LOCK_VAULT, FontAwesomeSolid.LOCK_OPEN, vault::lock);
     addPluginCommands(workspace, pluginWindow);
@@ -311,6 +315,57 @@ public final class TessillaApp extends Application {
         mainWindows.forEach(window -> window.workspace().hideNewVersion());
       });
     }
+  }
+
+  /**
+   * The saved arrangements of tabs beside the tabs, which open in this window.
+   */
+  private LayoutsMenu layouts(Stage stage, WorkspaceView workspace) {
+    return new LayoutsMenu(layoutLibrary, workspace::save, saved -> openLayout(stage, workspace, saved),
+        suggested -> LayoutsMenu.askName(stage, themes::install, tr("layoutsMenu.saveTitle"), suggested),
+        name -> confirm(stage, tr("layoutsMenu.replace", name), tr("layoutsMenu.replaceAction")),
+        this::showLayouts,
+        problem -> showError(stage, tr("layoutsMenu.problem"), problem));
+  }
+
+  /**
+   * Adds the tabs of a saved arrangement to a window, opening every connection again.
+   */
+  private void openLayout(Stage stage, WorkspaceView workspace, SavedWorkspace saved) {
+    try {
+      workspace.restore(saved, this::restore);
+      stage.toFront();
+    } catch (IllegalArgumentException e) {
+      LOG.warn("A saved layout is not valid: {}", e.getMessage());
+      showError(stage, tr("layoutsMenu.problem"), e.getMessage());
+    }
+  }
+
+  private void showLayouts() {
+    if (layoutsWindow != null) {
+      layoutsWindow.toFront();
+      layoutsWindow.requestFocus();
+      return;
+    }
+    var owner = current().stage();
+    var window = new Stage();
+    layoutsWindow = window;
+    var pane = new LayoutsPane(layoutLibrary,
+        saved -> openLayout(current().stage(), current().workspace(), saved),
+        name -> confirm(window, tr("layoutsPane.delete", name), tr("common.delete")),
+        window::close);
+    // Also arrangements saved from the menu while it is open.
+    window.focusedProperty().subscribe(focused -> {
+      if (focused) {
+        pane.reload();
+      }
+    });
+    window.initOwner(owner);
+    window.setTitle(tr("layoutsPane.title"));
+    window.setScene(themes.install(new Scene(pane, 520, 460)));
+    window.setOnHidden(_ -> layoutsWindow = null);
+    prepare(window);
+    window.show();
   }
 
   /**

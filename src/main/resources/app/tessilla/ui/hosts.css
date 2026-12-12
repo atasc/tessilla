@@ -205,3 +205,13 @@
 .hosts-pane .plugin-name {
   -fx-font-weight: bold;
 }
+
+/* The saved layouts: see LayoutsPane. */
+#layouts .layout-name {
+  -fx-font-weight: bold;
+}
+
+#layouts .layout-details {
+  -fx-text-fill: -tessilla-text-muted;
+  -fx-font-size: 0.9em;
+}
