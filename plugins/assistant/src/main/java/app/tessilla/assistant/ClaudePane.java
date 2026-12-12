@@ -15,6 +15,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -79,6 +80,15 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
    * What the user was writing before going through the sent messages.
    */
   private String draft = "";
+  /**
+   * The messages written while Claude works, sent together when its turn ends.
+   */
+  private final List<String> queued = new ArrayList<>();
+  private final VBox queue = new VBox(4);
+  /**
+   * The user stopped Claude in this turn: the queued messages go back to the input.
+   */
+  private boolean interrupted;
 
   private final Button windowButton = Icons.button(FontAwesomeSolid.EXTERNAL_LINK_ALT, "claude-window",
       tr("claudePane.window"), () -> {
@@ -168,7 +178,11 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     input.setPrefRowCount(3);
     input.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
       boolean plain = !event.isShiftDown() && !event.isShortcutDown() && !event.isAltDown();
-      if (event.getCode() == KeyCode.ENTER && !event.isShiftDown()) {
+      if (event.getCode() == KeyCode.ENTER && (event.isShiftDown() || event.isShortcutDown() || event.isControlDown())) {
+        // The TextArea only breaks the line on a bare Enter: with modifiers it does nothing.
+        event.consume();
+        input.replaceSelection("\n");
+      } else if (event.getCode() == KeyCode.ENTER) {
         event.consume();
         send();
       } else if (event.getCode() == KeyCode.UP && plain && onFirstLine() && older()) {
@@ -195,7 +209,11 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     HBox.setHgrow(contextSpacer, Priority.ALWAYS);
     var actions = new HBox(8, context, contextSpacer, send);
     actions.setAlignment(Pos.CENTER_LEFT);
-    var bottom = new VBox(6, status, input, actions);
+    queue.setId("claude-queue");
+    queue.getStyleClass().add("claude-queue");
+    queue.managedProperty().bind(queue.visibleProperty());
+    showQueue();
+    var bottom = new VBox(6, status, queue, input, actions);
     bottom.getStyleClass().add("claude-input-area");
     updateContext();
 
@@ -325,8 +343,21 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
       return;
     }
     browsed = null;
-    updateServerNotice();
     history.add(text);
+    input.clear();
+    if (busy) {
+      queued.add(text);
+      showQueue();
+      return;
+    }
+    submit(text);
+  }
+
+  /**
+   * Shows the message in the conversation and sends it to Claude.
+   */
+  private void submit(String text) {
+    updateServerNotice();
     updateContext();
     var tab = context.isVisible() && context.isSelected() ? activeTab.get() : Optional.<String>empty();
     var message = tab.map(title -> "[Tessilla: the terminal tab the user is looking at is \"" + title + "\".]\n\n"
@@ -341,14 +372,83 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     var row = new HBox(bubble);
     row.setAlignment(Pos.CENTER_RIGHT);
     messages.getChildren().add(row);
-    input.clear();
     endWriting();
     deliver(message);
     scroll.setVvalue(1);
   }
 
+  /**
+   * Shows the messages waiting for Claude to finish, each one with buttons to edit or remove it.
+   */
+  private void showQueue() {
+    queue.getChildren().clear();
+    if (!queued.isEmpty()) {
+      var title = new Label(tr("claudePane.queued", queued.size()));
+      title.getStyleClass().add("claude-queue-title");
+      queue.getChildren().add(title);
+    }
+    for (var text : List.copyOf(queued)) {
+      var label = new Label(text.replace('\n', ' '));
+      label.getStyleClass().add("claude-queued-text");
+      label.setMaxWidth(Double.MAX_VALUE);
+      label.setTooltip(new Tooltip(text));
+      HBox.setHgrow(label, Priority.ALWAYS);
+      var edit = Icons.button(FontAwesomeSolid.PEN, "claude-queued-edit", tr("claudePane.queuedEdit"), () -> {
+        queued.remove(text);
+        showQueue();
+        putBack(text);
+      });
+      var remove = Icons.button(FontAwesomeSolid.TIMES, "claude-queued-remove", tr("claudePane.queuedRemove"), () -> {
+        queued.remove(text);
+        showQueue();
+      });
+      var row = new HBox(4, label, edit, remove);
+      row.setAlignment(Pos.CENTER_LEFT);
+      row.getStyleClass().add("claude-queued");
+      queue.getChildren().add(row);
+    }
+    queue.setVisible(!queued.isEmpty());
+  }
+
+  /**
+   * Sends the queued messages as one, as the user wrote them in order.
+   */
+  private void sendQueue() {
+    if (queued.isEmpty()) {
+      return;
+    }
+    var text = String.join("\n\n", queued);
+    queued.clear();
+    showQueue();
+    submit(text);
+  }
+
+  /**
+   * Puts the queued messages back in the input, when Claude will not go on by itself.
+   */
+  private void restoreQueue() {
+    if (queued.isEmpty()) {
+      return;
+    }
+    var text = String.join("\n\n", queued);
+    queued.clear();
+    showQueue();
+    putBack(text);
+  }
+
+  /**
+   * Puts the text before what the user is writing, to send it with changes.
+   */
+  private void putBack(String text) {
+    var current = input.getText().strip();
+    browsed = null;
+    show(current.isEmpty() ? text : text + "\n\n" + current);
+    input.requestFocus();
+  }
+
   private void deliver(String message) {
     sent = message;
+    interrupted = false;
     signInCard = null;
     try {
       chat.send(message);
@@ -375,6 +475,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
   }
 
   private void interrupt() {
+    interrupted = true;
     try {
       chat.interrupt();
     } catch (IOException e) {
@@ -389,6 +490,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     model.setText("");
     messages.getChildren().setAll(welcome);
     setBusy(false);
+    restoreQueue();
     input.requestFocus();
   }
 
@@ -453,6 +555,13 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
             error(ended.text());
           }
         }
+        var stopped = interrupted;
+        interrupted = false;
+        if (ended.failed() || stopped) {
+          restoreQueue();
+        } else {
+          sendQueue();
+        }
       }
       case ClaudeChat.Exited exited -> {
         endWriting();
@@ -461,6 +570,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
               : tr("claudePane.exited", exited.code()) + "\n" + exited.errors());
         }
         setBusy(false);
+        restoreQueue();
       }
     }
   }
@@ -513,6 +623,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     busy = value;
     status.setVisible(value);
     status.setManaged(value);
+    input.setPromptText(tr(value ? "claudePane.promptBusy" : "claudePane.prompt"));
   }
 
   private static Label wrapped(String text, String style) {

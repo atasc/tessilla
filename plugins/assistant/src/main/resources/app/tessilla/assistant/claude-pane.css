@@ -242,3 +242,31 @@
 .claude-status .label {
   -fx-text-fill: -tessilla-text-muted;
 }
+
+.claude-queue-title {
+  -fx-text-fill: -tessilla-text-muted;
+  -fx-font-size: 0.9em;
+}
+
+.claude-queued {
+  -fx-background-color: -tessilla-raised;
+  -fx-border-color: -tessilla-border;
+  -fx-border-radius: 6;
+  -fx-background-radius: 6;
+  -fx-padding: 2 4 2 8;
+}
+
+.claude-queued-text {
+  -fx-text-fill: -tessilla-text-strong;
+  -fx-text-overrun: ellipsis;
+}
+
+.markdown .md-copy {
+  -fx-opacity: 0.55;
+  -fx-background-color: -tessilla-raised;
+  -fx-padding: 1 3 1 3;
+}
+
+.markdown .md-copy:hover {
+  -fx-opacity: 1;
+}

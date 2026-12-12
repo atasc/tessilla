@@ -34,15 +34,15 @@ class MarkdownViewTest {
         > citazione
         """);
     assertEquals(List.of("md-heading", "md-paragraph", "md-item", "md-item", "md-item", "code", "code", "md-quote"),
-        nodes.stream().map(node -> node instanceof TextArea ? "code" : node.getStyleClass().getFirst()).toList());
+        nodes.stream().map(node -> node.getStyleClass().contains("md-code-box") ? "code" : node.getStyleClass().getFirst()).toList());
     var paragraph = (TextFlow) nodes.get(1);
     assertEquals("Una riga che continua, con grassetto, codice e corsivo.", text(paragraph));
     assertEquals(List.of("md-text", "md-bold", "md-text", "md-code", "md-text", "md-italic", "md-text"),
         paragraph.getChildren().stream().map(node -> node.getStyleClass().getFirst()).toList());
     assertEquals("•  dentro", text((TextFlow) nodes.get(3)));
     assertEquals("3.  terzo", text((TextFlow) nodes.get(4)));
-    assertEquals("df -h\ndu -sh /opt", assertInstanceOf(TextArea.class, nodes.get(5)).getText());
-    assertEquals("A  Bi\n─────\nx  yy", ((TextArea) nodes.get(6)).getText());
+    assertEquals("df -h\ndu -sh /opt", code(nodes.get(5)).getText());
+    assertEquals("A  Bi\n─────\nx  yy", code(nodes.get(6)).getText());
   }
 
   @Test
@@ -56,7 +56,14 @@ class MarkdownViewTest {
   @Test
   void showsAnUnfinishedCodeBlock() {
     var nodes = MarkdownView.render("Prima\n```\nls");
-    assertEquals("ls", ((TextArea) nodes.get(1)).getText());
+    assertEquals("ls", code(nodes.get(1)).getText());
+  }
+
+  /**
+   * The text of a code block, beside its button to copy it.
+   */
+  private static TextArea code(javafx.scene.Node box) {
+    return assertInstanceOf(TextArea.class, ((javafx.scene.layout.StackPane) box).getChildren().getFirst());
   }
 
   private static String text(TextFlow flow) {

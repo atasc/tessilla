@@ -1,13 +1,20 @@
 package app.tessilla.assistant;
 
+import javafx.animation.PauseTransition;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.*;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Path;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
+import javafx.util.Duration;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -15,6 +22,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+
+import static app.tessilla.assistant.Strings.tr;
 
 /**
  * Shows the Markdown that Claude writes: paragraphs, headings, lists, quotes, code and tables, with
@@ -254,6 +263,8 @@ final class MarkdownView extends VBox {
       case TextFlow flow -> flow.getChildren().stream().filter(Text.class::isInstance)
           .map(node -> ((Text) node).getText()).collect(Collectors.joining());
       case TextArea area -> area.getText();
+      case StackPane box -> box.getChildren().stream().filter(TextArea.class::isInstance).findFirst()
+          .map(MarkdownView::textOf).orElse("");
       default -> "";
     };
   }
@@ -261,7 +272,8 @@ final class MarkdownView extends VBox {
   private boolean insideCode(MouseEvent event) {
     for (var node = event.getPickResult().getIntersectedNode(); node != null && node != this;
          node = node.getParent()) {
-      if (node instanceof TextArea) {
+      // Code blocks have their own selection, and their button its own clicks.
+      if (node instanceof TextArea || node instanceof ButtonBase) {
         return true;
       }
     }
@@ -395,7 +407,23 @@ final class MarkdownView extends VBox {
     int rows = (int) text.lines().count();
     area.setPrefRowCount(Math.max(1, Math.min(rows, MAX_CODE_ROWS)));
     area.setMinHeight(USE_PREF_SIZE);
-    return area;
+    var copy = Icons.button(FontAwesomeSolid.COPY, null, tr("claudePane.copy"), () -> {
+    });
+    copy.getStyleClass().add("md-copy");
+    var copied = new PauseTransition(Duration.seconds(1.5));
+    copied.setOnFinished(_ -> copy.setGraphic(Icons.icon(FontAwesomeSolid.COPY)));
+    copy.setOnAction(_ -> {
+      var content = new ClipboardContent();
+      content.putString(text);
+      Clipboard.getSystemClipboard().setContent(content);
+      copy.setGraphic(Icons.icon(FontAwesomeSolid.CHECK));
+      copied.playFromStart();
+    });
+    var box = new StackPane(area, copy);
+    box.getStyleClass().add("md-code-box");
+    StackPane.setAlignment(copy, Pos.TOP_RIGHT);
+    StackPane.setMargin(copy, new Insets(2, 2, 0, 0));
+    return box;
   }
 
   /**

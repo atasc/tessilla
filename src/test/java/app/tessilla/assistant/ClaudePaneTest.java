@@ -178,6 +178,14 @@ class ClaudePaneTest {
     assertTrue(all.contains("/opt/chromium") && all.endsWith("du -sh /opt/* | sort -h"), all);
     assertTrue(all.contains("Elimina i vecchi installer"), all);
 
+    // A code block copies with its own button, whatever is selected.
+    var copied = Fx.call(() -> {
+      var buttons = answer.lookupAll(".md-copy").toArray(Node[]::new);
+      ((Button) buttons[buttons.length - 1]).fire();
+      return Clipboard.getSystemClipboard().getString();
+    });
+    assertEquals("du -sh /opt/* | sort -h", copied);
+
     // The user's own messages can be selected too.
     var mine = (MarkdownView) Fx.call(() -> pane.lookup(".claude-user"));
     Fx.call(() -> {
@@ -303,6 +311,60 @@ class ClaudePaneTest {
     assertEquals("bozza", key(input, KeyCode.DOWN));
     assertEquals("due\nseconda riga", key(input, KeyCode.UP));
     assertEquals("bozza", key(input, KeyCode.ESCAPE));
+  }
+
+  @Test
+  void queuesWhatTheUserWritesWhileClaudeWorks() throws Exception {
+    var input = (TextArea) lookup("#claude-input");
+    Fx.call(() -> {
+      input.setText("quanto spazio c'è?");
+      ((Button) pane.lookup("#claude-send")).fire();
+      return null;
+    });
+    assertTrue(Fx.waitUntil(() -> pane.lookup("#claude-allow") != null, 10_000));
+    assertFalse(Fx.call(() -> pane.lookup("#claude-queue").isVisible()));
+
+    for (var text : new String[]{"e su dev-6?", "da togliere", "anche /tmp"}) {
+      Fx.call(() -> {
+        input.setText(text);
+        ((Button) pane.lookup("#claude-send")).fire();
+        return null;
+      });
+    }
+    assertEquals("", Fx.call(input::getText));
+    assertTrue(Fx.call(() -> pane.lookup("#claude-queue").isVisible()));
+    assertEquals(1, Fx.call(() -> pane.lookupAll(".claude-user").size()));
+    assertEquals(3, Fx.call(() -> pane.lookupAll(".claude-queued").size()));
+    Fx.save(Fx.snapshot(pane), "claude-pane-queue");
+    Fx.call(() -> {
+      var second = pane.lookupAll(".claude-queued").stream().skip(1).findFirst().orElseThrow();
+      ((Button) second.lookup("#claude-queued-remove")).fire();
+      return null;
+    });
+    assertEquals(2, Fx.call(() -> pane.lookupAll(".claude-queued").size()));
+
+    // When Claude finishes, the queued messages go together, in the order they were written.
+    Fx.call(() -> {
+      ((Button) pane.lookup("#claude-allow")).fire();
+      return null;
+    });
+    assertTrue(Fx.waitUntil(() -> quietly(() -> pane.lookupAll(".claude-user").size() == 2), 15_000), texts());
+    assertFalse(Fx.call(() -> pane.lookup("#claude-queue").isVisible()));
+    var mine = (MarkdownView) Fx.call(() -> pane.lookupAll(".claude-user").stream()
+        .reduce((first, second) -> second).orElseThrow());
+    assertEquals("e su dev-6?\n\nanche /tmp", Fx.call(mine::text));
+    assertTrue(Fx.call(() -> pane.lookup("#claude-stop").getParent().isVisible()));
+
+    // A message in the queue can go back to the input, to change it.
+    Fx.call(() -> {
+      input.setText("ancora");
+      ((Button) pane.lookup("#claude-send")).fire();
+      input.setText("bozza");
+      ((Button) pane.lookup("#claude-queued-edit")).fire();
+      return null;
+    });
+    assertEquals("ancora\n\nbozza", Fx.call(input::getText));
+    assertFalse(Fx.call(() -> pane.lookup("#claude-queue").isVisible()));
   }
 
   /**
