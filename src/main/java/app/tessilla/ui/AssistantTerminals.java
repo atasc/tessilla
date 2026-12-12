@@ -69,6 +69,16 @@ public final class AssistantTerminals implements TerminalTools.Workspaces {
   }
 
   @Override
+  public Pane openFiles(TerminalSession.Factory factory) throws ToolException {
+    return onJavaFx(() -> {
+      var view = current.get();
+      show.accept(view);
+      var tab = view.openFiles(factory);
+      return paneOf(view, view.workspace().tab(tab).focused());
+    });
+  }
+
+  @Override
   public Pane split(String pane, String side, TerminalSession.Factory factory) throws ToolException {
     return onJavaFx(() -> {
       var view = viewOf(pane);

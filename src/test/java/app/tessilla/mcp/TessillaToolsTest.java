@@ -111,6 +111,12 @@ class TessillaToolsTest {
     }
 
     @Override
+    public Pane openFiles(TerminalSession.Factory factory) {
+      done.add("files " + factory.title());
+      return new Pane("4", "3", 1, factory.title(), true, false, false);
+    }
+
+    @Override
     public Pane split(String pane, String side, TerminalSession.Factory factory) {
       TessillaToolsTest.this.tabs.add(factory);
       return new Pane("3", "1", 1, factory.title(), true, false, false);
@@ -348,6 +354,15 @@ class TessillaToolsTest {
     call("open_terminal", "host", "local");
     assertEquals(List.of("Server di prova", ""), tabs.stream().map(TerminalSession.Factory::title).toList());
     assertTrue(fail("open_terminal", "host", "not a host!").contains("No saved host"));
+  }
+
+  @Test
+  void opensTheFileManagerForTheUser() throws Exception {
+    var opened = call("open_files", "host", "Server di prova");
+    assertTrue(opened.contains("tab 3") && opened.contains("terminal 4"), opened);
+    assertEquals(List.of("files Server di prova"), done);
+    assertTrue(fail("open_files", "host", "local").contains("name a host"));
+    assertTrue(fail("open_files", "host", "not a host!").contains("No saved host"));
   }
 
   @Test

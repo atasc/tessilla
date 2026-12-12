@@ -403,11 +403,12 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
   /**
    * Like {@link #openTab}, and shows the local and the remote files once connected.
    */
-  public void openFiles(TerminalSession.Factory factory) {
-    openTab(factory);
+  public TabId openFiles(TerminalSession.Factory factory) {
+    var tab = openTab(factory);
     if (fileTools != null) {
       onFocused(pane -> frames.get(pane).terminal().showFileManagerWhenReady(fileTools));
     }
+    return tab;
   }
 
   /**

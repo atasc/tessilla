@@ -728,6 +728,7 @@ programma esterno.
 - **Tab e terminali dell'utente** (`TerminalTools`, con `AssistantTerminals` dal lato dell'interfaccia):
   l'assistente fa quello che fa l'utente con le schede. `list_terminals` dà gli id di finestre, tab e
   pannelli; `open_terminal` e `split_terminal` aprono una sessione in un tab nuovo o accanto a un'altra;
+  `open_files` apre un tab con il file manager su un host, come il pulsante dei file nella lista host;
   `focus_terminal`, `move_terminal`, `rename_tab`, `close_terminal` e `close_tab` spostano e chiudono;
   `read_terminal` restituisce le ultime righe di quello che il terminale mostra, scrollback compreso, e
   `write_terminal` ci scrive dentro come farebbe la tastiera. Le chiamate arrivano dai thread del server

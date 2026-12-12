@@ -114,6 +114,16 @@ class AssistantTerminalsTest {
   }
 
   @Test
+  void opensTheFileManagerInANewTab() throws Exception {
+    var opened = terminals.openFiles(this::shell);
+    awaitSessions(2);
+    assertEquals(1, shown, "the window must come to the front");
+    assertEquals(2, terminals.tabs().size());
+    assertTrue(tab(opened.tab()).shown(), "the user looks at the new tab");
+    assertTrue(pane(opened.id()).focused());
+  }
+
+  @Test
   void saysWhatItCannotFind() throws Exception {
     var pane = terminals.tabs().getFirst().panes().getFirst();
     assertTrue(assertThrows(ToolException.class, () -> terminals.read("999", 10))

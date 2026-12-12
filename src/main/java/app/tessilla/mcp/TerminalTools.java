@@ -50,6 +50,11 @@ public final class TerminalTools {
     Pane openTab(TerminalSession.Factory factory) throws ToolException;
 
     /**
+     * Opens a session in a new tab, like {@link #openTab}, with the file manager shown once connected.
+     */
+    Pane openFiles(TerminalSession.Factory factory) throws ToolException;
+
+    /**
      * Opens a session beside a pane, on the given side.
      */
     Pane split(String pane, String side, TerminalSession.Factory factory) throws ToolException;
@@ -128,6 +133,13 @@ public final class TerminalTools {
                 + "the user sees it. Returns the id of the new terminal.")
             .text("host", "Name or id of a saved host, [user@]host[:port], or \"local\"", true)
             .changing(this::openTab),
+        Tool.named("open_files", "Opens the file manager of Tessilla on a host, in a new tab where "
+                + "the user sees it: the files of this computer beside those of the host, to browse "
+                + "and move with the mouse. Use it when the user wants to look at the files "
+                + "themselves; to read or change a file, use the file tools. Returns the id of the "
+                + "terminal of the new tab.")
+            .text("host", "Name or id of a saved host, or [user@]host[:port]", true)
+            .changing(this::openFiles),
         Tool.named("split_terminal", "Opens a terminal beside another one, in the same tab, so "
                 + "that the user sees both. Returns the id of the new terminal.")
             .text("terminal", "Id of the terminal to put it beside", true)
@@ -211,6 +223,18 @@ public final class TerminalTools {
     var pane = workspaces.openTab(sessions.of(arguments.text("host")));
     return "Opened terminal " + pane.id() + " in the new tab " + pane.tab() + ". The connection "
         + "starts there and can still fail: read_terminal says what happened.";
+  }
+
+  private String openFiles(McpProtocol.Arguments arguments) throws Exception {
+    var host = arguments.text("host");
+    if (host.strip().equalsIgnoreCase("local")) {
+      throw new ToolException("The file manager shows the files of a host beside those of this "
+          + "computer: name a host");
+    }
+    var pane = workspaces.openFiles(sessions.of(host));
+    return "Opened the file manager in the new tab " + pane.tab() + ", terminal " + pane.id() + ". It "
+        + "shows the files once connected; the connection can still fail: read_terminal says "
+        + "what happened.";
   }
 
   private String split(McpProtocol.Arguments arguments) throws Exception {
