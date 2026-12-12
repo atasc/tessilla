@@ -261,6 +261,17 @@
   -fx-text-overrun: ellipsis;
 }
 
+.markdown .md-copy,
+.markdown .md-copy:hover,
+.markdown .md-copy:focused,
+.markdown .md-copy:armed {
+  -fx-background-color: transparent;
+  -fx-border-color: transparent;
+  -fx-background-insets: 0;
+  -fx-padding: 4 2 2 2;
+  -fx-cursor: hand;
+}
+
 .markdown .md-copy {
   -fx-opacity: 0.55;
 }

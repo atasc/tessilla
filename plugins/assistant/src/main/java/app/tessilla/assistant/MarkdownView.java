@@ -410,6 +410,7 @@ final class MarkdownView extends VBox {
     var copy = Icons.button(FontAwesomeSolid.COPY, null, tr("claudePane.copy"), () -> {
     });
     copy.getStyleClass().add("md-copy");
+    copy.setFocusTraversable(false);
     var copied = new PauseTransition(Duration.seconds(1.5));
     copied.setOnFinished(_ -> copy.setGraphic(Icons.icon(FontAwesomeSolid.COPY)));
     copy.setOnAction(_ -> {
