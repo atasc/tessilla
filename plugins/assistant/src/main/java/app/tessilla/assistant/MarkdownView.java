@@ -1,14 +1,14 @@
 package app.tessilla.assistant;
 
 import javafx.animation.PauseTransition;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonBase;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.*;
-import javafx.scene.layout.StackPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Path;
 import javafx.scene.text.Text;
@@ -263,7 +263,7 @@ final class MarkdownView extends VBox {
       case TextFlow flow -> flow.getChildren().stream().filter(Text.class::isInstance)
           .map(node -> ((Text) node).getText()).collect(Collectors.joining());
       case TextArea area -> area.getText();
-      case StackPane box -> box.getChildren().stream().filter(TextArea.class::isInstance).findFirst()
+      case HBox box -> box.getChildren().stream().filter(TextArea.class::isInstance).findFirst()
           .map(MarkdownView::textOf).orElse("");
       default -> "";
     };
@@ -419,10 +419,13 @@ final class MarkdownView extends VBox {
       copy.setGraphic(Icons.icon(FontAwesomeSolid.CHECK));
       copied.playFromStart();
     });
-    var box = new StackPane(area, copy);
+    // Beside the code, not over it: long lines and the scroll bar stay readable.
+    var box = new HBox(4, area, copy);
     box.getStyleClass().add("md-code-box");
-    StackPane.setAlignment(copy, Pos.TOP_RIGHT);
-    StackPane.setMargin(copy, new Insets(2, 2, 0, 0));
+    box.setAlignment(Pos.TOP_LEFT);
+    HBox.setHgrow(area, Priority.ALWAYS);
+    area.setMaxWidth(Double.MAX_VALUE);
+    area.setMinWidth(0);
     return box;
   }
 

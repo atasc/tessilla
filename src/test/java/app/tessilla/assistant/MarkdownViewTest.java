@@ -63,7 +63,7 @@ class MarkdownViewTest {
    * The text of a code block, beside its button to copy it.
    */
   private static TextArea code(javafx.scene.Node box) {
-    return assertInstanceOf(TextArea.class, ((javafx.scene.layout.StackPane) box).getChildren().getFirst());
+    return assertInstanceOf(TextArea.class, ((javafx.scene.layout.HBox) box).getChildren().getFirst());
   }
 
   private static String text(TextFlow flow) {
