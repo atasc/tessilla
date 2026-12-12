@@ -33,6 +33,7 @@ import app.tessilla.terminal.LocalTerminal;
 import app.tessilla.terminal.TerminalSession;
 import app.tessilla.terminal.UserPrompts;
 import app.tessilla.ui.*;
+import app.tessilla.updates.Releases;
 import app.tessilla.vault.*;
 import app.tessilla.workspace.LayoutStore;
 import app.tessilla.workspace.SavedWorkspace;
@@ -164,6 +165,10 @@ public final class TessillaApp extends Application {
    */
   private boolean quitting;
   /**
+   * The newer version published on GitHub, once known, until the user hides it.
+   */
+  private Releases.Release newVersion;
+  /**
    * Lets assistants like Claude use Tessilla.
    */
   private final McpService assistants = new McpService(McpSettings.defaultFile(),
@@ -198,6 +203,7 @@ public final class TessillaApp extends Application {
     saveLayout.setOnFinished(_ -> saveLayout());
     mainWindows.forEach(window -> window.workspace().setOnChange(saveLayout::playFromStart));
     assistants.start();
+    checkNewVersion();
     LOG.info("Tessilla started");
     settingsProblem.ifPresent(problem -> showError(stage, tr("app.settingsUnreadable"),
         tr("app.settingsUnreadableDetails", problem)));
@@ -241,6 +247,7 @@ public final class TessillaApp extends Application {
     workspace.addShortcut(Command.QUIT, this::quit);
     workspace.apply(settings);
     workspace.setSchemes(schemes);
+    showNewVersion(workspace);
     showVault(workspace, lock, vault.state() == Vault.State.UNLOCKED);
     var vaultChanges = vault.onChange(() -> {
       boolean unlocked = vault.state() == Vault.State.UNLOCKED;
@@ -271,6 +278,39 @@ public final class TessillaApp extends Application {
     stage.setOnHidden(_ -> closed(window));
     stage.show();
     return window;
+  }
+
+  /**
+   * Asks GitHub, in the background, whether a newer version is out. Without the network, or if
+   * GitHub does not answer, nothing is said: the next start will ask again.
+   */
+  private void checkNewVersion() {
+    if (!settings.checkUpdates()) {
+      return;
+    }
+    Thread.ofVirtual().name("tessilla-releases").start(() -> {
+      try (var client = Releases.client()) {
+        Releases.newerThan(AppVersion.current(), client, Releases.LATEST).ifPresent(release ->
+            Platform.runLater(() -> {
+              newVersion = release;
+              LOG.info("Tessilla {} is out", release.version());
+              mainWindows.forEach(window -> showNewVersion(window.workspace()));
+            }));
+      } catch (IOException e) {
+        LOG.info("Could not check for a new version: {}", e.getMessage());
+      } catch (InterruptedException _) {
+        Thread.currentThread().interrupt();
+      }
+    });
+  }
+
+  private void showNewVersion(WorkspaceView workspace) {
+    if (newVersion != null) {
+      workspace.showNewVersion(newVersion.version(), newVersion.page(), () -> {
+        newVersion = null;
+        mainWindows.forEach(window -> window.workspace().hideNewVersion());
+      });
+    }
   }
 
   /**

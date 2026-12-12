@@ -19,10 +19,11 @@ import static app.tessilla.i18n.Texts.tr;
  * @param language      language of the texts, used the next time Tessilla starts
  * @param confirmClose  whether to ask before closing a pane, tab or window with an active program or connection
  * @param editors       how remote files are edited
+ * @param checkUpdates  whether to ask GitHub, when Tessilla starts, if a newer version was published
  */
 public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
                        Theme theme, ColorSettings colors, Map<Command, Shortcut> shortcuts, int transfers,
-                       Language language, boolean confirmClose, EditorSettings editors) {
+                       Language language, boolean confirmClose, EditorSettings editors, boolean checkUpdates) {
 
   public static final int MIN_FONT_SIZE = 8;
   public static final int MAX_FONT_SIZE = 40;
@@ -57,7 +58,7 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
   public Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
                   Theme theme, Map<Command, Shortcut> shortcuts) {
     this(fontFamily, fontSize, lockMinutes, restoreLayout, theme, ColorSettings.DEFAULT, shortcuts,
-        DEFAULT_TRANSFERS, Language.SYSTEM, true, EditorSettings.DEFAULT);
+        DEFAULT_TRANSFERS, Language.SYSTEM, true, EditorSettings.DEFAULT, true);
   }
 
   public Settings {
@@ -91,32 +92,37 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
 
   public Settings withColors(ColorSettings newColors) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, newColors, shortcuts, transfers,
-        language, confirmClose, editors);
+        language, confirmClose, editors, checkUpdates);
   }
 
   public Settings withTransfers(int newTransfers) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, newTransfers,
-        language, confirmClose, editors);
+        language, confirmClose, editors, checkUpdates);
   }
 
   public Settings withLanguage(Language newLanguage) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-        newLanguage, confirmClose, editors);
+        newLanguage, confirmClose, editors, checkUpdates);
   }
 
   public Settings withEditors(EditorSettings newEditors) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-        language, confirmClose, newEditors);
+        language, confirmClose, newEditors, checkUpdates);
   }
 
   public Settings withShortcuts(Map<Command, Shortcut> newShortcuts) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, newShortcuts, transfers,
-        language, confirmClose, editors);
+        language, confirmClose, editors, checkUpdates);
   }
 
   public Settings withConfirmClose(boolean newConfirmClose) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-        language, newConfirmClose, editors);
+        language, newConfirmClose, editors, checkUpdates);
+  }
+
+  public Settings withCheckUpdates(boolean newCheckUpdates) {
+    return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
+        language, confirmClose, editors, newCheckUpdates);
   }
 
   public static Map<Command, Shortcut> defaultShortcuts() {

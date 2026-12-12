@@ -136,6 +136,22 @@ class SettingsTest {
   }
 
   @Test
+  void savesWhetherToCheckForNewVersionsAndReadsFilesWithoutIt() throws Exception {
+    var file = Files.writeString(directory.resolve("settings.json"),
+        "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":20,\"lockMinutes\":7,\"restoreLayout\":false,"
+            + "\"theme\":\"DARK\",\"shortcuts\":{}}");
+    var store = new SettingsStore(file);
+    var loaded = store.load();
+    assertTrue(loaded.checkUpdates(), "files saved before the choice existed check");
+    assertTrue(Settings.DEFAULT.checkUpdates());
+    var off = loaded.withCheckUpdates(false);
+    store.save(off);
+    assertEquals(off, store.load());
+    assertFalse(off.withConfirmClose(false).withTransfers(3).withLanguage(Language.ENGLISH).checkUpdates(),
+        "lost with the other changes");
+  }
+
+  @Test
   void savesColorsAndReadsFilesWithoutThem() throws Exception {
     var file = Files.writeString(directory.resolve("settings.json"),
         "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":20,\"lockMinutes\":7,\"restoreLayout\":false,"

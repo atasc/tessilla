@@ -4,6 +4,7 @@ import app.tessilla.workspace.TabId;
 import app.tessilla.workspace.TabState;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -35,6 +36,14 @@ final class TabBar extends HBox {
 
   private final Map<TabId, Header> headers = new HashMap<>();
   private final HBox list = new HBox();
+  /**
+   * Keeps the other buttons on the right, where they do not move when tabs change.
+   */
+  private final Region space = new Region();
+  /**
+   * What the bar says, at the left of the buttons on the right, or null.
+   */
+  private Node notice;
   private final Button add = new Button("+");
   private final Consumer<Header> onHeaderCreated;
   private final BiConsumer<TabId, String> onRename;
@@ -54,8 +63,6 @@ final class TabBar extends HBox {
     add.setOnAction(_ -> onNewTab.run());
     list.setMinWidth(0);
     list.getStyleClass().add("tab-list");
-    // Keeps the other buttons on the right, where they do not move when tabs change.
-    var space = new Region();
     HBox.setHgrow(space, Priority.ALWAYS);
     getChildren().addAll(list, add, space);
     getStyleClass().add("tab-bar");
@@ -100,6 +107,18 @@ final class TabBar extends HBox {
     button.setOnAction(_ -> action.run());
     getChildren().add(button);
     return button;
+  }
+
+  /**
+   * Shows something to say at the left of the buttons on the right, in place of the one shown;
+   * null removes it.
+   */
+  void setNotice(Node shown) {
+    getChildren().remove(notice);
+    notice = shown;
+    if (shown != null) {
+      getChildren().add(getChildren().indexOf(space) + 1, shown);
+    }
   }
 
   boolean isEditing() {

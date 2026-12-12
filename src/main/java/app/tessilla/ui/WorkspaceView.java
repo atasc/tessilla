@@ -14,6 +14,7 @@ import app.tessilla.workspace.SavedWorkspace;
 import app.tessilla.workspace.TabId;
 import app.tessilla.workspace.TabState;
 import app.tessilla.workspace.Workspace;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.input.KeyCode;
@@ -21,7 +22,9 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
 import org.kordamp.ikonli.Ikon;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -132,6 +135,39 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     installMenuClosing();
     installDragFilters();
     installShortcuts();
+  }
+
+  /**
+   * Says in the bar of the tabs that a newer version is out: a click opens its page, the cross
+   * hides it.
+   *
+   * @param onDismiss runs when the user hides it, to hide it in the other windows too
+   */
+  public void showNewVersion(String version, String page, Runnable onDismiss) {
+    var open = new Button(tr("tabBar.newVersion", version));
+    open.setId("new-version");
+    open.setGraphic(Icons.icon(FontAwesomeSolid.ARROW_CIRCLE_UP));
+    open.setFocusTraversable(false);
+    open.setMinWidth(USE_PREF_SIZE);
+    var help = new Tooltip(tr("tabBar.newVersionHelp"));
+    open.setTooltip(help);
+    open.setOnAction(_ -> WebLinks.browse(page));
+    var dismiss = new Button();
+    dismiss.setId("dismiss-new-version");
+    dismiss.setGraphic(Icons.icon(FontAwesomeSolid.TIMES));
+    dismiss.setFocusTraversable(false);
+    dismiss.setTooltip(new Tooltip(tr("tabBar.dismissVersion")));
+    dismiss.setAccessibleText(tr("tabBar.dismissVersion"));
+    dismiss.setOnAction(_ -> onDismiss.run());
+    var notice = new HBox(open, dismiss);
+    notice.getStyleClass().add("new-version");
+    notice.setAlignment(Pos.CENTER_LEFT);
+    notice.setMinWidth(USE_PREF_SIZE);
+    tabBar.setNotice(notice);
+  }
+
+  public void hideNewVersion() {
+    tabBar.setNotice(null);
   }
 
   /**

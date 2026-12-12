@@ -136,3 +136,26 @@
   -fx-padding: 0 2 0 2;
   -fx-background-color: -tessilla-frame-header;
 }
+
+/* A newer version is out: see WorkspaceView.showNewVersion. In the color that marks the active pane. */
+.tab-bar .new-version {
+  -fx-background-color: -tessilla-frame-raised;
+  -fx-background-radius: 5;
+  -fx-border-color: -tessilla-frame-accent;
+  -fx-border-radius: 5;
+  -fx-padding: 0 2 0 2;
+}
+
+.tab-bar .new-version .button {
+  -fx-text-fill: -tessilla-frame-text-strong;
+}
+
+.tab-bar .new-version .button .ikonli-font-icon,
+.tab-bar .new-version .button:hover .ikonli-font-icon {
+  -fx-icon-color: -tessilla-frame-accent;
+}
+
+.tab-bar .new-version #dismiss-new-version .ikonli-font-icon {
+  -fx-icon-color: -tessilla-frame-text-muted;
+  -fx-icon-size: 12px;
+}

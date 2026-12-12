@@ -47,6 +47,7 @@ public final class SettingsPane extends BorderPane {
   private final TextField transfers = new TextField();
   private final CheckBox restoreLayout = new CheckBox(tr("settingsPane.restore"));
   private final CheckBox confirmClose = new CheckBox(tr("settingsPane.confirmClose"));
+  private final CheckBox checkUpdates = new CheckBox(tr("settingsPane.checkUpdates"));
   private final Map<Command, TextField> shortcutFields = new TreeMap<>();
   private final Map<Command, Shortcut> shortcuts = new TreeMap<>();
   private final Label error = new Label();
@@ -81,6 +82,7 @@ public final class SettingsPane extends BorderPane {
         transfers);
     row(general, "", restoreLayout);
     row(general, "", confirmClose);
+    row(general, "", checkUpdates);
 
     var keys = form();
     for (var command : Command.values()) {
@@ -134,6 +136,7 @@ public final class SettingsPane extends BorderPane {
     transfers.setId("settings-transfers");
     restoreLayout.setId("settings-restore");
     confirmClose.setId("settings-confirm-close");
+    checkUpdates.setId("settings-check-updates");
     load(current);
   }
 
@@ -182,6 +185,7 @@ public final class SettingsPane extends BorderPane {
     transfers.setText(Integer.toString(settings.transfers()));
     restoreLayout.setSelected(settings.restoreLayout());
     confirmClose.setSelected(settings.confirmClose());
+    checkUpdates.setSelected(settings.checkUpdates());
     shortcuts.clear();
     shortcuts.putAll(settings.shortcuts());
     shortcutFields.keySet().forEach(this::showShortcut);
@@ -245,7 +249,8 @@ public final class SettingsPane extends BorderPane {
         restoreLayout.isSelected(), theme.getValue(), shortcuts)
         .withTransfers(number(transfers, tr("settingsPane.transfersField")))
         .withLanguage(language.getValue())
-        .withConfirmClose(confirmClose.isSelected());
+        .withConfirmClose(confirmClose.isSelected())
+        .withCheckUpdates(checkUpdates.isSelected());
   }
 
   private static int number(TextField field, String name) {

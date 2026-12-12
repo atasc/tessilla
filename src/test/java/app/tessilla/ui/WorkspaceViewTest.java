@@ -1171,7 +1171,7 @@ class WorkspaceViewTest {
     // The other settings still reach the terminals of the host.
     run(() -> view.apply(new Settings("", 20, 15, true, Theme.LIGHT,
         app.tessilla.settings.ColorSettings.DEFAULT.withScheme(general).withPalette(true, false), Map.of(), Settings.DEFAULT_TRANSFERS,
-        Settings.DEFAULT.language(), true, app.tessilla.settings.EditorSettings.DEFAULT)));
+        Settings.DEFAULT.language(), true, app.tessilla.settings.EditorSettings.DEFAULT, true)));
     assertBackground(own.background(), host);
     assertBackground(general.background(), local);
     assertEquals(20, Fx.call(() -> terminalOf(host).getFont().getSize()));

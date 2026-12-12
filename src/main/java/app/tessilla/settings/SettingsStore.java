@@ -39,7 +39,8 @@ public final class SettingsStore {
    */
   private record Contents(int version, String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
                           Theme theme, ColorSettings colors, Map<String, String> shortcuts, int transfers,
-                          Language language, boolean confirmClose, EditorSettings editors) {
+                          Language language, boolean confirmClose, EditorSettings editors,
+                          boolean checkUpdates) {
   }
 
   private static final JsonMapper JSON = JsonMapper.builder()
@@ -96,6 +97,9 @@ public final class SettingsStore {
         if (!object.has("confirmClose")) {
           object.put("confirmClose", true);
         }
+        if (!object.has("checkUpdates")) {
+          object.put("checkUpdates", true);
+        }
         if (!object.has("editors")) {
           object.set("editors", JSON.valueToTree(EditorSettings.DEFAULT));
         }
@@ -107,7 +111,7 @@ public final class SettingsStore {
       return new Settings(contents.fontFamily(), contents.fontSize(), contents.lockMinutes(),
           contents.restoreLayout(), contents.theme(),
           contents.colors(), readShortcuts(contents.shortcuts()), contents.transfers(),
-          contents.language(), contents.confirmClose(), contents.editors());
+          contents.language(), contents.confirmClose(), contents.editors(), contents.checkUpdates());
     } catch (JacksonException | IllegalArgumentException | NullPointerException e) {
       throw new IOException(tr("settingsStore.invalid", source), e);
     }
@@ -137,7 +141,7 @@ public final class SettingsStore {
     return JSON.writeValueAsBytes(new Contents(VERSION, settings.fontFamily(),
         settings.fontSize(), settings.lockMinutes(), settings.restoreLayout(), settings.theme(),
         settings.colors(), shortcuts, settings.transfers(),
-        settings.language(), settings.confirmClose(), settings.editors()));
+        settings.language(), settings.confirmClose(), settings.editors(), settings.checkUpdates()));
   }
 
   /**
