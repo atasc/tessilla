@@ -25,7 +25,9 @@ import java.util.Base64;
  *
  * <p>The highlighted item of the menus has the colors of the terminals, when they stand out enough
  * from the menu. When the user chooses a terminal scheme, the frame around the terminals, the bar of
- * the tabs and the headers of the panes, takes its colors too.
+ * the tabs and the headers of the panes, takes its colors too. So does every node with the style
+ * class {@value #FRAME}, such as the conversation of the assistant beside the terminals: inside it,
+ * all the colors of theme.css, also those of the controls, come from the scheme.
  */
 public final class Themes {
 
@@ -34,6 +36,10 @@ public final class Themes {
    * Keeps the listener of a scene as long as the scene.
    */
   private static final String MENU_LISTENER = "tessilla.menuStyles";
+  /**
+   * The style class of what stands beside the terminals and takes the colors of their frame.
+   */
+  public static final String FRAME = "tessilla-frame";
   /**
    * Background of the menus, from theme.css.
    */
@@ -206,7 +212,67 @@ public final class Themes {
             -tessilla-frame-accent: %s;
         }
         """.formatted(web(window), web(header), web(raised), web(selected), web(hover), web(muted), web(text),
-        web(accent));
+        web(accent)) + frameNodeStyles(scheme, dark, window, header, raised, selected, hover, muted, text, accent);
+  }
+
+  /**
+   * All the colors of theme.css for the nodes of the frame: those of the frame, and the others
+   * from the same scheme. The cards of the outcomes take the blue, yellow, red and green of the
+   * terminal, faint for the background and full for the text, when it can be read.
+   */
+  private static String frameNodeStyles(TerminalColors scheme, boolean dark, Color window, Color header,
+                                        Color raised, Color selected, Color hover, Color muted, Color text,
+                                        Color accent) {
+    var background = Color.web(scheme.background());
+    var surface = dark ? background : selected;
+    var border = background.interpolate(text, dark ? 0.32 : 0.42);
+    var blue = Color.web(scheme.colors().get(dark ? 12 : 4));
+    var css = new StringBuilder("." + FRAME + " {\n");
+    var values = new java.util.LinkedHashMap<String, Color>();
+    values.put("-tessilla-window", window);
+    values.put("-tessilla-surface", surface);
+    values.put("-tessilla-header", header);
+    values.put("-tessilla-raised", raised);
+    values.put("-tessilla-selected", selected);
+    values.put("-tessilla-hover", hover);
+    values.put("-tessilla-selection", background.interpolate(blue, 0.35));
+    values.put("-tessilla-border", border);
+    values.put("-tessilla-text-muted", muted);
+    values.put("-tessilla-text", text);
+    values.put("-tessilla-text-strong", text);
+    // The accent of the frame marks the active pane; here it colors text, which must be read.
+    var yellow = Color.web(scheme.colors().get(dark ? 11 : 3));
+    values.put("-tessilla-accent", readable(accent, surface, raised) ? accent
+        : readable(yellow, surface, raised) ? yellow : text);
+    String[][] outcomes = {{"info", "4"}, {"warning", "3"}, {"error", "1"}, {"success", "2"}};
+    for (var outcome : outcomes) {
+      int index = Integer.parseInt(outcome[1]);
+      var color = Color.web(scheme.colors().get(dark ? index + 8 : index));
+      var fill = surface.interpolate(color, dark ? 0.14 : 0.1);
+      var strong = readable(color, fill) ? color : text;
+      values.put("-tessilla-" + outcome[0] + "-fill", fill);
+      values.put("-tessilla-" + outcome[0] + "-line", surface.interpolate(color, 0.5));
+      values.put("-tessilla-" + outcome[0] + "-strong", strong);
+    }
+    values.put("-tessilla-error-text", values.get("-tessilla-error-strong"));
+    values.put("-tessilla-success-text", values.get("-tessilla-success-strong"));
+    values.put("-tessilla-problem", values.get("-tessilla-error-strong"));
+    // The controls of JavaFX take their colors from these, as in theme.css.
+    values.put("-fx-base", selected);
+    values.put("-fx-background", raised);
+    values.put("-fx-control-inner-background", dark ? header : selected);
+    values.put("-fx-control-inner-background-alt", dark ? header.interpolate(raised, 0.5) : raised);
+    values.put(dark ? "-fx-light-text-color" : "-fx-dark-text-color", text);
+    values.put("-fx-box-border", border);
+    values.put("-fx-text-box-border", border);
+    values.put("-fx-selection-bar-non-focused", background.interpolate(blue, 0.35));
+    values.put("-fx-cell-hover-color", selected);
+    values.forEach((name, color) -> css.append("    ").append(name).append(": ").append(web(color)).append(";\n"));
+    if (dark) {
+      // By default borders are darker than the control, and would disappear.
+      css.append("    -fx-outer-border: derive(-fx-color, 35%);\n");
+    }
+    return css.append("}\n").toString();
   }
 
   private static boolean readable(Color text, Color... backgrounds) {

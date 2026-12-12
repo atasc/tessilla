@@ -143,6 +143,11 @@ class ThemesTest {
     var scheme = ROSE_PINE_MOON.scheme(false);
     var frame = Themes.frameStyles(scheme);
     assertTrue(frame.contains("-tessilla-frame-text-strong: #e0def4;"), frame);
+    // What stands beside the terminals takes all the colors from the same scheme.
+    assertTrue(frame.contains("." + Themes.FRAME + " {"), frame);
+    assertTrue(frame.contains("-tessilla-text: #e0def4;"), frame);
+    assertTrue(frame.contains("-tessilla-surface: #232136;"), frame);
+    assertTrue(frame.contains("-fx-control-inner-background:"), frame);
     var unreadable = new app.tessilla.settings.TerminalColors("Grigio", "#777777", "#707070", "#777777",
         scheme.colors());
     assertFalse(Themes.frameStyles(unreadable).contains("-tessilla-frame"), Themes.frameStyles(unreadable));

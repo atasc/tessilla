@@ -117,7 +117,8 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     this.signIn = signIn;
     this.activeTab = activeTab;
     setId("claude-pane");
-    getStyleClass().add("claude-pane");
+    // Beside the terminals, with the colors of their frame, which come from the terminal scheme.
+    getStyleClass().addAll("claude-pane", "tessilla-frame");
     getStylesheets().add(ClaudePane.class.getResource("claude-pane.css").toExternalForm());
 
     var title = new Label("Claude");

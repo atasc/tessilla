@@ -196,6 +196,23 @@ class ClaudePaneTest {
     });
     assertEquals("quanto spazio c'è?", Fx.call(mine::selectedText));
 
+    // With a terminal scheme, the panel has the colors of the frame of the terminals.
+    Fx.call(() -> {
+      themes.set(Theme.LIGHT);
+      themes.setColors(app.tessilla.settings.ColorSettings.DEFAULT.withScheme(false,
+          app.tessilla.terminal.ColorSchemes.community().stream()
+              .filter(scheme -> scheme.name().equals("Rose Pine Moon")).findFirst().orElseThrow()));
+      pane.lookupAll(".markdown").forEach(view -> ((MarkdownView) view).clearSelection());
+      pane.applyCss();
+      return null;
+    });
+    assertEquals(javafx.scene.paint.Color.web("#232136"),
+        Fx.call(() -> pane.getBackground().getFills().getFirst().getFill()));
+    Fx.save(Fx.snapshot(pane), "claude-pane-scheme");
+    Fx.call(() -> {
+      themes.setColors(app.tessilla.settings.ColorSettings.DEFAULT);
+      return null;
+    });
     for (var theme : new Theme[]{Theme.DARK}) {
       Fx.call(() -> {
         themes.set(theme);

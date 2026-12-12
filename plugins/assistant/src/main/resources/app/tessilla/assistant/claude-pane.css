@@ -1,4 +1,5 @@
-/* The conversation with Claude, beside the terminals. Colors come from theme.css. */
+/* The conversation with Claude, beside the terminals. Colors come from theme.css: with a terminal
+ * scheme, those of the frame of the terminals (see Themes, the class tessilla-frame). */
 
 .claude-pane {
   -fx-background-color: -tessilla-surface;
@@ -24,13 +25,25 @@
   -fx-text-fill: -tessilla-text-muted;
 }
 
-.claude-header .icon-button {
+/* Icons without a frame, as in the headers of the panes. */
+.claude-pane .icon-button {
+  -fx-background-color: transparent;
+  -fx-background-radius: 4;
+  -fx-border-color: transparent;
   -fx-padding: 4 7 4 7;
 }
 
+.claude-pane .icon-button:hover {
+  -fx-background-color: -tessilla-hover;
+}
+
 .claude-pane .ikonli-font-icon {
-  -fx-icon-color: -tessilla-text;
-  -fx-icon-size: 13px;
+  -fx-icon-color: -tessilla-text-muted;
+  -fx-icon-size: 14px;
+}
+
+.claude-pane .icon-button:hover .ikonli-font-icon {
+  -fx-icon-color: -tessilla-text-strong;
 }
 
 .claude-scroll,
