@@ -42,6 +42,8 @@ class ClaudePaneTest {
       1. Elimina i vecchi installer
       2. Ruota `catalina.out`
       
+      Con [WP-CLI](https://wp-cli.org) o https://wordpress.org/download/.
+      
       ```bash
       du -sh /opt/* | sort -h
       ```

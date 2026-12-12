@@ -279,3 +279,12 @@
 .markdown .md-copy:hover {
   -fx-opacity: 1;
 }
+
+.markdown .md-link {
+  -fx-underline: true;
+}
+
+.markdown .md-link.md-text,
+.markdown .md-link.md-bold {
+  -fx-fill: -tessilla-info-strong;
+}

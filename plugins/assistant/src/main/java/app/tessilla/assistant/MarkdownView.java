@@ -6,6 +6,7 @@ import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonBase;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.*;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -48,7 +50,12 @@ final class MarkdownView extends VBox {
   private static final Pattern HEADING = Pattern.compile("^(#{1,6})\\s+(.*)$");
   private static final Pattern BULLET = Pattern.compile("^(\\s*)[-*+]\\s+(.*)$");
   private static final Pattern NUMBERED = Pattern.compile("^(\\s*)(\\d+[.)])\\s+(.*)$");
-  private static final Pattern INLINE = Pattern.compile("`([^`]+)`|\\*\\*(.+?)\\*\\*|__(.+?)__|\\*([^*\\s][^*]*)\\*");
+  private static final Pattern INLINE = Pattern.compile("`([^`]+)`|\\*\\*(.+?)\\*\\*|__(.+?)__|\\*([^*\\s][^*]*)\\*"
+      + "|\\[([^\\]]+)]\\(([^)\\s]+)\\)|(" + Links.WEB.pattern() + ")", Pattern.CASE_INSENSITIVE);
+  /**
+   * Opens the links that Claude writes; tests change it.
+   */
+  static Consumer<String> opener = Links::open;
   private static final int MAX_CODE_ROWS = 24;
   private static final KeyCombination COPY = new KeyCodeCombination(KeyCode.C, KeyCombination.SHORTCUT_DOWN);
   private static final KeyCombination COPY_INSERT = new KeyCodeCombination(KeyCode.INSERT, KeyCombination.SHORTCUT_DOWN);
@@ -375,7 +382,20 @@ final class MarkdownView extends VBox {
         nodes.add(styled(text.substring(last, matcher.start()), bold == null ? "md-text" : bold));
       }
       if (matcher.group(1) != null) {
-        nodes.add(styled(matcher.group(1), "md-code", bold));
+        var code = styled(matcher.group(1), "md-code", bold);
+        Links.target(matcher.group(1), ClaudeCode.home()).ifPresent(target -> link(code, target));
+        nodes.add(code);
+      } else if (matcher.group(5) != null) {
+        var label = styled(matcher.group(5), bold == null ? "md-text" : bold);
+        Links.target(matcher.group(6), ClaudeCode.home()).ifPresent(target -> link(label, target));
+        nodes.add(label);
+      } else if (matcher.group(7) != null) {
+        var address = Links.trimEnd(matcher.group(7));
+        var label = styled(address, bold == null ? "md-text" : bold);
+        link(label, address);
+        nodes.add(label);
+        last = matcher.start(7) + address.length();
+        continue;
       } else if (matcher.group(2) != null || matcher.group(3) != null) {
         inline(matcher.group(2) != null ? matcher.group(2) : matcher.group(3), nodes, "md-bold");
       } else {
@@ -386,6 +406,20 @@ final class MarkdownView extends VBox {
     if (last < text.length()) {
       nodes.add(styled(text.substring(last), bold == null ? "md-text" : bold));
     }
+  }
+
+  /**
+   * Opens the target with a click, but not at the end of a selection made with the mouse.
+   */
+  private static void link(Text text, String target) {
+    text.getStyleClass().add("md-link");
+    text.setCursor(Cursor.HAND);
+    text.setOnMouseClicked(event -> {
+      if (event.getButton() == MouseButton.PRIMARY && event.isStillSincePress() && event.getClickCount() == 1) {
+        opener.accept(target);
+      }
+    });
+    Tooltip.install(text, new Tooltip(target));
   }
 
   private static Text styled(String text, String style, String... more) {

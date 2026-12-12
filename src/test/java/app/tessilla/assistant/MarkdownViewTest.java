@@ -59,6 +59,37 @@ class MarkdownViewTest {
     assertEquals("ls", code(nodes.get(1)).getText());
   }
 
+  @Test
+  void opensTheAddressesAndTheFilesOfThisComputer() throws Exception {
+    // In the home, where Claude works: /opt or /etc are usually those of the hosts.
+    var report = java.nio.file.Files.createTempFile(ClaudeCode.home(), "analisi-", ".md");
+    report.toFile().deleteOnExit();
+    var opened = new java.util.ArrayList<String>();
+    var before = MarkdownView.opener;
+    MarkdownView.opener = opened::add;
+    try {
+      var flow = (TextFlow) MarkdownView.render("Salvato in `" + report + "`, non in `/root/analisi.md` né `/tmp`. "
+          + "Vedi https://wp-cli.org/it/. e la [guida](https://make.wordpress.org/cli/) **o https://x.io**").getFirst();
+      var links = flow.getChildren().stream().filter(node -> node.getStyleClass().contains("md-link"))
+          .map(node -> ((Text) node).getText()).toList();
+      assertEquals(List.of(report.toString(), "https://wp-cli.org/it/", "guida", "https://x.io"), links);
+      assertEquals("Salvato in " + report + ", non in /root/analisi.md né /tmp. Vedi https://wp-cli.org/it/. e la guida o https://x.io",
+          text(flow));
+      for (var node : flow.getChildren()) {
+        if (node.getStyleClass().contains("md-link")) {
+          javafx.event.Event.fireEvent(node, new javafx.scene.input.MouseEvent(
+              javafx.scene.input.MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0, javafx.scene.input.MouseButton.PRIMARY, 1,
+              false, false, false, false, false, false, false, false, false, true, null));
+        }
+      }
+      assertEquals(List.of(report.toString(), "https://wp-cli.org/it/", "https://make.wordpress.org/cli/",
+          "https://x.io"), opened);
+    } finally {
+      MarkdownView.opener = before;
+      java.nio.file.Files.deleteIfExists(report);
+    }
+  }
+
   /**
    * The text of a code block, beside its button to copy it.
    */
