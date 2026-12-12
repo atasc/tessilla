@@ -288,3 +288,64 @@
 .markdown .md-link.md-bold {
   -fx-fill: -tessilla-info-strong;
 }
+
+.claude-question {
+  -fx-background-color: -tessilla-info-fill;
+  -fx-border-color: -tessilla-info-line;
+  -fx-border-radius: 6;
+  -fx-background-radius: 6;
+  -fx-padding: 10;
+}
+
+.claude-question-header {
+  -fx-text-fill: -tessilla-info-strong;
+  -fx-font-size: 0.85em;
+  -fx-font-weight: bold;
+}
+
+.claude-question-title {
+  -fx-font-weight: bold;
+  -fx-text-fill: -tessilla-text-strong;
+}
+
+.claude-option {
+  -fx-background-color: -tessilla-surface;
+  -fx-border-color: -tessilla-border;
+  -fx-border-radius: 6;
+  -fx-background-radius: 6;
+  -fx-padding: 6 10 6 10;
+}
+
+.claude-option:hover {
+  -fx-border-color: -tessilla-info-strong;
+}
+
+.claude-option:selected {
+  -fx-background-color: -tessilla-selected;
+  -fx-border-color: -tessilla-info-strong;
+}
+
+.claude-option:disabled {
+  -fx-opacity: 0.6;
+}
+
+.claude-option:selected:disabled {
+  -fx-opacity: 1;
+}
+
+.claude-option-label {
+  -fx-font-weight: bold;
+  -fx-text-fill: -tessilla-text-strong;
+}
+
+.claude-option-description {
+  -fx-text-fill: -tessilla-text-muted;
+}
+
+.claude-option:selected .claude-option-label {
+  -fx-text-fill: -tessilla-info-strong;
+}
+
+.claude-option-label .ikonli-font-icon {
+  -fx-icon-color: -tessilla-info-strong;
+}

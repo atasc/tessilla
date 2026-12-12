@@ -47,7 +47,9 @@ public final class ClaudeCode {
   static final String CONTEXT = "You are running inside Tessilla, an SSH client. To work on remote hosts, "
       + "use the tools of the tessilla MCP server (list_hosts, connect, run_command, read_file, edit_file, "
       + "upload, download...) rather than running ssh or scp yourself: they use the hosts, keys and "
-      + "passwords saved in Tessilla, and Tessilla asks the user when needed.";
+      + "passwords saved in Tessilla, and Tessilla asks the user when needed. When the user has to choose "
+      + "among options, ask with AskUserQuestion rather than listing them in the answer: Tessilla shows them "
+      + "as buttons.";
 
   private final Path configFile;
   private final Supplier<Optional<Server>> server;
@@ -152,9 +154,8 @@ public final class ClaudeCode {
    * Without a terminal: messages, tools and permissions go through JSON, one per line.
    */
   static final List<String> CHAT_OPTIONS = List.of("-p", "--input-format", "stream-json", "--output-format",
-      "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio",
-      // Its questions need the interface of the terminal.
-      "--disallowedTools", "AskUserQuestion");
+      // Also the questions of AskUserQuestion arrive as permissions: the panel shows their options.
+      "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio");
 
   /**
    * A conversation for the panel, in the home folder, like the terminals.

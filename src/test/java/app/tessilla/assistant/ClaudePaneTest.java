@@ -369,6 +369,48 @@ class ClaudePaneTest {
     assertFalse(Fx.call(() -> pane.lookup("#claude-queue").isVisible()));
   }
 
+  @Test
+  void letsTheUserClickTheOptionsThatClaudeOffers() throws Exception {
+    Fx.call(() -> {
+      ((CheckBox) pane.lookup("#claude-context")).setSelected(false);
+      ((TextArea) pane.lookup("#claude-input")).setText("scegli");
+      ((Button) pane.lookup("#claude-send")).fire();
+      return null;
+    });
+    assertTrue(Fx.waitUntil(() -> pane.lookup(".claude-question") != null, 10_000));
+    assertTrue(texts().contains("Cosa salvo?"), texts());
+    assertTrue(texts().contains("Solo il dump di MySQL"), texts());
+    assertFalse(texts().contains("AskUserQuestion"), "No row for the tool: the card is enough");
+    var answer = (Button) lookup("#claude-answer");
+    assertTrue(Fx.call(answer::isDisabled));
+
+    // One option for the first question, two for the second, which allows more.
+    for (var label : new String[]{"Database", "Tutto", "S3", "Locale"}) {
+      Fx.call(() -> {
+        var option = pane.lookupAll(".claude-option").stream()
+            .filter(node -> ((Label) ((javafx.scene.layout.VBox) node).getChildren().getFirst()).getText().equals(label))
+            .findFirst().orElseThrow();
+        var bounds = option.localToScene(option.getLayoutBounds());
+        Event.fireEvent(option, new MouseEvent(MouseEvent.MOUSE_CLICKED, bounds.getCenterX(), bounds.getCenterY(),
+            0, 0, MouseButton.PRIMARY, 1, false, false, false, false, false, false, false, false, false, true, null));
+        return null;
+      });
+    }
+    assertEquals(3, Fx.call(() -> pane.lookupAll(".claude-option").stream()
+        .filter(node -> node.getPseudoClassStates().stream().anyMatch(state -> state.getPseudoClassName().equals("selected")))
+        .count()));
+    assertFalse(Fx.call(answer::isDisabled));
+    Fx.save(Fx.snapshot(pane), "claude-pane-question");
+    Fx.call(() -> {
+      answer.fire();
+      return null;
+    });
+    assertTrue(Fx.waitUntil(() -> texts().contains("Scelto answers:{Cosa salvo?:Tutto,Dove?:S3, Locale}"), 10_000),
+        texts());
+    assertTrue(texts().contains("Risposto"), texts());
+    assertTrue(lookup("#claude-answer") == null);
+  }
+
   /**
    * Presses a key in the input, and gives its text after.
    */

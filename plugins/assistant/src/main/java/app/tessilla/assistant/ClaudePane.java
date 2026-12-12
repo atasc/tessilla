@@ -3,6 +3,7 @@ package app.tessilla.assistant;
 import app.tessilla.assistant.ClaudeChat.Decision;
 import app.tessilla.assistant.ClaudeChat.Event;
 import javafx.application.Platform;
+import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
@@ -17,6 +18,7 @@ import tools.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -161,9 +163,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
 
     var progress = new ProgressIndicator();
     progress.setPrefSize(14, 14);
-    var stop = new Button(tr("claudePane.stop"));
-    stop.setId("claude-stop");
-    stop.setOnAction(_ -> interrupt());
+    var stop = Icons.button(FontAwesomeSolid.STOP, "claude-stop", tr("claudePane.stop"), this::interrupt);
     var working = new Label(tr("claudePane.working"));
     var statusSpacer = new Region();
     HBox.setHgrow(statusSpacer, Priority.ALWAYS);
@@ -201,10 +201,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
     });
     context.setId("claude-context");
     context.setSelected(true);
-    var send = new Button(tr("claudePane.send"));
-    send.setId("claude-send");
-    send.setDefaultButton(false);
-    send.setOnAction(_ -> send());
+    var send = Icons.button(FontAwesomeSolid.PAPER_PLANE, "claude-send", tr("claudePane.send"), this::send);
     var contextSpacer = new Region();
     HBox.setHgrow(contextSpacer, Priority.ALWAYS);
     var actions = new HBox(8, context, contextSpacer, send);
@@ -517,6 +514,7 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
         writing = null;
         written.setLength(0);
       }
+      case ClaudeChat.ToolUse use when use.name().equals(ClaudeChat.QUESTIONS) -> endWriting();
       case ClaudeChat.ToolUse use -> {
         endWriting();
         var row = new ToolRow(ClaudeChat.toolLabel(use.name()),
@@ -532,7 +530,8 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
       }
       case ClaudeChat.Permission permission -> {
         endWriting();
-        messages.getChildren().add(new PermissionCard(permission));
+        messages.getChildren().add(permission.asksQuestions() ? new QuestionCard(permission)
+            : new PermissionCard(permission));
       }
       case ClaudeChat.Failed failed -> {
         endWriting();
@@ -846,5 +845,177 @@ public final class ClaudePane extends BorderPane implements AutoCloseable {
           .append(value.isString() ? value.asString() : value.toString());
     }
     return text.toString();
+  }
+
+  /**
+   * Questions of Claude with options to click, as in Claude Code. With a single question of a single
+   * choice, the click answers; otherwise the user chooses and then answers. Instead of the options,
+   * the user can write an answer of their own.
+   */
+  private final class QuestionCard extends VBox {
+
+    private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
+
+    private final ClaudeChat.Permission permission;
+    /**
+     * For each question, the labels chosen and the field for an answer of one's own.
+     */
+    private final Map<String, List<String>> chosen = new LinkedHashMap<>();
+    private final Map<String, TextField> others = new LinkedHashMap<>();
+    private final List<Node> controls = new ArrayList<>();
+    private final Button send = new Button(tr("claudePane.answer"));
+    private final HBox buttons;
+
+    private QuestionCard(ClaudeChat.Permission permission) {
+      super(12);
+      this.permission = permission;
+      getStyleClass().add("claude-question");
+      var questions = permission.input().path("questions");
+      boolean immediate = questions.size() == 1 && !questions.get(0).path("multiSelect").asBoolean(false);
+      for (var question : questions) {
+        getChildren().add(question(question, immediate));
+      }
+      var skip = new Button(tr("claudePane.skip"));
+      skip.setId("claude-skip");
+      skip.setOnAction(_ -> skip());
+      send.setId("claude-answer");
+      send.getStyleClass().add("default-action");
+      send.setOnAction(_ -> submit());
+      buttons = new HBox(8, skip);
+      if (!immediate) {
+        buttons.getChildren().add(send);
+      }
+      buttons.setAlignment(Pos.CENTER_RIGHT);
+      getChildren().add(buttons);
+      update();
+    }
+
+    private VBox question(tools.jackson.databind.JsonNode question, boolean immediate) {
+      var text = question.path("question").asString("");
+      boolean multi = question.path("multiSelect").asBoolean(false);
+      var box = new VBox(6);
+      var header = question.path("header").asString("");
+      if (!header.isBlank()) {
+        box.getChildren().add(wrapped(header, "claude-question-header"));
+      }
+      box.getChildren().add(wrapped(text, "claude-question-title"));
+      var selected = new ArrayList<String>();
+      chosen.put(text, selected);
+      var options = new ArrayList<VBox>();
+      var other = new TextField();
+      others.put(text, other);
+      for (var option : question.path("options")) {
+        var label = option.path("label").asString("");
+        var description = option.path("description").asString("");
+        var row = new VBox(2, wrapped(label, "claude-option-label"));
+        if (!description.isBlank()) {
+          row.getChildren().add(wrapped(description, "claude-option-description"));
+        }
+        row.getStyleClass().add("claude-option");
+        row.setCursor(javafx.scene.Cursor.HAND);
+        row.setOnMouseClicked(event -> {
+          if (event.getButton() != MouseButton.PRIMARY || isDisabled()) {
+            return;
+          }
+          if (multi) {
+            if (!selected.remove(label)) {
+              selected.add(label);
+            }
+          } else {
+            selected.clear();
+            selected.add(label);
+            other.clear();
+          }
+          options.forEach(each -> mark(each, selected.contains(((Label) each.getChildren().getFirst()).getText())));
+          update();
+          if (immediate) {
+            submit();
+          }
+        });
+        options.add(row);
+        controls.add(row);
+      }
+      box.getChildren().addAll(options);
+      other.setPromptText(tr("claudePane.other"));
+      other.getStyleClass().add("claude-other");
+      other.textProperty().subscribe(value -> {
+        if (!multi && !value.isBlank() && !selected.isEmpty()) {
+          selected.clear();
+          options.forEach(each -> mark(each, false));
+        }
+        update();
+      });
+      other.setOnAction(_ -> {
+        if (!send.isDisabled()) {
+          submit();
+        }
+      });
+      controls.add(other);
+      box.getChildren().add(other);
+      return box;
+    }
+
+    /**
+     * Shows whether an option is chosen, also with a check beside its label.
+     */
+    private static void mark(VBox option, boolean chosen) {
+      option.pseudoClassStateChanged(SELECTED, chosen);
+      ((Label) option.getChildren().getFirst()).setGraphic(chosen ? Icons.icon(FontAwesomeSolid.CHECK) : null);
+    }
+
+    /**
+     * The answer to a question: the options chosen, and what the user wrote.
+     */
+    private String answer(String question) {
+      var parts = new ArrayList<>(chosen.get(question));
+      var own = others.get(question).getText().strip();
+      if (!own.isEmpty()) {
+        parts.add(own);
+      }
+      return String.join(", ", parts);
+    }
+
+    private void update() {
+      send.setDisable(chosen.keySet().stream().anyMatch(question -> answer(question).isEmpty()));
+    }
+
+    private void submit() {
+      var answers = new LinkedHashMap<String, String>();
+      chosen.keySet().forEach(question -> answers.put(question, answer(question)));
+      try {
+        chat.answer(permission, answers);
+        done(tr("claudePane.answered"), "claude-allowed");
+      } catch (IOException e) {
+        LOG.warn("Could not answer Claude", e);
+        error(e.getMessage());
+      }
+    }
+
+    private void skip() {
+      try {
+        chat.answer(permission, Decision.DENY);
+        done(tr("claudePane.skipped"), "claude-denied");
+      } catch (IOException e) {
+        LOG.warn("Could not answer Claude", e);
+        error(e.getMessage());
+      }
+    }
+
+    /**
+     * Leaves the choices visible, but no longer to change.
+     */
+    private void done(String outcome, String style) {
+      controls.forEach(control -> {
+        control.setDisable(true);
+        control.setCursor(null);
+      });
+      others.values().stream().filter(field -> field.getText().isBlank()).forEach(field -> {
+        field.setVisible(false);
+        field.setManaged(false);
+      });
+      var label = new Label(outcome);
+      label.getStyleClass().add(style);
+      getChildren().set(getChildren().indexOf(buttons), label);
+    }
   }
 }

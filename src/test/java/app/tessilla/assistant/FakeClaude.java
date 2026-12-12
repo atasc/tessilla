@@ -10,7 +10,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * Stands in for Claude Code in tests: it talks its JSON, one message per line. To a message it
  * answers that it wants to run a command, asks for permission, and says what the user decided.
- * "esci" makes it end with an error, and "accedi" answers that nobody signed in.
+ * "esci" makes it end with an error, "accedi" answers that nobody signed in, and "scegli" asks two
+ * questions with options and says what the user chose.
  */
 public final class FakeClaude {
 
@@ -24,6 +25,15 @@ public final class FakeClaude {
           continue
         fi
         case "$line" in
+          *'"content":"scegli"'*)
+            printf '%s\\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"q1","name":"AskUserQuestion","input":{}}]}}'
+            printf '%s\\n' '{"type":"control_request","request_id":"r2","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","input":{"questions":[{"question":"Cosa salvo?","header":"Backup","multiSelect":false,"options":[{"label":"Database","description":"Solo il dump di MySQL"},{"label":"Tutto","description":"Database e file del sito"}]},{"question":"Dove?","header":"Posto","multiSelect":true,"options":[{"label":"S3"},{"label":"Locale"}]}]},"tool_use_id":"q1"}}'
+            ;;
+          *'"answers"'*)
+            answers=$(printf '%s' "$line" | grep -o '"answers":{[^}]*}' | tr -d '"')
+            printf '{"type":"assistant","message":{"content":[{"type":"text","text":"Scelto %s"}]}}\\n' "$answers"
+            printf '%s\\n' '{"type":"result","subtype":"success","is_error":false,"result":"ok","session_id":"s-1"}'
+            ;;
           *'"content":"esci"'*)
             echo "qualcosa non va" >&2
             exit 3

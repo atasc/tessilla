@@ -9,6 +9,7 @@ import tools.jackson.databind.node.ObjectNode;
 import java.io.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -24,6 +25,10 @@ public final class ClaudeChat implements AutoCloseable {
   private static final Logger LOG = LoggerFactory.getLogger(ClaudeChat.class);
   private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
   private static final int MAX_ERRORS = 4_000;
+  /**
+   * The tool with which Claude asks the user to choose among options.
+   */
+  static final String QUESTIONS = "AskUserQuestion";
 
   /**
    * What happens in the conversation.
@@ -63,6 +68,13 @@ public final class ClaudeChat implements AutoCloseable {
 
     public boolean canRemember() {
       return suggestions != null && suggestions.isArray() && !suggestions.isEmpty();
+    }
+
+    /**
+     * Claude asks the user to choose among options: the user answers with {@link #answer(Permission, Map)}.
+     */
+    public boolean asksQuestions() {
+      return tool.equals(QUESTIONS);
     }
   }
 
@@ -153,6 +165,24 @@ public final class ClaudeChat implements AutoCloseable {
         answer.set("updatedPermissions", permission.suggestions());
       }
     }
+    respond(permission, answer);
+  }
+
+  /**
+   * Answers the questions of {@link Permission#asksQuestions}: for each question, the labels of the
+   * options chosen, or what the user wrote instead.
+   */
+  public synchronized void answer(Permission permission, Map<String, String> answers) throws IOException {
+    var input = permission.input() instanceof ObjectNode object ? object.deepCopy() : NODES.objectNode();
+    var given = input.putObject("answers");
+    answers.forEach(given::put);
+    var answer = NODES.objectNode();
+    answer.put("behavior", "allow");
+    answer.set("updatedInput", input);
+    respond(permission, answer);
+  }
+
+  private void respond(Permission permission, ObjectNode answer) throws IOException {
     var message = NODES.objectNode();
     message.put("type", "control_response");
     var response = message.putObject("response");
