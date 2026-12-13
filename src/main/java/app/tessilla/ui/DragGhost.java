@@ -73,12 +73,12 @@ final class DragGhost {
     label.setVisible(!text.isBlank());
     Label note = null;
     if (onlyInside) {
-      var icon = new FontIcon(FontAwesomeSolid.BAN);
+      var icon = new FontIcon(FontAwesomeSolid.INFO_CIRCLE);
       icon.setIconSize(11);
-      icon.setIconColor(Color.web("#ffd7da"));
+      icon.setIconColor(Color.web("#cfe0ff"));
       note = new Label(tr("dragGhost.onlyInside"), icon);
       note.setGraphicTextGap(6);
-      note.setStyle("-fx-background-color: rgba(150, 32, 44, 0.92); -fx-text-fill: #ffffff;"
+      note.setStyle("-fx-background-color: rgba(52, 78, 120, 0.94); -fx-text-fill: #ffffff;"
           + "-fx-background-radius: 6; -fx-font-size: 11px;");
       note.setPadding(new Insets(3, 8, 3, 8));
       note.setMinWidth(0);
