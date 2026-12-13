@@ -133,6 +133,13 @@
   -fx-padding: 0 14 10 0;
 }
 
+/* Under a choice, what it does: in line with its text, past the box. */
+.settings-note {
+  -fx-text-fill: -tessilla-text-muted;
+  -fx-font-size: 0.9em;
+  -fx-padding: 0 0 0 24;
+}
+
 .settings-buttons {
   -fx-padding: 10 0 0 0;
 }

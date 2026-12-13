@@ -152,20 +152,35 @@ class SettingsTest {
   }
 
   @Test
-  void savesWhetherTheTabsTakeThePlaceOfTheTitleBar() throws Exception {
+  void savesWhetherToUseTheNativeWindow() throws Exception {
     var file = Files.writeString(directory.resolve("settings.json"),
         "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":20,\"lockMinutes\":7,\"restoreLayout\":false,"
             + "\"theme\":\"DARK\",\"shortcuts\":{}}");
     var store = new SettingsStore(file);
     var loaded = store.load();
-    assertFalse(loaded.tabsInTitleBar(), "files saved before the choice existed keep the title bar");
-    assertFalse(Settings.DEFAULT.tabsInTitleBar());
-    var on = loaded.withTabsInTitleBar(true);
-    store.save(on);
-    assertEquals(on, store.load());
-    assertTrue(on.withCheckUpdates(false).withConfirmClose(false).withTransfers(3).withLanguage(Language.ENGLISH)
-        .withColors(ColorSettings.DEFAULT).withShortcuts(Settings.defaultShortcuts()).tabsInTitleBar(),
+    assertTrue(loaded.nativeWindow(), "files saved before the choice existed keep the title bar");
+    assertTrue(Settings.DEFAULT.nativeWindow());
+    var off = loaded.withNativeWindow(false);
+    store.save(off);
+    assertEquals(off, store.load());
+    assertFalse(off.withCheckUpdates(false).withConfirmClose(false).withTransfers(3).withLanguage(Language.ENGLISH)
+        .withColors(ColorSettings.DEFAULT).withShortcuts(Settings.defaultShortcuts()).nativeWindow(),
         "lost with the other changes");
+  }
+
+  @Test
+  void readsTheChoiceUnderItsFormerNameWithTheOppositeMeaning() throws Exception {
+    var start = "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":20,\"lockMinutes\":7,"
+        + "\"restoreLayout\":false,\"theme\":\"DARK\",\"shortcuts\":{},\"tabsInTitleBar\":";
+    var tabs = new SettingsStore(Files.writeString(directory.resolve("tabs.json"), start + "true}"));
+    assertFalse(tabs.load().nativeWindow());
+    var plain = new SettingsStore(Files.writeString(directory.resolve("plain.json"), start + "false}"));
+    assertTrue(plain.load().nativeWindow());
+    // Saved again, only the new name.
+    tabs.save(tabs.load());
+    var saved = Files.readString(directory.resolve("tabs.json"));
+    assertFalse(saved.contains("tabsInTitleBar"));
+    assertTrue(saved.contains("\"nativeWindow\" : false"), saved);
   }
 
   @Test

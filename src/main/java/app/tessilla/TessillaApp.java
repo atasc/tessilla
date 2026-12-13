@@ -269,7 +269,7 @@ public final class TessillaApp extends Application {
     lastUsed = window;
     prepare(stage);
     stage.setTitle("Tessilla");
-    if (settings.tabsInTitleBar()) {
+    if (!settings.nativeWindow()) {
       // Only before the window is shown: those already open keep their title bar.
       stage.initStyle(StageStyle.EXTENDED);
       workspace.placeTabsInTitleBar();

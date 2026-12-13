@@ -24,7 +24,7 @@ import static app.tessilla.i18n.Texts.tr;
 public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
                        Theme theme, ColorSettings colors, Map<Command, Shortcut> shortcuts, int transfers,
                        Language language, boolean confirmClose, EditorSettings editors, boolean checkUpdates,
-                       boolean tabsInTitleBar) {
+                       boolean nativeWindow) {
 
   public static final int MIN_FONT_SIZE = 8;
   public static final int MAX_FONT_SIZE = 40;
@@ -60,7 +60,7 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
   public Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
                   Theme theme, Map<Command, Shortcut> shortcuts) {
     this(fontFamily, fontSize, lockMinutes, restoreLayout, theme, ColorSettings.DEFAULT, shortcuts,
-        DEFAULT_TRANSFERS, Language.SYSTEM, true, EditorSettings.DEFAULT, true, false);
+        DEFAULT_TRANSFERS, Language.SYSTEM, true, EditorSettings.DEFAULT, true, true);
   }
 
   public Settings {
@@ -94,46 +94,46 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
 
   public Settings withColors(ColorSettings newColors) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, newColors, shortcuts, transfers,
-        language, confirmClose, editors, checkUpdates, tabsInTitleBar);
+        language, confirmClose, editors, checkUpdates, nativeWindow);
   }
 
   public Settings withTransfers(int newTransfers) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, newTransfers,
-        language, confirmClose, editors, checkUpdates, tabsInTitleBar);
+        language, confirmClose, editors, checkUpdates, nativeWindow);
   }
 
   public Settings withLanguage(Language newLanguage) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-        newLanguage, confirmClose, editors, checkUpdates, tabsInTitleBar);
+        newLanguage, confirmClose, editors, checkUpdates, nativeWindow);
   }
 
   public Settings withEditors(EditorSettings newEditors) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-        language, confirmClose, newEditors, checkUpdates, tabsInTitleBar);
+        language, confirmClose, newEditors, checkUpdates, nativeWindow);
   }
 
   public Settings withShortcuts(Map<Command, Shortcut> newShortcuts) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, newShortcuts, transfers,
-        language, confirmClose, editors, checkUpdates, tabsInTitleBar);
+        language, confirmClose, editors, checkUpdates, nativeWindow);
   }
 
   public Settings withConfirmClose(boolean newConfirmClose) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-        language, newConfirmClose, editors, checkUpdates, tabsInTitleBar);
+        language, newConfirmClose, editors, checkUpdates, nativeWindow);
   }
 
   public Settings withCheckUpdates(boolean newCheckUpdates) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-        language, confirmClose, editors, newCheckUpdates, tabsInTitleBar);
+        language, confirmClose, editors, newCheckUpdates, nativeWindow);
   }
 
   /**
-   * Whether the windows of the terminals have no title bar of the system: the bar of the tabs
-   * takes its place, with the buttons of the window. Only windows opened from then on.
+   * Whether the windows of the terminals have the title bar of the system. Without it, the bar of
+   * the tabs takes its place, with the buttons of the window. Only windows opened from then on.
    */
-  public Settings withTabsInTitleBar(boolean newTabsInTitleBar) {
+  public Settings withNativeWindow(boolean newNativeWindow) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-        language, confirmClose, editors, checkUpdates, newTabsInTitleBar);
+        language, confirmClose, editors, checkUpdates, newNativeWindow);
   }
 
   public static Map<Command, Shortcut> defaultShortcuts() {

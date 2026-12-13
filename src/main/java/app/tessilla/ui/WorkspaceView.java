@@ -16,6 +16,7 @@ import app.tessilla.workspace.TabState;
 import app.tessilla.workspace.Workspace;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -833,6 +834,19 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     header.setCenter(tabBar);
     HeaderBar.setAlignment(tabBar, Pos.CENTER_LEFT);
     setTop(header);
+    // The buttons of the window follow the color of the bar, which comes from the terminal scheme
+    // and may be dark in the light theme: otherwise they could hardly be seen.
+    Runnable buttonColors = () -> {
+      var background = header.getBackground();
+      if (header.getScene() != null && header.getScene().getWindow() instanceof javafx.stage.Stage stage
+          && background != null && !background.getFills().isEmpty()
+          && background.getFills().getFirst().getFill() instanceof javafx.scene.paint.Color color) {
+        HeaderBar.setSystemColorScheme(stage, color.getBrightness() < 0.5
+            ? javafx.application.ColorScheme.DARK : javafx.application.ColorScheme.LIGHT);
+      }
+    };
+    header.backgroundProperty().subscribe(buttonColors);
+    header.sceneProperty().flatMap(Scene::windowProperty).subscribe(_ -> buttonColors.run());
   }
 
   /**

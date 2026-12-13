@@ -48,7 +48,7 @@ public final class SettingsPane extends BorderPane {
   private final CheckBox restoreLayout = new CheckBox(tr("settingsPane.restore"));
   private final CheckBox confirmClose = new CheckBox(tr("settingsPane.confirmClose"));
   private final CheckBox checkUpdates = new CheckBox(tr("settingsPane.checkUpdates"));
-  private final CheckBox tabsInTitleBar = new CheckBox(tr("settingsPane.tabsInTitleBar"));
+  private final CheckBox nativeWindow = new CheckBox(tr("settingsPane.nativeWindow"));
   private final Map<Command, TextField> shortcutFields = new TreeMap<>();
   private final Map<Command, Shortcut> shortcuts = new TreeMap<>();
   private final Label error = new Label();
@@ -84,7 +84,10 @@ public final class SettingsPane extends BorderPane {
     row(general, "", restoreLayout);
     row(general, "", confirmClose);
     row(general, "", checkUpdates);
-    row(general, "", tabsInTitleBar);
+    var nativeWindowNote = new Label(tr("settingsPane.nativeWindowNote"));
+    nativeWindowNote.getStyleClass().add("settings-note");
+    nativeWindowNote.setWrapText(true);
+    row(general, "", new VBox(2, nativeWindow, nativeWindowNote));
 
     var keys = form();
     for (var command : Command.values()) {
@@ -139,7 +142,7 @@ public final class SettingsPane extends BorderPane {
     restoreLayout.setId("settings-restore");
     confirmClose.setId("settings-confirm-close");
     checkUpdates.setId("settings-check-updates");
-    tabsInTitleBar.setId("settings-tabs-in-title-bar");
+    nativeWindow.setId("settings-native-window");
     load(current);
   }
 
@@ -189,7 +192,7 @@ public final class SettingsPane extends BorderPane {
     restoreLayout.setSelected(settings.restoreLayout());
     confirmClose.setSelected(settings.confirmClose());
     checkUpdates.setSelected(settings.checkUpdates());
-    tabsInTitleBar.setSelected(settings.tabsInTitleBar());
+    nativeWindow.setSelected(settings.nativeWindow());
     shortcuts.clear();
     shortcuts.putAll(settings.shortcuts());
     shortcutFields.keySet().forEach(this::showShortcut);
@@ -255,7 +258,7 @@ public final class SettingsPane extends BorderPane {
         .withLanguage(language.getValue())
         .withConfirmClose(confirmClose.isSelected())
         .withCheckUpdates(checkUpdates.isSelected())
-        .withTabsInTitleBar(tabsInTitleBar.isSelected());
+        .withNativeWindow(nativeWindow.isSelected());
   }
 
   private static int number(TextField field, String name) {
