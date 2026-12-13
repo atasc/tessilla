@@ -42,6 +42,7 @@ class FileActionsTest {
   private Scratch scratch;
   private FilesPane pane;
   private Stage stage;
+  private final Places places = Places.inMemory();
 
   @BeforeAll
   static void startToolkit() throws Exception {
@@ -63,12 +64,8 @@ class FileActionsTest {
     session = SshTerminal.configured(_ -> new SshSetup(ConnectionSpec.separate(SshRoute.direct(host)),
         FileAccess.SFTP, ""), environment, "", "").open(80, 24, FakePrompts.answering(""));
     scratch = new Scratch(directory.resolve("appunti"));
-    var none = directory.resolve("manca").toString();
     Fx.call(() -> {
-      pane = new FilesPane(session.files().orElseThrow(), new FileTools(answers, PartialFiles.inMemory(),
-          Places.inMemory(), scratch, new LocalPrograms(none, none, none)), log, "prova",
-          new SimpleStringProperty(""), _ -> false, wide -> pane.setWide(wide), () -> {
-      });
+      pane = newPane();
       stage = new Stage();
       stage.setTitle("Tessilla UI test");
       stage.setScene(new Themes().install(new Scene(pane, 1200, 720)));
@@ -94,6 +91,50 @@ class FileActionsTest {
     session.close();
     server.close();
     scratch.close();
+  }
+
+  private FilesPane newPane() {
+    var none = directory.resolve("manca").toString();
+    var created = new FilesPane[1];
+    created[0] = new FilesPane(session.files().orElseThrow(), new FileTools(answers, PartialFiles.inMemory(),
+        places, scratch, new LocalPrograms(none, none, none)), log, "prova",
+        new SimpleStringProperty(""), _ -> false, wide -> created[0].setWide(wide), () -> {
+    });
+    return created[0];
+  }
+
+  @Test
+  void opensAgainTheLastFolders() throws Exception {
+    go("files-path", remote.resolve("cartella"));
+    Fx.await("not remembered", () -> places.lastRemote("prova").equals(Optional.of(remote + "/cartella")));
+    Fx.run(() -> pane.setWide(true));
+    Fx.await("local not open", () -> pane.local().folder() != null);
+    go("local-path", local);
+    Fx.await("local not remembered", () -> places.lastLocal("prova").equals(Optional.of(local.toString())));
+
+    // As the next time the files are shown.
+    Fx.run(() -> {
+      pane.close();
+      pane = newPane();
+      stage.getScene().setRoot(pane);
+      pane.setWide(true);
+    });
+    Fx.await("not opened where it was", () -> Fx.get(() -> pane.folder()).equals(remote + "/cartella"));
+    Fx.await("local not opened where it was",
+        () -> local.equals(Fx.get(() -> pane.local().folder())));
+
+    // A folder that is not there any more: the initial one, without a problem.
+    places.setLastRemote("prova", remote + "/sparita");
+    Fx.run(() -> {
+      pane.close();
+      pane = newPane();
+      stage.getScene().setRoot(pane);
+    });
+    Fx.await("not in the initial folder", () -> {
+      var shown = Fx.get(() -> pane.folder());
+      return !shown.isEmpty() && !shown.endsWith("sparita");
+    });
+    assertEquals("", Fx.call(this::message));
   }
 
   @Test

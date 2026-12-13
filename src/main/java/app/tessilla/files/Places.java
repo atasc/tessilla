@@ -16,7 +16,7 @@ import java.util.*;
 import static app.tessilla.i18n.Texts.tr;
 
 /**
- * Favorite folders, and the last local folder used with each host. The file is read for each
+ * Favorite folders, and the last local and remote folders used with each host. The file is read for each
  * operation, so several windows can use it. A file that cannot be understood is never overwritten.
  */
 public final class Places {
@@ -39,14 +39,20 @@ public final class Places {
 
   /**
    * @param lastLocal last local folder, or null
-   * @param site      last web site, or null. Without it nothing is saved, so that older versions,
-   *                  which do not know it, can still read the file
+   * @param site       last web site, or null. Without it nothing is saved, so that older versions,
+   *                   which do not know it, can still read the file
+   * @param lastRemote last remote folder, or null; saved only if there is one, as the site
    */
   private record Host(List<String> favorites, String lastLocal,
-                      @JsonInclude(JsonInclude.Include.NON_NULL) WebSite site) {
+                      @JsonInclude(JsonInclude.Include.NON_NULL) WebSite site,
+                      @JsonInclude(JsonInclude.Include.NON_NULL) String lastRemote) {
 
     private Host {
       favorites = favorites == null ? List.of() : List.copyOf(favorites);
+    }
+
+    private Host withFavorites(List<String> chosen) {
+      return new Host(chosen, lastLocal, site, lastRemote);
     }
   }
 
@@ -64,7 +70,7 @@ public final class Places {
     }
 
     private Host host(String key) {
-      return hosts.getOrDefault(key, new Host(List.of(), null, null));
+      return hosts.getOrDefault(key, new Host(List.of(), null, null, null));
     }
 
     private Contents with(String key, Host host) {
@@ -147,8 +153,7 @@ public final class Places {
   public void replace(String host, Favorites before, Favorites after) throws IOException {
     change(now -> {
       check(now.favorites(host), before);
-      var changed = now.with(host, new Host(after.own(), now.host(host).lastLocal(),
-          now.host(host).site()));
+      var changed = now.with(host, now.host(host).withFavorites(after.own()));
       return new Contents(VERSION, changed.local(), changed.hosts(), after.shared());
     });
   }
@@ -163,8 +168,7 @@ public final class Places {
   }
 
   public void setRemote(String host, String folder, boolean favorite) throws IOException {
-    change(now -> now.with(host, new Host(with(now.host(host).favorites(), folder, favorite),
-        now.host(host).lastLocal(), now.host(host).site())));
+    change(now -> now.with(host, now.host(host).withFavorites(with(now.host(host).favorites(), folder, favorite))));
   }
 
   public Optional<String> lastLocal(String host) throws IOException {
@@ -172,7 +176,24 @@ public final class Places {
   }
 
   public void setLastLocal(String host, String folder) throws IOException {
-    change(now -> now.with(host, new Host(now.host(host).favorites(), folder, now.host(host).site())));
+    change(now -> {
+      var was = now.host(host);
+      return now.with(host, new Host(was.favorites(), folder, was.site(), was.lastRemote()));
+    });
+  }
+
+  /**
+   * The remote folder used last time with a host.
+   */
+  public Optional<String> lastRemote(String host) throws IOException {
+    return Optional.ofNullable(load().host(host).lastRemote());
+  }
+
+  public void setLastRemote(String host, String folder) throws IOException {
+    change(now -> {
+      var was = now.host(host);
+      return now.with(host, new Host(was.favorites(), was.lastLocal(), was.site(), folder));
+    });
   }
 
   /**
@@ -183,7 +204,10 @@ public final class Places {
   }
 
   public void setSite(String host, WebSite site) throws IOException {
-    change(now -> now.with(host, new Host(now.host(host).favorites(), now.host(host).lastLocal(), site)));
+    change(now -> {
+      var was = now.host(host);
+      return now.with(host, new Host(was.favorites(), was.lastLocal(), site, was.lastRemote()));
+    });
   }
 
   private static List<String> with(List<String> folders, String folder, boolean favorite) {

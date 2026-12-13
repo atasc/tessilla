@@ -77,6 +77,30 @@ class PlacesTest {
   }
 
   @Test
+  void keepsTheLastRemoteFolderOfEachHost() throws Exception {
+    var file = directory.resolve("places.json");
+    var places = new Places(file);
+    places.setLastLocal("host:1", "/home/anna");
+    places.setRemote("host:1", "/var/www", true);
+    assertFalse(Files.readString(file).contains("lastRemote"), "older versions do not know it");
+    places.setLastRemote("host:1", "/opt/testupload");
+    assertEquals(Optional.of("/opt/testupload"), new Places(file).lastRemote("host:1"));
+    assertEquals(Optional.empty(), places.lastRemote("host:2"));
+    // The other changes keep it, and it keeps the rest.
+    places.setLastLocal("host:1", "/tmp");
+    places.setRemote("host:1", "/etc", true);
+    places.replace("host:1", places.favorites("host:1"), new Places.Favorites(List.of("/etc"), List.of()));
+    places.setSite("host:1", WebSite.parse("/var/www", "https://esempio.it"));
+    assertEquals(Optional.of("/opt/testupload"), places.lastRemote("host:1"));
+    places.setLastRemote("host:1", "/srv");
+    var again = new Places(file);
+    assertEquals(Optional.of("/srv"), again.lastRemote("host:1"));
+    assertEquals(Optional.of("/tmp"), again.lastLocal("host:1"));
+    assertEquals(List.of("/etc"), again.remote("host:1"));
+    assertTrue(again.site("host:1").isPresent());
+  }
+
+  @Test
   void neverOverwritesAFileItCannotRead() throws Exception {
     for (var contents : List.of("", "{", "null", "{\"version\":2}", "{\"version\":1,\"other\":1}",
         "{\"version\":1,\"local\":[null]}", "{\"version\":1,\"shared\":[null]}")) {

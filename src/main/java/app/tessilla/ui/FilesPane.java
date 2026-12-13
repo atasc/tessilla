@@ -88,6 +88,12 @@ final class FilesPane extends VBox implements AutoCloseable {
   /**
    * One thread, so the requests share a channel and run in order.
    */
+  /**
+   * Writes the last folders to the disk, which the interface must not wait for, one after the
+   * other: the last folder opened is the one that stays.
+   */
+  private static final ExecutorService PLACES =
+      Executors.newSingleThreadExecutor(Thread.ofVirtual().name("places").factory());
   private final ExecutorService requests =
       Executors.newSingleThreadExecutor(Thread.ofVirtual().name("files").factory());
   private final Timeline updates = new Timeline(new KeyFrame(UPDATE_INTERVAL, _ -> updateTransfers()));
@@ -310,7 +316,9 @@ final class FilesPane extends VBox implements AutoCloseable {
     // a right click selects the file under the mouse before the new menu opens.
     addEventFilter(MouseEvent.MOUSE_PRESSED, _ -> menu.hide());
     updates.setCycleCount(Animation.INDEFINITE);
-    open("");
+    // Where the user was last time; if it is not there any more, in the initial folder.
+    var last = startRemote();
+    open(last, "", false, last.isEmpty() ? null : () -> open(""));
   }
 
   boolean isWide() {
@@ -378,7 +386,10 @@ final class FilesPane extends VBox implements AutoCloseable {
   private void createLocal() {
     local = new LocalFilesPane(startFolder(), tools, log, this::uploadSelected, this::showProblem);
     local.remoteReadyProperty().bind(remoteReady);
-    local.setOnOpened(this::followLocal);
+    local.setOnOpened(opened -> {
+      rememberLocal(opened.toString());
+      followLocal(opened);
+    });
     local.acceptDrops(DROP_TARGET, event -> event.getGestureSource() == table
         && event.getDragboard().hasContent(REMOTE_FILES), this::downloadHere);
     installKeys(local.table(), table, new Keys(
@@ -522,14 +533,35 @@ final class FilesPane extends VBox implements AutoCloseable {
   }
 
   private void rememberLocal(String last) {
-    // Writes to the disk, which the interface must not wait for.
-    Thread.ofVirtual().name("places").start(() -> {
+    PLACES.execute(() -> {
       try {
         tools.places().setLastLocal(host, last);
       } catch (IOException e) {
         LOG.debug("Could not remember the local folder", e);
       }
     });
+  }
+
+  private void rememberRemote(String last) {
+    PLACES.execute(() -> {
+      try {
+        tools.places().setLastRemote(host, last);
+      } catch (IOException e) {
+        LOG.debug("Could not remember the remote folder", e);
+      }
+    });
+  }
+
+  /**
+   * The remote folder used last time with this host, or an empty string for the initial one.
+   */
+  private String startRemote() {
+    try {
+      return tools.places().lastRemote(host).orElse("");
+    } catch (IOException e) {
+      LOG.debug("The last remote folder is not available", e);
+      return "";
+    }
   }
 
   // --- Browsing ---
@@ -552,6 +584,13 @@ final class FilesPane extends VBox implements AutoCloseable {
    * @param mirrored whether the local list asked for it, to follow its change
    */
   private void open(String target, String toReveal, boolean mirrored) {
+    open(target, toReveal, mirrored, null);
+  }
+
+  /**
+   * @param onFailure what to do in place of saying the problem, or null
+   */
+  private void open(String target, String toReveal, boolean mirrored, Runnable onFailure) {
     int number = ++lastListing;
     placeholder.setText(tr("filesPane.loading"));
     request(remote -> {
@@ -569,6 +608,9 @@ final class FilesPane extends VBox implements AutoCloseable {
         filter.clear();
       }
       folder = listing.folder();
+      if (changed) {
+        rememberRemote(folder);
+      }
       remoteReady.set(true);
       files = listing.files();
       path.setText(folder);
@@ -589,7 +631,9 @@ final class FilesPane extends VBox implements AutoCloseable {
         // Stay in the current folder.
         path.setText(folder);
         placeholder.setText("");
-        if (mirrored) {
+        if (onFailure != null) {
+          onFailure.run();
+        } else if (mirrored) {
           stopSyncBrowse(problem);
         } else {
           message.setText(problem);
@@ -644,6 +688,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     }
     syncedLocal = target.get();
     local.openMirrored(target.get(), opened -> {
+      rememberLocal(opened.toString());
       if (syncBrowse.isSelected()) {
         syncedLocal = opened;
       }
