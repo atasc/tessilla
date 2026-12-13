@@ -152,6 +152,23 @@ class SettingsTest {
   }
 
   @Test
+  void savesWhetherTheTabsTakeThePlaceOfTheTitleBar() throws Exception {
+    var file = Files.writeString(directory.resolve("settings.json"),
+        "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":20,\"lockMinutes\":7,\"restoreLayout\":false,"
+            + "\"theme\":\"DARK\",\"shortcuts\":{}}");
+    var store = new SettingsStore(file);
+    var loaded = store.load();
+    assertFalse(loaded.tabsInTitleBar(), "files saved before the choice existed keep the title bar");
+    assertFalse(Settings.DEFAULT.tabsInTitleBar());
+    var on = loaded.withTabsInTitleBar(true);
+    store.save(on);
+    assertEquals(on, store.load());
+    assertTrue(on.withCheckUpdates(false).withConfirmClose(false).withTransfers(3).withLanguage(Language.ENGLISH)
+        .withColors(ColorSettings.DEFAULT).withShortcuts(Settings.defaultShortcuts()).tabsInTitleBar(),
+        "lost with the other changes");
+  }
+
+  @Test
   void savesColorsAndReadsFilesWithoutThem() throws Exception {
     var file = Files.writeString(directory.resolve("settings.json"),
         "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":20,\"lockMinutes\":7,\"restoreLayout\":false,"

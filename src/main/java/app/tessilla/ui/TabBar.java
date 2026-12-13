@@ -11,6 +11,8 @@ import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.HeaderBar;
+import javafx.scene.layout.HeaderDragType;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 
@@ -91,6 +93,16 @@ final class TabBar extends HBox {
     var nodes = order.stream().map(headers::get).toList();
     if (!list.getChildren().equals(nodes)) {
       list.getChildren().setAll(nodes);
+    }
+  }
+
+  /**
+   * For a bar in place of the title bar: where there is no tab or button, the pointer moves the
+   * window, as on a title bar. The tabs, the buttons and what the bar says keep their clicks.
+   */
+  void moveWindowFromEmptySpace() {
+    for (var node : List.<Node>of(this, list, space)) {
+      HeaderBar.setDragType(node, HeaderDragType.TRANSPARENT);
     }
   }
 

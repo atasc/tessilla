@@ -54,6 +54,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.input.InputEvent;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import javafx.stage.StageStyle;
 import javafx.stage.Window;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
@@ -268,6 +269,11 @@ public final class TessillaApp extends Application {
     lastUsed = window;
     prepare(stage);
     stage.setTitle("Tessilla");
+    if (settings.tabsInTitleBar()) {
+      // Only before the window is shown: those already open keep their title bar.
+      stage.initStyle(StageStyle.EXTENDED);
+      workspace.placeTabsInTitleBar();
+    }
     stage.setScene(themes.install(new Scene(workspace, 1100, 720)));
     stage.focusedProperty().subscribe(focused -> {
       if (focused) {

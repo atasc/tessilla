@@ -23,6 +23,7 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.HeaderBar;
 import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
@@ -817,6 +818,21 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     return windows.others(this).stream().map(Windows.Destination::workspace)
         .filter(other -> other.isOnWindow(screenX, screenY))
         .findFirst();
+  }
+
+  /**
+   * Puts the bar of the tabs in place of the title bar of the system, for a window with the style
+   * {@link javafx.stage.StageStyle#EXTENDED}: the buttons of the window go at its right, and its
+   * empty space moves the window. Call it before the window is shown.
+   */
+  public void placeTabsInTitleBar() {
+    var header = new HeaderBar();
+    header.getStyleClass().add("title-tab-bar");
+    tabBar.setMaxWidth(Double.MAX_VALUE);
+    tabBar.moveWindowFromEmptySpace();
+    header.setCenter(tabBar);
+    HeaderBar.setAlignment(tabBar, Pos.CENTER_LEFT);
+    setTop(header);
   }
 
   /**
