@@ -1,6 +1,8 @@
 package app.tessilla.ui;
 
+import app.tessilla.files.FileNames;
 import app.tessilla.files.FileSource;
+import app.tessilla.files.FilesException;
 import app.tessilla.files.OperationLog;
 import app.tessilla.ssh.PortForwards;
 import app.tessilla.terminal.*;
@@ -38,6 +40,7 @@ import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.util.*;
@@ -468,6 +471,34 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
   }
 
   /**
+   * Files dropped from a file manager, or from the local files, are typed as their paths, between single
+   * quotes and followed by a space, as other terminals do. The user decides when to run them.
+   */
+  private void installFileDrops(TerminalView view) {
+    view.addEventHandler(DragEvent.DRAG_OVER, event -> {
+      if (event.getDragboard().hasFiles() && acceptsInput()) {
+        event.acceptTransferModes(TransferMode.COPY);
+        event.consume();
+      }
+    });
+    view.addEventHandler(DragEvent.DRAG_DROPPED, event -> {
+      var dragboard = event.getDragboard();
+      if (!dragboard.hasFiles()) {
+        return;
+      }
+      var paths = dragboard.getFiles().stream().map(File::getAbsolutePath).toList();
+      boolean done = false;
+      try {
+        done = !paths.isEmpty() && insert(FileNames.quotedForShell(paths) + " ");
+      } catch (FilesException e) {
+        LOG.warn("Could not type the paths of the dropped files: {}", e.getMessage());
+      }
+      event.setDropCompleted(done);
+      event.consume();
+    });
+  }
+
+  /**
    * After the end of a connection, Space opens it again. As with a button, this happens when the key
    * is released: otherwise the space could reach the new session, or the field of a password.
    */
@@ -842,6 +873,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     installMenu(current.view);
     installLinksAndSelection(current);
     installReconnect(current.view);
+    installFileDrops(current.view);
     content.getChildren().setAll(current.view);
   }
 

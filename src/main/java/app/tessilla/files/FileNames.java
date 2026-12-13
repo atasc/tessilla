@@ -29,6 +29,14 @@ public final class FileNames {
   }
 
   /**
+   * Like {@link #forShell}, but every text between single quotes, as terminals type dropped files.
+   */
+  public static String quotedForShell(List<String> texts) throws FilesException {
+    checkPlain(texts);
+    return texts.stream().map(ShellFiles::quote).collect(Collectors.joining(" "));
+  }
+
+  /**
    * One text for each line. They may be pasted in a terminal, so here too control characters are refused.
    */
   public static String lines(List<String> texts) throws FilesException {

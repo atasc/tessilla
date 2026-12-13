@@ -29,9 +29,11 @@ class FileNamesTest {
     assertEquals(0, process.waitFor());
     assertFalse(Files.exists(directory.resolve("colpito")));
     assertEquals("/a/b.txt '/due  spazi'", FileNames.forShell(names.subList(0, 2)));
+    assertEquals("'/a/b.txt' '/l'\\''apice'", FileNames.quotedForShell(List.of("/a/b.txt", "/l'apice")));
     for (var bad : List.of("/a\nid", "/a\rid", "/a\u0003", "/a\u001b[A", "/a\u0085", "/a\tb")) {
       assertThrows(FilesException.class, () -> FileNames.forShell(List.of("/b", bad)));
       assertThrows(FilesException.class, () -> FileNames.lines(List.of("/b", bad)));
+      assertThrows(FilesException.class, () -> FileNames.quotedForShell(List.of("/b", bad)));
     }
   }
 
