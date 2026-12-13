@@ -30,12 +30,14 @@ import static app.tessilla.i18n.Texts.tr;
 final class TabBar extends HBox {
 
   private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
-  private static final PseudoClass GAP_BEFORE = PseudoClass.getPseudoClass("gap-before");
-  private static final PseudoClass GAP_AFTER = PseudoClass.getPseudoClass("gap-after");
   private static final PseudoClass DROP_INTO = PseudoClass.getPseudoClass("drop-into");
 
   private final Map<TabId, Header> headers = new HashMap<>();
   private final HBox list = new HBox();
+  /**
+   * Where a dragged tab would go: a bar in the gap between two tabs.
+   */
+  private final Region gapMarker = new Region();
   /**
    * Keeps the other buttons on the right, where they do not move when tabs change.
    */
@@ -64,7 +66,11 @@ final class TabBar extends HBox {
     list.setMinWidth(0);
     list.getStyleClass().add("tab-list");
     HBox.setHgrow(space, Priority.ALWAYS);
-    getChildren().addAll(list, add, space);
+    gapMarker.getStyleClass().add("tab-gap-marker");
+    gapMarker.setManaged(false);
+    gapMarker.setMouseTransparent(true);
+    gapMarker.setVisible(false);
+    getChildren().addAll(list, add, space, gapMarker);
     getStyleClass().add("tab-bar");
     setAlignment(Pos.CENTER_LEFT);
     setMinWidth(0);
@@ -163,11 +169,28 @@ final class TabBar extends HBox {
 
   void showGap(int gap) {
     clearDropHints();
-    if (gap < order.size()) {
-      headers.get(order.get(gap)).pseudoClassStateChanged(GAP_BEFORE, true);
-    } else if (!order.isEmpty()) {
-      headers.get(order.getLast()).pseudoClassStateChanged(GAP_AFTER, true);
+    if (order.isEmpty()) {
+      return;
     }
+    boolean before = gap < order.size();
+    var header = headers.get(before ? order.get(gap) : order.getLast());
+    var bounds = sceneToLocal(header.localToScene(header.getLayoutBounds()));
+    // In the middle of the space between the tabs, or just out of the last one.
+    double half = list.getSpacing() / 2;
+    double center = before ? bounds.getMinX() - half : bounds.getMaxX() + half;
+    double width = gapMarker.prefWidth(-1);
+    double overhang = 3;
+    gapMarker.resizeRelocate(Math.max(0, center - width / 2), bounds.getMinY() - overhang,
+        width, bounds.getHeight() + 2 * overhang);
+    gapMarker.setVisible(true);
+    gapMarker.toFront();
+  }
+
+  /**
+   * Whether the bar that shows where a dragged tab would go is shown.
+   */
+  boolean isGapShown() {
+    return gapMarker.isVisible();
   }
 
   void showDropInto(TabId id) {
@@ -176,11 +199,8 @@ final class TabBar extends HBox {
   }
 
   void clearDropHints() {
-    headers.values().forEach(header -> {
-      header.pseudoClassStateChanged(GAP_BEFORE, false);
-      header.pseudoClassStateChanged(GAP_AFTER, false);
-      header.pseudoClassStateChanged(DROP_INTO, false);
-    });
+    gapMarker.setVisible(false);
+    headers.values().forEach(header -> header.pseudoClassStateChanged(DROP_INTO, false));
   }
 
   final class Header extends HBox {

@@ -327,10 +327,22 @@ class MultipleWindowsTest implements Windows {
     mouse(first, header, MouseEvent.MOUSE_PRESSED, start);
     mouse(first, header, MouseEvent.MOUSE_DRAGGED, start.add(10, 10));
     mouse(first, header, MouseEvent.MOUSE_DRAGGED, point);
-    assertTrue(Fx.call(() -> header(second, target.getFirst()).getPseudoClassStates().stream()
-        .anyMatch(state -> state.getPseudoClassName().equals("gap-after"))
-        || header(second, target.get(1)).getPseudoClassStates().stream()
-        .anyMatch(state -> state.getPseudoClassName().equals("gap-before"))), "no hint where it goes");
+    assertTrue(Fx.call(() -> second.tabBar().isGapShown()), "no hint where it goes");
+    var marker = Fx.call(() -> {
+      var node = second.tabBar().lookup(".tab-gap-marker");
+      return node.localToScreen(node.getLayoutBounds());
+    });
+    var gapStart = Fx.call(() -> {
+      var node = header(second, target.getFirst());
+      return node.localToScreen(node.getLayoutBounds()).getMaxX();
+    });
+    var gapEnd = Fx.call(() -> {
+      var node = header(second, target.get(1));
+      return node.localToScreen(node.getLayoutBounds()).getMinX();
+    });
+    double markerCenter = marker.getCenterX();
+    assertTrue(markerCenter >= gapStart - 1 && markerCenter <= gapEnd + 1,
+        "the hint is not between the tabs: " + markerCenter + " not in " + gapStart + ".." + gapEnd);
     mouse(first, header, MouseEvent.MOUSE_RELEASED, point);
 
     assertEquals(2, windows.size());

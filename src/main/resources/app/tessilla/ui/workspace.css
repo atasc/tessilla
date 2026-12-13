@@ -41,12 +41,12 @@
   -fx-text-fill: -tessilla-frame-text-strong;
 }
 
-.tab-header:gap-before {
-  -fx-border-color: transparent transparent transparent -tessilla-frame-accent;
-}
-
-.tab-header:gap-after {
-  -fx-border-color: transparent -tessilla-frame-accent transparent transparent;
+/* Where a dragged tab would go: a bar in the gap between two tabs, taller than them. */
+.tab-gap-marker {
+  -fx-background-color: -tessilla-frame-accent;
+  -fx-background-radius: 3;
+  -fx-pref-width: 5;
+  -fx-effect: dropshadow(gaussian, -tessilla-frame-accent, 6, 0.3, 0, 0);
 }
 
 .tab-header:drop-into {
