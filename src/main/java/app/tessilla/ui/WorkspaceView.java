@@ -67,6 +67,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
   private final LayoutArea area;
   private final TabBar tabBar;
   private final DragGesture drag;
+  private final DragGhost ghost = new DragGhost();
 
   private final Shortcuts shortcuts = new Shortcuts();
 
@@ -789,6 +790,24 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
   }
 
   /**
+   * Out of every window, where the release opens a new one, the ghost of the pane or the tab
+   * follows the pointer.
+   */
+  private void showGhost(DragGesture.Source source, boolean nowhere, double screenX, double screenY) {
+    String text = switch (source) {
+      case DragGesture.PaneSource(var pane) when !isOnly(Stream.of(pane)) -> frames.get(pane).title();
+      case DragGesture.TabSource(var tab) when !isOnly(workspace.tab(tab).root().panes()) ->
+          titleOf(workspace.tab(tab));
+      case null, default -> null;
+    };
+    if (nowhere && text != null) {
+      ghost.show(this, text, screenX, screenY);
+    } else {
+      ghost.hide();
+    }
+  }
+
+  /**
    * The other window at a point of the screen.
    */
   private Optional<WorkspaceView> windowAt(double screenX, double screenY) {
@@ -1294,6 +1313,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         return;
       }
       var target = source == null ? Optional.<WorkspaceView>empty() : windowAt(screenX, screenY);
+      showGhost(source, target.isEmpty(), screenX, screenY);
       for (var other : windows.others(WorkspaceView.this)) {
         var view = other.workspace();
         if (target.isPresent() && target.get() == view) {

@@ -15,6 +15,7 @@ import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.input.MouseButton;
@@ -252,6 +253,54 @@ class MultipleWindowsTest implements Windows {
     dragTab(first, last, further);
     assertEquals(2, windows.size());
     assertEquals(1, Fx.call(() -> first.workspace().tabs().size()));
+  }
+
+  @Test
+  void aTabDraggedOutsideTheWindowsShowsItsGhost() throws Exception {
+    run(first::newTab);
+    awaitSessions(2);
+    var tab = Fx.call(() -> first.workspace().tabs().getFirst().id());
+    var header = Fx.call(() -> header(first, tab));
+    var start = Fx.call(() -> center(header));
+    var outside = Fx.call(() -> {
+      var window = first.getScene().getWindow();
+      return new Point2D(window.getX() + window.getWidth() + 300, window.getY() + 100);
+    });
+    mouse(first, header, MouseEvent.MOUSE_PRESSED, start);
+    mouse(first, header, MouseEvent.MOUSE_DRAGGED, start.add(10, 10));
+    assertTrue(Fx.call(MultipleWindowsTest::ghosts).isEmpty(), "a ghost inside the window");
+    mouse(first, header, MouseEvent.MOUSE_DRAGGED, outside);
+    var shown = Fx.call(MultipleWindowsTest::ghosts);
+    assertEquals(1, shown.size());
+    var title = Fx.call(() -> header.lookupAll(".label").stream().map(node -> ((Label) node).getText())
+        .filter(text -> !text.isEmpty()).findFirst().orElseThrow());
+    assertTrue(Fx.call(() -> shown.getFirst().getScene().getRoot().lookupAll(".label").stream()
+        .anyMatch(node -> ((Label) node).getText().equals(title))), "no title: " + title);
+    mouse(first, header, MouseEvent.MOUSE_DRAGGED, start.add(10, 10));
+    assertTrue(Fx.call(MultipleWindowsTest::ghosts).isEmpty(), "a ghost back inside the window");
+    mouse(first, header, MouseEvent.MOUSE_DRAGGED, outside);
+    mouse(first, header, MouseEvent.MOUSE_RELEASED, outside);
+    assertTrue(Fx.call(MultipleWindowsTest::ghosts).isEmpty(), "a ghost after the drop");
+
+    // The only tab of a window has nowhere new to go, so nothing follows the pointer.
+    var last = Fx.call(() -> first.workspace().tabs().getFirst().id());
+    var lastHeader = Fx.call(() -> header(first, last));
+    var lastStart = Fx.call(() -> center(lastHeader));
+    var far = Fx.call(() -> {
+      var window = windows.get(1).view().getScene().getWindow();
+      return new Point2D(window.getX() + window.getWidth() + 300, window.getY() + 300);
+    });
+    mouse(first, lastHeader, MouseEvent.MOUSE_PRESSED, lastStart);
+    mouse(first, lastHeader, MouseEvent.MOUSE_DRAGGED, lastStart.add(10, 10));
+    mouse(first, lastHeader, MouseEvent.MOUSE_DRAGGED, far);
+    assertTrue(Fx.call(MultipleWindowsTest::ghosts).isEmpty(), "a ghost for the only tab");
+    mouse(first, lastHeader, MouseEvent.MOUSE_RELEASED, far);
+  }
+
+  private static List<javafx.stage.Window> ghosts() {
+    return javafx.stage.Window.getWindows().stream()
+        .filter(window -> window instanceof javafx.stage.Popup && window.isShowing())
+        .toList();
   }
 
   @Test
