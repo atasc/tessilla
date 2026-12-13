@@ -148,7 +148,9 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
         // As files, so they can also be dropped in other applications.
         var content = new ClipboardContent();
         content.putFiles(selected.stream().map(file -> file.path().toFile()).toList());
-        table.startDragAndDrop(TransferMode.COPY).setContent(content);
+        var dragboard = table.startDragAndDrop(TransferMode.COPY);
+        dragboard.setContent(content);
+        DragGhost.setDragView(dragboard, DragGhost.filesTitle(selected.stream().map(file -> file.name()).toList()));
         event.consume();
       }
     });

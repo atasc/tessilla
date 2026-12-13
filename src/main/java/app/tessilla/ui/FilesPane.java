@@ -746,7 +746,12 @@ final class FilesPane extends VBox implements AutoCloseable {
       if (wide.get() && !table.selected().isEmpty()) {
         var content = new ClipboardContent();
         content.put(REMOTE_FILES, "");
-        table.startDragAndDrop(TransferMode.COPY).setContent(content);
+        var dragboard = table.startDragAndDrop(TransferMode.COPY);
+        dragboard.setContent(content);
+        // They can be dropped only on the local files of Tessilla: not on the desktop, which wants
+        // files that are already there.
+        DragGhost.setDragViewOnlyInside(dragboard,
+            DragGhost.filesTitle(table.selected().stream().map(file -> file.name()).toList()));
         event.consume();
       }
     });
