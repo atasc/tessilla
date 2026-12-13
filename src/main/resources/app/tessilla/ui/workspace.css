@@ -60,7 +60,7 @@
 
 .tab-bar .button, .pane-header .button {
   -fx-background-color: transparent;
-  -fx-background-radius: 4;
+  -fx-background-radius: 6;
   -fx-padding: 1 7 1 7;
   -fx-text-fill: -tessilla-frame-text-muted;
 }
@@ -90,20 +90,38 @@
 
 .layout-area {
   -fx-background-color: -tessilla-frame-window;
+  /* The panes are cards, off the edges of the window. */
+  -fx-padding: 0 6 6 6;
+}
+
+/*
+ * Each pane is a card with round corners (the radius is also in PaneFrame, which clips it). The
+ * active one has a thin line of the accent all around: the border, which the padding keeps in sight.
+ */
+.pane-frame {
+  -fx-background-color: -tessilla-frame-header;
+  -fx-background-radius: 8;
+  -fx-border-color: transparent;
+  -fx-border-width: 1.5;
+  -fx-border-radius: 8;
+  -fx-padding: 1.5;
+}
+
+.pane-frame:active {
+  -fx-border-color: -tessilla-frame-accent;
 }
 
 .pane-header {
   -fx-background-color: -tessilla-frame-header;
-  -fx-border-color: transparent;
-  -fx-border-width: 2 0 0 0;
-  -fx-padding: 1 4 1 8;
+  -fx-background-radius: 6.5 6.5 0 0;
+  -fx-padding: 4 6 4 12;
+  -fx-spacing: 2;
   /* The header moves the pane: drag it elsewhere. */
   -fx-cursor: hand;
 }
 
 .pane-frame:active .pane-header {
   -fx-background-color: -tessilla-frame-raised;
-  -fx-border-color: -tessilla-frame-accent;
 }
 
 .pane-frame:active .pane-header > .label {
@@ -116,6 +134,7 @@
 
 .divider-handle:hover, .divider-handle:pressed {
   -fx-background-color: -tessilla-border;
+  -fx-background-radius: 3;
 }
 
 .drop-preview {

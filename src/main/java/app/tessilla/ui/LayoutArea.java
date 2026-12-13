@@ -128,7 +128,17 @@ final class LayoutArea extends Pane {
   private Geometry compute() {
     return root == null
         ? new Geometry(Map.of(), List.of())
-        : Geometry.compute(root, new Rect(0, 0, getWidth(), getHeight()), GAP);
+        : Geometry.compute(root, inside(), GAP);
+  }
+
+  /**
+   * The area within the padding, which keeps the panes off the edges of the window.
+   */
+  private Rect inside() {
+    var insets = getInsets();
+    return new Rect(insets.getLeft(), insets.getTop(),
+        Math.max(0, getWidth() - insets.getLeft() - insets.getRight()),
+        Math.max(0, getHeight() - insets.getTop() - insets.getBottom()));
   }
 
   private void place(Region node, Rect area) {
