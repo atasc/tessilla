@@ -95,20 +95,17 @@
 
 .layout-area {
   -fx-background-color: -tessilla-frame-window;
-  /* The panes are cards, off the edges of the window. */
-  -fx-padding: 0 6 6 6;
 }
 
 /*
- * Each pane is a card with round corners (the radius is also in PaneFrame, which clips it). The
- * active one has a thin line of the accent all around: the border, which the padding keeps in sight.
+ * The panes take all the space. When a tab has more than one, the active one has a thin line of
+ * the accent all around: the border, which the padding keeps in sight. The others have the same
+ * space, empty, so the terminals keep their size when the focus moves.
  */
 .pane-frame {
   -fx-background-color: -tessilla-frame-header;
-  -fx-background-radius: 8;
   -fx-border-color: transparent;
   -fx-border-width: 1.5;
-  -fx-border-radius: 8;
   -fx-padding: 1.5;
 }
 
@@ -116,9 +113,13 @@
   -fx-border-color: -tessilla-frame-accent;
 }
 
+.pane-frame:alone {
+  -fx-border-width: 0;
+  -fx-padding: 0;
+}
+
 .pane-header {
   -fx-background-color: -tessilla-frame-header;
-  -fx-background-radius: 6.5 6.5 0 0;
   -fx-padding: 4 6 4 12;
   -fx-spacing: 2;
   /* The header moves the pane: drag it elsewhere. */

@@ -12,7 +12,6 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.shape.Rectangle;
 import javafx.util.Subscription;
 import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
@@ -26,9 +25,9 @@ final class PaneFrame extends BorderPane {
 
   private static final PseudoClass ACTIVE = PseudoClass.getPseudoClass("active");
   /**
-   * Of the corners of the card, as in workspace.css.
+   * The only pane of its tab: it needs no line to say that it is the active one.
    */
-  private static final double RADIUS = 8;
+  private static final PseudoClass ALONE = PseudoClass.getPseudoClass("alone");
 
   private final PaneId paneId;
   private final TerminalSession.Factory factory;
@@ -83,13 +82,6 @@ final class PaneFrame extends BorderPane {
     terminal.setMinSize(0, 0);
     setTop(header);
     setCenter(terminal);
-    // A card with round corners: the terminal must not show past them.
-    var clip = new Rectangle();
-    clip.setArcWidth(2 * RADIUS);
-    clip.setArcHeight(2 * RADIUS);
-    clip.widthProperty().bind(widthProperty());
-    clip.heightProperty().bind(heightProperty());
-    setClip(clip);
   }
 
   /**
@@ -139,5 +131,9 @@ final class PaneFrame extends BorderPane {
 
   void setActive(boolean active) {
     pseudoClassStateChanged(ACTIVE, active);
+  }
+
+  void setAlone(boolean alone) {
+    pseudoClassStateChanged(ALONE, alone);
   }
 }

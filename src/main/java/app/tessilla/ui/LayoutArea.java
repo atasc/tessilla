@@ -68,6 +68,8 @@ final class LayoutArea extends Pane {
     root = newRoot;
     geometry = compute();
     frames.forEach((pane, frame) -> frame.setVisible(geometry.panes().containsKey(pane)));
+    boolean alone = geometry.panes().size() == 1;
+    frames.values().forEach(frame -> frame.setAlone(alone));
     while (handles.size() < geometry.dividers().size()) {
       var handle = new DividerHandle(handles.size());
       handles.add(handle);
