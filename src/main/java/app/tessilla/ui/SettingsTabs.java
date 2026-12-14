@@ -44,6 +44,8 @@ public final class SettingsTabs extends TabPane {
    * Adds a page of a plugin, after those of Tessilla.
    */
   public void addPage(String title, Node page) {
+    // The background of the page of Tessilla, or the window shows through its margins.
+    page.getStyleClass().add("plugin-page");
     getTabs().add(new Tab(title, page));
   }
 

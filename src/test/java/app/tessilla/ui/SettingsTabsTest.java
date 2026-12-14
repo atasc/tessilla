@@ -105,6 +105,32 @@ class SettingsTabsTest {
   }
 
   /**
+   * A plugin leaves its page without a background: the window must not show through its margins.
+   */
+  @Test
+  void giveTheirBackgroundToThePagesOfPlugins() throws Exception {
+    var page = Fx.call(() -> {
+      var pane = new javafx.scene.layout.BorderPane(new javafx.scene.control.Label("Account"));
+      pane.setPadding(new javafx.geometry.Insets(12));
+      tabs.addPage("Plugin", pane);
+      tabs.getSelectionModel().selectLast();
+      return pane;
+    });
+    for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
+      run(() -> themes.set(theme));
+      Fx.save(Fx.snapshot(tabs), "settings-plugin-" + theme);
+      // The same as a page of Tessilla.
+      var surface = Fx.call(() -> {
+        var backup = (javafx.scene.layout.Region) tabs.getTabs().get(4).getContent();
+        backup.applyCss();
+        return backup.getBackground().getFills().getFirst().getFill();
+      });
+      assertEquals(surface, Fx.call(() -> page.getBackground() == null ? null
+          : page.getBackground().getFills().getFirst().getFill()), "the page has no background");
+    }
+  }
+
+  /**
    * As Tessilla shows them: in a tab of a main window, beside the terminals.
    */
   @Test

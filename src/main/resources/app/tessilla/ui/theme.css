@@ -244,3 +244,8 @@
 .toggle-button.icon-button:selected:focused {
   -fx-background-color: -tessilla-accent, -tessilla-selection;
 }
+
+/* A page of a plugin in the settings: see SettingsTabs.addPage. */
+.plugin-page {
+  -fx-background-color: -tessilla-surface;
+}
