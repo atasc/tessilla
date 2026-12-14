@@ -79,8 +79,15 @@ public final class SessionCatalog {
     return saved(profile.id(), profile.name());
   }
 
+  /**
+   * The key of the sessions opened by address, without a saved host, to this user, host and port.
+   */
+  public static String quickKeyOf(String user, String host, int port) {
+    return QUICK + user + "@[" + host + "]:" + port;
+  }
+
   public TerminalSession.Factory quick(SshHost host) {
-    var key = QUICK + host.user() + "@[" + host.host() + "]:" + host.port();
+    var key = quickKeyOf(host.user(), host.host(), host.port());
     return SshTerminal.factory(_ -> ConnectionSpec.shared(SshRoute.direct(host)), environment, host.label(), key);
   }
 

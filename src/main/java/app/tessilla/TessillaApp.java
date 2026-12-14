@@ -530,9 +530,33 @@ public final class TessillaApp extends Application {
   }
 
   private void applySchemes(List<HostProfile> hosts) {
-    schemes = hosts.stream().filter(host -> host.colors() != null)
-        .collect(Collectors.toUnmodifiableMap(SessionCatalog::keyOf, HostProfile::colors));
+    schemes = schemesOf(hosts);
     mainWindows.forEach(open -> open.workspace().setSchemes(schemes));
+  }
+
+  /**
+   * The colors of the hosts by the keys of their sessions. A terminal opened by address, as with a
+   * quick connection or by an assistant, gets the colors of the saved host with the same user,
+   * address and port, if only one has colors there.
+   */
+  static Map<String, TerminalColors> schemesOf(List<HostProfile> hosts) {
+    var schemes = new HashMap<String, TerminalColors>();
+    var byAddress = new HashMap<String, List<TerminalColors>>();
+    for (var host : hosts) {
+      if (host.colors() != null) {
+        schemes.put(SessionCatalog.keyOf(host), host.colors());
+        if (host.jump() == null) {
+          byAddress.computeIfAbsent(SessionCatalog.quickKeyOf(host.user(), host.host(), host.port()),
+              _ -> new ArrayList<>()).add(host.colors());
+        }
+      }
+    }
+    byAddress.forEach((key, colors) -> {
+      if (colors.stream().distinct().count() == 1) {
+        schemes.put(key, colors.getFirst());
+      }
+    });
+    return Map.copyOf(schemes);
   }
 
   /**
