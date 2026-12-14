@@ -14,6 +14,7 @@ import app.tessilla.workspace.SavedWorkspace;
 import app.tessilla.workspace.TabId;
 import app.tessilla.workspace.TabState;
 import app.tessilla.workspace.Workspace;
+import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -25,6 +26,8 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.HeaderBar;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
@@ -55,6 +58,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
    */
   private static final double NEW_WINDOW_GRIP = 40;
   private static final Logger LOG = LoggerFactory.getLogger(WorkspaceView.class);
+  private static final PseudoClass SELECTED_PAGE = PseudoClass.getPseudoClass("selected");
 
   /**
    * Shared by all windows, so panes and tabs keep their IDs when they move. Use on the JavaFX thread only.
@@ -101,6 +105,15 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
    * Holds the tabs and the side panel, while there is one.
    */
   private final SplitPane split = new SplitPane();
+  /**
+   * The terminals, or the page shown in their place.
+   */
+  private final StackPane body;
+  private final List<Page> pages = new ArrayList<>();
+  /**
+   * The page shown in place of the terminals, or null.
+   */
+  private Page shownPage;
   private Node side;
   /**
    * How much of the width the side panel takes, kept while it is hidden.
@@ -129,12 +142,14 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         },
         this::render);
     drag = new DragGesture(area, tabBar, new DragHost());
+    body = new StackPane(area);
+    body.getStyleClass().add("workspace-body");
 
     getStyleClass().add("workspace");
     split.getStyleClass().add("workspace-split");
     getStylesheets().add(WorkspaceView.class.getResource("workspace.css").toExternalForm());
     setTop(tabBar);
-    setCenter(area);
+    setCenter(body);
     installMenuClosing();
     installDragFilters();
     installShortcuts();
@@ -559,7 +574,111 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
   @Override
   public void close() {
     drag.reset();
+    List.copyOf(pages).forEach(Page::close);
     frames.values().forEach(frame -> frame.terminal().close());
+  }
+
+  // --- Pages ---
+
+  /**
+   * A tab that shows a page of the application, like the settings, in place of the terminals. It is
+   * not saved with the layout, and stays in its window.
+   */
+  public final class Page {
+
+    private final Node content;
+    private final Runnable onClosed;
+    private final HBox header = new HBox();
+    private final Label title = new Label();
+    private final Button close = new Button("×");
+
+    private Page(String text, Node content, Runnable onClosed) {
+      this.content = content;
+      this.onClosed = onClosed;
+      title.setText(text);
+      title.setMaxWidth(Double.MAX_VALUE);
+      title.setMinWidth(0);
+      HBox.setHgrow(title, Priority.ALWAYS);
+      close.setFocusTraversable(false);
+      close.setMinWidth(USE_PREF_SIZE);
+      close.setAccessibleText(tr("tabBar.closeTab"));
+      close.setOnAction(_ -> close());
+      header.getChildren().addAll(title, close);
+      header.getStyleClass().addAll("tab-header", "page-header");
+      header.setAlignment(Pos.CENTER_LEFT);
+      header.addEventHandler(MouseEvent.MOUSE_CLICKED, event -> {
+        if (event.isStillSincePress() && event.getButton() == MouseButton.MIDDLE) {
+          close();
+        } else if (event.isStillSincePress() && event.getButton() == MouseButton.PRIMARY) {
+          show();
+        }
+      });
+    }
+
+    /**
+     * Shows the page in place of the terminals.
+     */
+    public void show() {
+      if (pages.contains(this)) {
+        shownPage = this;
+        render();
+      }
+    }
+
+    /**
+     * Removes the tab, if it is still open, and then runs what was given when it opened.
+     */
+    public void close() {
+      if (!pages.remove(this)) {
+        return;
+      }
+      if (shownPage == this) {
+        shownPage = null;
+      }
+      render();
+      onClosed.run();
+    }
+
+    public boolean isOpen() {
+      return pages.contains(this);
+    }
+
+    public boolean isShown() {
+      return shownPage == this;
+    }
+
+    Node header() {
+      return header;
+    }
+  }
+
+  /**
+   * Opens a page in a tab of its own, after the others, and shows it.
+   *
+   * @param onClosed runs when the tab closes, also with the window
+   */
+  public Page openPage(String title, Node content, Runnable onClosed) {
+    var page = new Page(title, content, onClosed);
+    pages.add(page);
+    page.show();
+    return page;
+  }
+
+  /**
+   * The page shown in place of the terminals, if any.
+   */
+  public Optional<Page> shownPage() {
+    return Optional.ofNullable(shownPage);
+  }
+
+  /**
+   * Shows the terminals again in place of a page.
+   */
+  private void showTerminals() {
+    if (shownPage != null) {
+      shownPage = null;
+      render();
+    }
   }
 
   /**
@@ -576,10 +695,10 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     setCenter(null);
     split.getItems().clear();
     if (panel == null) {
-      setCenter(area);
+      setCenter(body);
       return;
     }
-    split.getItems().setAll(area, panel);
+    split.getItems().setAll(body, panel);
     SplitPane.setResizableWithParent(panel, false);
     setCenter(split);
     double width = getWidth();
@@ -626,6 +745,10 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     if (next == workspace) {
       return;
     }
+    if (!next.selected().equals(workspace.selected()) || next.tabs().size() > workspace.tabs().size()) {
+      // A tab chosen or opened is shown, also over a page.
+      shownPage = null;
+    }
     workspace = next;
     render();
     removeFrames(onRemoved);
@@ -641,11 +764,15 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     try {
       var shown = shownTab().map(workspace::tab);
       area.show(shown.map(TabState::visibleRoot).orElse(null));
+      // While a tab is dragged over the bar, its terminals are shown.
+      var page = previewed == null ? shownPage : null;
+      area.setVisible(page == null);
+      body.getChildren().setAll(page == null ? List.of(area) : List.of(area, page.content));
       frames.forEach((pane, frame) ->
           frame.setActive(shown.map(tab -> tab.focused().equals(pane)).orElse(false)));
       updateTabs();
       // Typing in the side panel goes on, whatever the terminals do.
-      if (previewed == null && !tabBar.isEditing() && (side == null || !Focus.isInside(side))) {
+      if (page == null && previewed == null && !tabBar.isEditing() && (side == null || !Focus.isInside(side))) {
         shown.map(tab -> frames.get(tab.focused()).terminal())
             .filter(terminal -> !Focus.isInside(terminal))
             .ifPresent(TerminalPane::requestFocus);
@@ -656,7 +783,12 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
   }
 
   private void updateTabs() {
-    tabBar.update(workspace.tabs(), shownTab(), this::titleOf);
+    var page = previewed == null ? shownPage : null;
+    tabBar.update(workspace.tabs(), page == null ? shownTab() : Optional.empty(), this::titleOf);
+    for (var each : pages) {
+      each.header.pseudoClassStateChanged(SELECTED_PAGE, each == page);
+    }
+    tabBar.setPages(pages.stream().map(Page::header).toList());
   }
 
   private String titleOf(TabState tab) {
@@ -958,6 +1090,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
       if (event.getButton() == MouseButton.MIDDLE) {
         closeTab(tab);
       } else if (event.getButton() == MouseButton.PRIMARY) {
+        showTerminals();
         apply(workspace.select(tab));
         if (event.getClickCount() == 2) {
           rename(tab);

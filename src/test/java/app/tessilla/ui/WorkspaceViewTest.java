@@ -781,6 +781,57 @@ class WorkspaceViewTest {
   }
 
   @Test
+  void showsAPageInATabOfItsOwn() throws Exception {
+    var terminal = tabs().getFirst();
+    var content = new javafx.scene.control.Label("Impostazioni di prova");
+    var closed = new java.util.concurrent.atomic.AtomicInteger();
+    var page = Fx.call(() -> view.openPage("Impostazioni", content, closed::incrementAndGet));
+    layout();
+    assertTrue(Fx.call(() -> content.isVisible() && content.getScene() != null), "the page is not shown");
+    assertFalse(Fx.call(() -> view.area().isVisible()), "the terminals are still shown");
+    var terminalHeader = tabHeader(terminal);
+    var pageHeader = Fx.call(() -> view.tabBar().lookupAll(".page-header").stream().findFirst().orElseThrow());
+    assertTrue(Fx.call(() -> isSelected(pageHeader)));
+    assertFalse(Fx.call(() -> isSelected(terminalHeader)));
+    // The page is not a terminal: it is not saved with the layout.
+    assertEquals(1, Fx.call(() -> view.workspace().tabs().size()));
+
+    // A click on a terminal shows the terminals, with the keyboard in them.
+    run(() -> clickNow(terminalHeader, MouseButton.PRIMARY));
+    assertTrue(Fx.call(() -> view.area().isVisible()));
+    assertNull(Fx.call(content::getScene));
+    assertTrue(Fx.call(() -> isSelected(terminalHeader)));
+    assertFalse(Fx.call(() -> isSelected(pageHeader)));
+    assertTrue(Fx.waitUntil(() -> get(() -> Focus.isInside(view.frame(focusedNow()))), 5_000), "focus lost");
+
+    run(() -> clickNow(pageHeader, MouseButton.PRIMARY));
+    assertTrue(Fx.call(page::isShown));
+    // A new terminal is shown over the page.
+    run(view::newTab);
+    awaitSessions(2);
+    assertFalse(Fx.call(page::isShown));
+    assertTrue(Fx.call(page::isOpen));
+
+    run(() -> clickNow(pageHeader, MouseButton.PRIMARY));
+    run(() -> ((Button) pageHeader.lookup(".button")).fire());
+    assertFalse(Fx.call(page::isOpen));
+    assertEquals(1, closed.get());
+    assertTrue(Fx.call(() -> view.tabBar().lookupAll(".page-header").isEmpty()));
+    assertTrue(Fx.call(() -> view.area().isVisible()));
+    run(page::close);
+    assertEquals(1, closed.get(), "closed twice");
+
+    // Closing the window closes its pages.
+    Fx.call(() -> view.openPage("Altra", new javafx.scene.control.Label(), closed::incrementAndGet));
+    run(view::close);
+    assertEquals(2, closed.get());
+  }
+
+  private static boolean isSelected(Node header) {
+    return header.getPseudoClassStates().stream().anyMatch(state -> state.getPseudoClassName().equals("selected"));
+  }
+
+  @Test
   void aClickOnAHeaderClosesItsMenuWithoutOtherEffects() throws Exception {
     run(view::newTab);
     awaitSessions(2);

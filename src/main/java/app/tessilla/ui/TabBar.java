@@ -16,6 +16,7 @@ import javafx.scene.layout.HeaderDragType;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +55,10 @@ final class TabBar extends HBox {
   private final Runnable onEditEnd;
 
   private List<TabId> order = List.of();
+  /**
+   * The headers of the pages, after those of the terminals.
+   */
+  private List<Node> pages = List.of();
   private Header editing;
 
   TabBar(Runnable onNewTab, Consumer<Header> onHeaderCreated, BiConsumer<TabId, String> onRename,
@@ -90,7 +95,20 @@ final class TabBar extends HBox {
       header.title.setText(title.apply(tab));
       header.pseudoClassStateChanged(SELECTED, shown.equals(Optional.of(tab.id())));
     }
-    var nodes = order.stream().map(headers::get).toList();
+    showHeaders();
+  }
+
+  /**
+   * Shows the headers of the pages, like the settings, after those of the terminals.
+   */
+  void setPages(List<Node> headers) {
+    pages = List.copyOf(headers);
+    showHeaders();
+  }
+
+  private void showHeaders() {
+    var nodes = new ArrayList<Node>(order.stream().map(headers::get).toList());
+    nodes.addAll(pages);
     if (!list.getChildren().equals(nodes)) {
       list.getChildren().setAll(nodes);
     }

@@ -67,6 +67,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.InstantSource;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -127,7 +128,11 @@ public final class TessillaApp extends Application {
   private Map<String, TerminalColors> schemes = Map.of();
   private final CloudSync cloudSync =
       new CloudSync(SyncStore.ofUser(), vault, new AppData(), Platform::runLater);
-  private Stage settingsWindow;
+  /**
+   * The tab of the settings, in the window where it was opened, or null.
+   */
+  private WorkspaceView.Page settingsPage;
+  private MainWindow settingsHost;
   private final CollapsedGroups collapsedGroups = new CollapsedGroups(CollapsedGroups.defaultFile());
   private final HostShortcuts hostShortcuts = HostShortcuts.ofUser();
   private Stage hostsWindow;
@@ -556,18 +561,23 @@ public final class TessillaApp extends Application {
     settingsTabs.showCredentials();
   }
 
+  /**
+   * Shows the settings in a tab of the window, or where they are already open.
+   */
   private void openSettings(Stage owner) {
-    if (settingsWindow != null) {
-      settingsWindow.toFront();
-      settingsWindow.requestFocus();
+    if (settingsPage != null && settingsPage.isOpen()) {
+      windows.show(settingsHost.workspace());
+      settingsPage.show();
       return;
     }
-    var window = new Stage();
-    settingsWindow = window;
+    var host = mainWindows.stream().filter(open -> open.stage() == owner).findFirst().orElse(current());
+    // The dialogs of the settings belong to the window of their tab.
+    var window = host.stage();
+    var page = new AtomicReference<WorkspaceView.Page>();
     var preferences = new SettingsPane(settings, Appearance.fixedWidthFonts(),
         // This form does not include the colors, which may have changed while it was open.
         edited -> applySettings(edited.withColors(settings.colors()).withEditors(settings.editors())),
-        window::close);
+        () -> page.get().close());
     var colors = new ColorsPane(settings.colors(),
         owner.getScene().getPreferences().getColorScheme() == ColorScheme.DARK,
         changed -> applySettings(settings.withColors(changed)),
@@ -595,24 +605,22 @@ public final class TessillaApp extends Application {
         (question, action) -> confirm(window, question, action)));
     var pluginPages = pluginPages();
     pluginPages.forEach(settingsTabs::addPage);
-    window.initOwner(owner);
-    window.setTitle(tr("app.settingsTitle"));
-    window.setScene(themes.install(new Scene(settingsTabs, 620, 660)));
-    window.setOnHidden(_ -> {
+    settingsHost = host;
+    settingsPage = host.workspace().openPage(tr("app.settingsTitle"), settingsTabs, () -> {
       credentials.close();
       backup.close();
       cloud.close();
       assistantsPane.close();
       pluginPages.values().forEach(TessillaApp::closePage);
-      settingsWindow = null;
+      settingsPage = null;
+      settingsHost = null;
       settingsTabs = null;
       preferencesPane = null;
       colorsPane = null;
       editorsPane = null;
       cloudPane = null;
     });
-    prepare(window);
-    window.show();
+    page.set(settingsPage);
   }
 
   private void applySettings(Settings changed) throws IOException {

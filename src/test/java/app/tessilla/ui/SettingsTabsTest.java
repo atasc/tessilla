@@ -105,6 +105,36 @@ class SettingsTabsTest {
   }
 
   /**
+   * As Tessilla shows them: in a tab of a main window, beside the terminals.
+   */
+  @Test
+  void fitInATabOfTheWindow() throws Exception {
+    var window = Fx.call(() -> {
+      stage.setScene(new Scene(new javafx.scene.layout.Region()));
+      var view = new WorkspaceView((_, _, _) -> {
+        throw new java.io.IOException("No terminals here");
+      }, app.tessilla.terminal.Appearance.defaults(), _ -> true, () -> {
+      });
+      var other = new Stage();
+      other.setScene(themes.install(new Scene(view, 1100, 720)));
+      other.show();
+      view.openPage("Impostazioni", tabs, () -> {
+      });
+      return other;
+    });
+    try {
+      for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
+        run(() -> themes.set(theme));
+        run(tabs::showPreferences);
+        Fx.save(Fx.snapshot(Fx.call(() -> window.getScene().getRoot())), "settings-tab-" + theme);
+        assertTrue(Fx.call(() -> tabs.getWidth() > 1000), "the page does not take the width of the window");
+      }
+    } finally {
+      run(window::close);
+    }
+  }
+
+  /**
    * Both tabs are in the same window, but Enter must only reach the one that is shown.
    */
   @Test
