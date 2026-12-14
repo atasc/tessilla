@@ -4,10 +4,14 @@ import app.tessilla.layout.PaneId;
 import app.tessilla.layout.Rect;
 import app.tessilla.layout.Side;
 import app.tessilla.workspace.TabId;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
 import javafx.animation.PauseTransition;
+import javafx.animation.Timeline;
 import javafx.scene.Node;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.robot.Robot;
 import javafx.util.Duration;
 
 import java.util.Optional;
@@ -21,6 +25,7 @@ import java.util.Optional;
 final class DragGesture {
 
   static final Duration TAB_PREVIEW_DELAY = Duration.millis(500);
+  private static final Duration FOLLOW_PERIOD = Duration.millis(16);
   private static final double START_DISTANCE = 8;
   /**
    * Share of a pane, on each side of its center, where a drop swaps the panes.
@@ -93,6 +98,11 @@ final class DragGesture {
   private final TabBar tabBar;
   private final Host host;
   private final PauseTransition hover = new PauseTransition(TAB_PREVIEW_DELAY);
+  /**
+   * Follows the pointer out of the window when no event says where it is: see {@link #pointerLeftWindow}.
+   */
+  private final Timeline follow = new Timeline(new KeyFrame(FOLLOW_PERIOD, _ -> followPointer()));
+  private Robot robot;
 
   private Phase phase = Phase.IDLE;
   private Source source;
@@ -108,6 +118,7 @@ final class DragGesture {
     this.area = area;
     this.tabBar = tabBar;
     this.host = host;
+    follow.setCycleCount(Animation.INDEFINITE);
     hover.setOnFinished(_ -> {
       if ((phase == Phase.DRAGGING || phase == Phase.INCOMING) && hovered != null) {
         host.preview(hovered);
@@ -136,6 +147,8 @@ final class DragGesture {
       }
       if (phase == Phase.DRAGGING) {
         if (isInside(event)) {
+          // The events say where the pointer is again.
+          follow.stop();
           enterWindow();
           update(event.getSceneX(), event.getSceneY());
         } else {
@@ -165,6 +178,32 @@ final class DragGesture {
         reset();
       }
     });
+  }
+
+  /**
+   * The pointer left the window. Usually the events of the drag go on outside it; with the tabs in
+   * place of the title bar they stop until the button is released, so its place is read from the
+   * desktop until they come back.
+   */
+  void pointerLeftWindow() {
+    if (phase == Phase.DRAGGING && follow.getStatus() != Animation.Status.RUNNING) {
+      follow.play();
+    }
+  }
+
+  private void followPointer() {
+    if (phase != Phase.DRAGGING) {
+      follow.stop();
+      return;
+    }
+    if (robot == null) {
+      robot = new Robot();
+    }
+    var pointer = robot.getMousePosition();
+    if (!host.isOnWindow(pointer.getX(), pointer.getY())) {
+      leaveWindow();
+      host.hintOutside(source, pointer.getX(), pointer.getY());
+    }
   }
 
   /**
@@ -223,6 +262,7 @@ final class DragGesture {
   }
 
   private void clear() {
+    follow.stop();
     hover.stop();
     hovered = null;
     target = null;

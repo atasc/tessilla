@@ -15,6 +15,7 @@ import app.tessilla.workspace.TabId;
 import app.tessilla.workspace.TabState;
 import app.tessilla.workspace.Workspace;
 import javafx.css.PseudoClass;
+import javafx.event.EventHandler;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -1437,6 +1438,20 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
           drag.cancel();
         }
         event.consume();
+      }
+    });
+    // Leaving the window, not one of its nodes.
+    EventHandler<MouseEvent> leaving = event -> {
+      if (event.getTarget() instanceof Scene) {
+        drag.pointerLeftWindow();
+      }
+    };
+    sceneProperty().subscribe((before, now) -> {
+      if (before != null) {
+        before.removeEventFilter(MouseEvent.MOUSE_EXITED, leaving);
+      }
+      if (now != null) {
+        now.addEventFilter(MouseEvent.MOUSE_EXITED, leaving);
       }
     });
     // A pointer moving with no button pressed means that the release event was lost.

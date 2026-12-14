@@ -271,11 +271,17 @@ class MultipleWindowsTest implements Windows {
     assertTrue(Fx.call(MultipleWindowsTest::ghosts).isEmpty(), "a ghost inside the window");
     mouse(first, header, MouseEvent.MOUSE_DRAGGED, outside);
     var shown = Fx.call(MultipleWindowsTest::ghosts);
-    assertEquals(1, shown.size());
+    // The rectangle and the title, one at each side of the pointer.
+    assertEquals(2, shown.size());
     var title = Fx.call(() -> header.lookupAll(".label").stream().map(node -> ((Label) node).getText())
         .filter(text -> !text.isEmpty()).findFirst().orElseThrow());
-    assertTrue(Fx.call(() -> shown.getFirst().getScene().getRoot().lookupAll(".label").stream()
-        .anyMatch(node -> ((Label) node).getText().equals(title))), "no title: " + title);
+    assertTrue(Fx.call(() -> shown.stream().anyMatch(ghost -> ghost.getScene().getRoot().lookupAll(".label")
+        .stream().anyMatch(node -> ((Label) node).getText().equals(title)))), "no title: " + title);
+    // None of them under the pointer, where it could take the release.
+    assertTrue(Fx.call(() -> shown.stream().noneMatch(ghost -> outside.getX() >= ghost.getX()
+        && outside.getX() < ghost.getX() + ghost.getWidth()
+        && outside.getY() >= ghost.getY() && outside.getY() < ghost.getY() + ghost.getHeight())),
+        "a ghost under the pointer");
     mouse(first, header, MouseEvent.MOUSE_DRAGGED, start.add(10, 10));
     assertTrue(Fx.call(MultipleWindowsTest::ghosts).isEmpty(), "a ghost back inside the window");
     mouse(first, header, MouseEvent.MOUSE_DRAGGED, outside);

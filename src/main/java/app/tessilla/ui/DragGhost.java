@@ -39,16 +39,23 @@ final class DragGhost {
   private static final double LEFT = WIDTH + GAP;
   private static final double TITLE_WIDTH = 220;
 
-  private final Popup popup = new Popup();
+  /**
+   * The rectangle and the title are in two popups, at the two sides of the pointer: one window
+   * under the pointer could take the release, when the window where the drag began does not hold
+   * the pointer, as with the tabs in place of the title bar.
+   */
+  private final Popup boxPopup = popup(box());
   private final Label title = new Label();
+  private final Popup titlePopup = popup(titleBox(title, null));
 
-  DragGhost() {
-    var content = content(title, null);
+  private static Popup popup(Region content) {
     content.setMouseTransparent(true);
+    var popup = new Popup();
     popup.getContent().add(content);
     popup.setAutoFix(false);
     popup.setAutoHide(false);
     popup.setConsumeAutoHidingEvents(false);
+    return popup;
   }
 
   /**
@@ -103,12 +110,25 @@ final class DragGhost {
   }
 
   private static Pane content(Label title, Label note) {
+    var box = box();
+    var titleBox = titleBox(title, note);
+    titleBox.relocate(LEFT + GAP, 0);
+    var content = new Pane(box, titleBox);
+    content.setPrefSize(LEFT + GAP + TITLE_WIDTH, HEIGHT);
+    return content;
+  }
+
+  private static Region box() {
     var box = new Region();
     box.setStyle("-fx-background-color: rgba(220, 232, 255, 0.28);"
         + "-fx-border-color: rgba(255, 255, 255, 0.65); -fx-border-width: 1;"
         + "-fx-background-radius: 10; -fx-border-radius: 10;");
     box.setPrefSize(WIDTH, HEIGHT);
     box.resizeRelocate(0, 0, WIDTH, HEIGHT);
+    return box;
+  }
+
+  private static VBox titleBox(Label title, Label note) {
     title.setStyle("-fx-background-color: rgba(38, 38, 42, 0.92); -fx-text-fill: #f2f2f2;"
         + "-fx-background-radius: 6; -fx-font-size: 12px;");
     title.setPadding(new Insets(4, 9, 4, 9));
@@ -121,10 +141,8 @@ final class DragGhost {
     titleBox.setAlignment(Pos.CENTER_LEFT);
     titleBox.setFillWidth(false);
     titleBox.setPrefSize(TITLE_WIDTH, HEIGHT);
-    titleBox.resizeRelocate(LEFT + GAP, 0, TITLE_WIDTH, HEIGHT);
-    var content = new Pane(box, titleBox);
-    content.setPrefSize(LEFT + GAP + TITLE_WIDTH, HEIGHT);
-    return content;
+    titleBox.resize(TITLE_WIDTH, HEIGHT);
+    return titleBox;
   }
 
   /**
@@ -133,8 +151,12 @@ final class DragGhost {
   void show(Node owner, String text, double screenX, double screenY) {
     title.setText(text);
     title.setVisible(!text.isBlank());
-    double x = screenX - LEFT;
     double y = screenY - HEIGHT / 2;
+    place(boxPopup, owner, screenX - LEFT, y);
+    place(titlePopup, owner, screenX + GAP, y);
+  }
+
+  private static void place(Popup popup, Node owner, double x, double y) {
     if (popup.isShowing()) {
       popup.setX(x);
       popup.setY(y);
@@ -144,6 +166,7 @@ final class DragGhost {
   }
 
   void hide() {
-    popup.hide();
+    boxPopup.hide();
+    titlePopup.hide();
   }
 }
