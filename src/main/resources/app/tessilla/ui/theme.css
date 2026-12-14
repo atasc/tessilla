@@ -208,3 +208,39 @@
 .label.message.message-error .ikonli-font-icon.message-icon {
   -fx-icon-color: -tessilla-error-strong;
 }
+
+/* A button with only an icon is the icon alone: no frame, a background only on the pointer, and a
+   ring with the keyboard. Those of the bar of the tabs and of the headers have their own rules. */
+.button.icon-button, .toggle-button.icon-button {
+  -fx-background-color: transparent;
+  -fx-background-insets: 0;
+  -fx-background-radius: 6;
+  -fx-border-color: transparent;
+  -fx-padding: 4 7 4 7;
+}
+
+.button.icon-button:hover, .toggle-button.icon-button:hover {
+  -fx-background-color: -tessilla-hover;
+}
+
+.button.icon-button:armed, .toggle-button.icon-button:armed {
+  -fx-background-color: -tessilla-selection;
+}
+
+.button.icon-button:focused, .toggle-button.icon-button:focused {
+  -fx-background-color: -tessilla-accent, transparent;
+  -fx-background-insets: 0, 1.5;
+}
+
+.button.icon-button:focused:hover, .toggle-button.icon-button:focused:hover {
+  -fx-background-color: -tessilla-accent, -tessilla-hover;
+}
+
+/* On, a toggle keeps a background: otherwise nothing would say so. */
+.toggle-button.icon-button:selected {
+  -fx-background-color: -tessilla-selection;
+}
+
+.toggle-button.icon-button:selected:focused {
+  -fx-background-color: -tessilla-accent, -tessilla-selection;
+}
