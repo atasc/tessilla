@@ -216,6 +216,36 @@ public final class TessillaApp extends Application {
     LOG.info("Tessilla started");
     settingsProblem.ifPresent(problem -> showError(stage, tr("app.settingsUnreadable"),
         tr("app.settingsUnreadableDetails", problem)));
+    if (AotTraining.requested()) {
+      startAotTraining();
+    }
+  }
+
+  /**
+   * Only while the packages are built, to make their AOT cache: see {@link AotTraining}.
+   */
+  private void startAotTraining() {
+    AotTraining.start(new AotTraining.App() {
+      @Override
+      public WorkspaceView current() {
+        return TessillaApp.this.current().workspace();
+      }
+
+      @Override
+      public AssistantTerminals terminals() {
+        return terminals;
+      }
+
+      @Override
+      public SessionCatalog sessions() {
+        return sessions;
+      }
+
+      @Override
+      public void showLayouts() {
+        TessillaApp.this.showLayouts();
+      }
+    });
   }
 
   /**
