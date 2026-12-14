@@ -157,6 +157,12 @@ A `.deb` package, in `build/distributions`:
 It includes the JDK used for the build; `-PruntimeJdk=/path/to/jdk` chooses another one. The package
 is made for Ubuntu 24.04 and Linux Mint 22; M5 in the plan lists what is still open about it.
 
+The Linux packages start in about half the time thanks to an AOT cache (Project Leyden). Before they
+are built, Tessilla runs once on an invisible screen with `-Dtessilla.aotTraining=true`: it opens a
+terminal, a tab, the settings and the hosts, and quits. Java records what ran and writes it in
+`lib/app/tessilla.aot`. This takes a few seconds and needs Xvfb, like the tests. If it fails, Gradle
+warns and builds the packages without the cache; `-PnoAotCache` skips it.
+
 ## Documentation
 
 [`docs/PIANO.md`](docs/PIANO.md) is the development plan: decisions, architecture, what each milestone

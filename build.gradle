@@ -11,7 +11,7 @@ plugins {
 }
 
 group = 'app.tessilla'
-version = '0.40.1'
+version = '0.40.3'
 
 /** The version shown to the user. */
 def packageVersion = version.toString().replaceFirst('-SNAPSHOT$', '')
@@ -248,6 +248,10 @@ tasks.register('ideArguments') {
 
 def licensesDirectory = layout.buildDirectory.dir('package/licenses')
 def packageInput = layout.buildDirectory.dir('package/input')
+/** The files of the Linux packages, whose runtime includes JavaFX. */
+def linuxInput = layout.buildDirectory.dir('package/linux-input')
+/** The modules of JavaFX, which jlink adds to the runtime of the Linux packages. */
+def packageModules = layout.buildDirectory.dir('package/modules')
 
 /** The JDK whose jpackage builds a package, and whose runtime goes inside it. */
 def runtimeJdk = {
@@ -255,27 +259,182 @@ def runtimeJdk = {
         .orElse(javaToolchains.launcherFor(java.toolchain).map { it.metadata.installationPath.asFile.path }).get()
 }
 
-/** Options of jpackage shared by every package. The caller adds its own and --dest. */
-def jpackageOptions = { String type, String name, String icon ->
+/**
+ * Options of jpackage shared by every package. The caller adds its own and --dest.
+ *
+ * @param linked whether JavaFX goes in the runtime, with jlink, instead of a folder of the app on the
+ *               module path. The AOT cache of the Linux packages needs it: Java compares the module path
+ *               with the one the cache was made with, so with a folder of the app the cache would only
+ *               work where it was made, not where the package installs it.
+ */
+def jpackageOptions = { String type, String name, String icon, boolean linked = false ->
+    def input = linked ? linuxInput : packageInput
+    def javafx = linked
+        ? ['--module-path', packageModules.get().asFile.path]
+        // Single quotes, because the launcher replaces $APPDIR, not Groovy.
+        : ['--java-options', '--module-path=$APPDIR/javafx', '--java-options', '--add-modules=javafx.controls']
     [
         "${runtimeJdk()}/bin/jpackage", '--type', type, '--name', name, '--app-version', packageVersion,
         '--description', 'Terminal and SSH manager', '--vendor', 'Tessilla',
         '--copyright', 'Copyright 2026 Andrea Tasca',
         '--icon', icon,
-        '--input', packageInput.get().asFile.path,
+        '--input', input.get().asFile.path,
         '--main-jar', tasks.named('jar').flatMap { it.archiveFileName }.get(),
         '--main-class', 'app.tessilla.TessillaApp',
-        // Java modules used by Tessilla and its libraries. JavaFX is loaded from its own folder.
-        '--add-modules', providers.gradleProperty('runtimeModules').get(),
+        // Java modules used by Tessilla and its libraries, with JavaFX when it goes in the runtime.
+        '--add-modules', providers.gradleProperty('runtimeModules').get() + (linked ? ',javafx.controls' : ''),
         // Keeps the license files of the runtime, which the defaults of jpackage also do.
         '--jlink-options', '--strip-native-commands --strip-debug --no-man-pages --no-header-files',
         '--java-options', '-Xmx' + providers.gradleProperty('maxHeap').get(),
         '--java-options', '--enable-preview',
-        // Single quotes, because the launcher replaces $APPDIR, not Groovy.
-        '--java-options', '--module-path=$APPDIR/javafx',
-        '--java-options', '--add-modules=javafx.controls',
         '--java-options', '--enable-native-access=ALL-UNNAMED,javafx.graphics',
-    ] + RuntimeArguments.MEMORY_OPTIONS.collectMany { ['--java-options', it] }
+    ] + javafx + RuntimeArguments.MEMORY_OPTIONS.collectMany { ['--java-options', it] }
+}
+
+/**
+ * Options of jpackage for an installer made from an app image, which already holds the runtime, the
+ * files and the options of Java. The caller adds its own and --dest.
+ */
+def installerOptions = { String type, String name, File image ->
+    [
+        "${runtimeJdk()}/bin/jpackage", '--type', type, '--name', name, '--app-version', packageVersion,
+        '--description', 'Terminal and SSH manager', '--vendor', 'Tessilla',
+        '--copyright', 'Copyright 2026 Andrea Tasca',
+        '--app-image', image.path,
+    ]
+}
+
+/**
+ * Makes the AOT cache of an app image (Project Leyden, JEP 483 and 515): its launcher runs Tessilla once
+ * with -Dtessilla.aotTraining=true, which opens a terminal, a tab, the settings and the hosts by itself
+ * and quits (see AotTraining), while Java records the classes loaded and how their methods run. Then Java writes
+ * them in lib/app/tessilla.aot, or where the files of the app are, and the launcher gets the option that
+ * reads it. The next starts load and link those classes from the cache: Tessilla opens in about half
+ * the time.
+ *
+ * The cache only works with the runtime, the JARs and the options it was made with, which is why it is
+ * made from the app image itself; if anything differs, Java ignores it and starts as before. Java also
+ * compares the time of each JAR with the one it had then, and jpackage gives the files the time at which
+ * it copies them: so the files of the app get a fixed time, written in EPOCH, which the packages give
+ * them again with SOURCE_DATE_EPOCH, and which dpkg and rpm keep when they install them. The two
+ * steps, record and create, both run the launcher: the runtime of the app has no java command, which
+ * the single step of -XX:AOTCacheOutput would start.
+ *
+ * The training runs in a home of its own, never in that of the user. If it fails, the task warns and
+ * the packages are made without the cache, which start as before.
+ */
+abstract class TrainAotCache extends DefaultTask {
+
+    /** The folder of the app image, made by the task this one follows. */
+    @Internal
+    abstract DirectoryProperty getImage()
+
+    /** The launcher, inside the image. */
+    @Input
+    abstract Property<String> getLauncher()
+
+    /** The folder with the JARs and the .cfg of the launcher, inside the image: $APPDIR. */
+    @Input
+    abstract Property<String> getAppFolder()
+
+    /** The X screen of the training, on Linux. */
+    @Internal
+    abstract Property<String> getDisplay()
+
+    @Inject
+    abstract FileSystemOperations getFiles()
+
+    static final String CACHE = 'tessilla.aot'
+    /** Beside the app image: the time of its files, in seconds since 1970. */
+    static final String EPOCH = 'aot-epoch.txt'
+    static final long MINUTES = 2
+
+    @TaskAction
+    void train() {
+        try {
+            make()
+        } catch (GradleException e) {
+            // Without the cache the packages start as before: no reason to stop a release.
+            new File(new File(getImage().get().asFile, appFolder.get()), CACHE).delete()
+            logger.warn("No AOT cache, the packages start without it: ${e.message}")
+        }
+    }
+
+    private void make() {
+        def image = getImage().get().asFile
+        def app = new File(image, appFolder.get())
+        def launcher = new File(image, launcher.get())
+        def cfg = app.listFiles().find { it.name.endsWith('.cfg') }
+        if (cfg == null) {
+            throw new GradleException("No .cfg in $app: is $image an app image?")
+        }
+        def work = temporaryDir
+        files.delete { it.delete(work.listFiles()) }
+        def home = new File(work, 'home')
+        home.mkdirs()
+        // AotTraining refuses any other home.
+        new File(home, '.tessilla-aot-training').text = ''
+        def configuration = new File(work, 'tessilla.aotconf')
+        def cache = new File(app, CACHE)
+        cache.delete()
+        // In whole seconds, as the packages keep it.
+        long epoch = System.currentTimeMillis().intdiv(1000)
+        app.eachFileRecurse(groovy.io.FileType.FILES) { it.setLastModified(epoch * 1000) }
+        new File(image.parentFile, EPOCH).text = epoch.toString()
+
+        // Java reads one option of JAVA_TOOL_OPTIONS for each word, unless it is in double quotes.
+        def quote = { String option -> '"' + option + '"' }
+        def record = ['-XX:AOTMode=record', "-XX:AOTConfiguration=$configuration.path",
+                      '-Dtessilla.aotTraining=true', "-Duser.home=$home.path"]
+        if (display.present) {
+            // The pipeline of the GPU, as on a desktop, also with the software OpenGL of Xvfb.
+            record << '-Dprism.forceGPU=true'
+        }
+        run(launcher, home, record.collect(quote).join(' '), new File(work, 'training.log'))
+        if (!configuration.file) {
+            throw new GradleException("The AOT training recorded nothing: see ${new File(work, 'training.log')}")
+        }
+        def create = ['-XX:AOTMode=create', "-XX:AOTConfiguration=$configuration.path", "-XX:AOTCache=$cache.path"]
+        run(launcher, home, create.collect(quote).join(' '), new File(work, 'cache.log'))
+        if (!cache.file) {
+            throw new GradleException("Java did not write the AOT cache: see ${new File(work, 'cache.log')}")
+        }
+        // Read by every start from now on.
+        def option = 'java-options=-XX:AOTCache=$APPDIR/' + CACHE
+        def lines = cfg.readLines('UTF-8').findAll { !it.contains('-XX:AOTCache=') }
+        int options = lines.indexOf('[JavaOptions]')
+        if (options < 0) {
+            lines += ['', '[JavaOptions]', option]
+        } else {
+            lines.add(options + 1, option)
+        }
+        cfg.setText(lines.join('\n') + '\n', 'UTF-8')
+        logger.lifecycle("AOT cache: $cache.path, ${cache.length() >> 20} MiB")
+    }
+
+    private void run(File launcher, File home, String options, File log) {
+        def builder = new ProcessBuilder(launcher.path)
+            .directory(home)
+            .redirectErrorStream(true)
+            .redirectOutput(log)
+        def environment = builder.environment()
+        environment.put('JAVA_TOOL_OPTIONS', options)
+        environment.put('HOME', home.path)
+        environment.put('USERPROFILE', home.path)
+        ['XDG_CONFIG_HOME': '.config', 'XDG_DATA_HOME': '.local/share', 'XDG_STATE_HOME': '.local/state',
+         'XDG_CACHE_HOME': '.cache'].each { name, folder -> environment.put(name, new File(home, folder).path) }
+        // Neither the keys of the user nor the history of their shell.
+        environment.remove('SSH_AUTH_SOCK')
+        environment.put('HISTFILE', '')
+        if (display.present) {
+            environment.put('DISPLAY', display.get())
+        }
+        def process = builder.start()
+        if (!process.waitFor(MINUTES, TimeUnit.MINUTES)) {
+            process.destroyForcibly()
+            throw new GradleException("The AOT training did not end in $MINUTES minutes: see $log")
+        }
+    }
 }
 
 /** Collects the license of every bundled library, and fails if one is missing. */
@@ -368,9 +527,56 @@ def preparePackage = tasks.register('preparePackage', Sync) {
     from(collectLicenses) { into('licenses') }
 }
 
-/** Options of jpackage shared by the Debian and the RPM package. */
+// The same files without JavaFX, which jlink takes from its own folder and puts in the runtime.
+def prepareLinuxPackage = tasks.register('prepareLinuxPackage', Sync) {
+    description = 'Puts together the files of the Linux packages.'
+    into(linuxInput)
+    from(preparePackage) { exclude('javafx/**') }
+}
+
+def prepareModules = tasks.register('prepareModules', Sync) {
+    description = 'Puts together the modules of JavaFX for the runtime of the Linux packages.'
+    into(packageModules)
+    from(configurations.javafx)
+}
+
+def linuxImage = layout.buildDirectory.dir('package/linux/tessilla')
+
+tasks.register('packageLinuxApp', Exec) {
+    group = 'distribution'
+    description = 'Builds the tessilla folder of the Linux packages, with its AOT cache. Use -PruntimeJdk=/path to choose the JDK 27 to bundle.'
+    onlyIf('Linux only') { org.gradle.internal.os.OperatingSystem.current().linux }
+    dependsOn(prepareLinuxPackage, prepareModules)
+    def destination = linuxImage.get().asFile.parentFile
+    // jpackage refuses to overwrite an existing app.
+    doFirst {
+        linuxImage.get().asFile.deleteDir()
+        new File(destination, TrainAotCache.EPOCH).delete()
+        destination.mkdirs()
+    }
+    commandLine(jpackageOptions('app-image', 'tessilla', file('packaging/tessilla.png').path, true)
+        + ['--dest', destination.path])
+}
+
+// With -PnoAotCache the packages are built without it, as before.
+def linuxAotCache = tasks.register('trainLinuxAotCache', TrainAotCache) {
+    group = 'distribution'
+    description = 'Makes the AOT cache of the Linux app, which halves the time Tessilla takes to start.'
+    onlyIf('-PnoAotCache not given') { !providers.gradleProperty('noAotCache').present }
+    onlyIf('Linux only') { org.gradle.internal.os.OperatingSystem.current().linux }
+    dependsOn('packageLinuxApp')
+    image = linuxImage
+    launcher = 'bin/tessilla'
+    appFolder = 'lib/app'
+    usesService(virtualScreen)
+    display = providers.provider { virtualScreen.get().display }
+}
+tasks.named('packageLinuxApp') { finalizedBy(linuxAotCache) }
+
+/** Options of jpackage shared by the Debian and the RPM package, made from the same app image. */
 def linuxPackageOptions = { String type ->
-    jpackageOptions(type, 'tessilla', file('packaging/tessilla.png').path) + [
+    installerOptions(type, 'tessilla', linuxImage.get().asFile) + [
+        '--icon', file('packaging/tessilla.png').path,
         '--license-file', file('LICENSE').path,
         '--about-url', 'https://github.com/atasc/tessilla',
         '--linux-app-category', 'utils', '--linux-menu-group', 'System;TerminalEmulator;', '--linux-shortcut',
@@ -383,9 +589,16 @@ tasks.register('packageDeb', Exec) {
     description = 'Builds the Debian package. Use -PruntimeJdk=/path to choose the JDK 27 to bundle.'
     // jpackage builds a package only for the system it runs on.
     onlyIf('Linux only') { org.gradle.internal.os.OperatingSystem.current().linux }
-    dependsOn(preparePackage)
+    dependsOn('packageLinuxApp', linuxAotCache)
     def destination = layout.buildDirectory.dir('distributions').get().asFile
-    doFirst { destination.mkdirs() }
+    def epoch = linuxImage.map { new File(it.asFile.parentFile, TrainAotCache.EPOCH) }
+    doFirst {
+        destination.mkdirs()
+        // dpkg-deb gives the files no later time than this, which the AOT cache expects.
+        if (epoch.get().file) {
+            environment('SOURCE_DATE_EPOCH', epoch.get().text.trim())
+        }
+    }
     commandLine(linuxPackageOptions('deb') + [
         '--linux-deb-maintainer', 'atasc@users.noreply.github.com',
         // jpackage cannot see what the native libraries inside the JARs need. GTK brings the others.
@@ -398,9 +611,21 @@ tasks.register('packageRpm', Exec) {
     group = 'distribution'
     description = 'Builds the RPM package, which needs rpmbuild. Use -PruntimeJdk=/path to choose the JDK 27 to bundle.'
     onlyIf('Linux only') { org.gradle.internal.os.OperatingSystem.current().linux }
-    dependsOn(preparePackage)
+    dependsOn('packageLinuxApp', linuxAotCache)
     def destination = layout.buildDirectory.dir('distributions').get().asFile
-    doFirst { destination.mkdirs() }
+    def epoch = linuxImage.map { new File(it.asFile.parentFile, TrainAotCache.EPOCH) }
+    def macros = new File(temporaryDir, 'home')
+    doFirst {
+        destination.mkdirs()
+        // rpmbuild gives the files no later time than this, which the AOT cache expects, only if its
+        // macros say so. It reads them in the home, which is only for it.
+        if (epoch.get().file) {
+            macros.mkdirs()
+            new File(macros, '.rpmmacros').text = '%clamp_mtime_to_source_date_epoch 1\n'
+            environment('HOME', macros.path)
+            environment('SOURCE_DATE_EPOCH', epoch.get().text.trim())
+        }
+    }
     commandLine(linuxPackageOptions('rpm') + [
         '--linux-rpm-license-type', 'GPL-3.0-only',
         // The same libraries as the Debian package, named by the files they provide,

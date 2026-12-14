@@ -53,11 +53,14 @@ jobs:
             exit 1
           fi
 
-      - name: Install rpmbuild
+      - name: Install rpmbuild, and what the AOT training needs
         if: runner.os == 'Linux'
+        # The training of the AOT cache runs Tessilla on an invisible screen (Xvfb), with the libraries
+        # that JavaFX and the terminal of Ghostty load, and the OpenGL of Mesa, as on a desktop.
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends rpm
+          sudo apt-get install --yes --no-install-recommends rpm \
+            xvfb libgtk-3-0 libgl1 libegl1 libgl1-mesa-dri libxtst6 fonts-dejavu-core
 
       - name: Install WiX
         if: runner.os == 'Windows'
