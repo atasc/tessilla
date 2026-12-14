@@ -235,16 +235,6 @@ public final class TessillaApp extends Application {
       public AssistantTerminals terminals() {
         return terminals;
       }
-
-      @Override
-      public SessionCatalog sessions() {
-        return sessions;
-      }
-
-      @Override
-      public void showLayouts() {
-        TessillaApp.this.showLayouts();
-      }
     });
   }
 

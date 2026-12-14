@@ -306,11 +306,11 @@ def installerOptions = { String type, String name, File image ->
 
 /**
  * Makes the AOT cache of an app image (Project Leyden, JEP 483 and 515): its launcher runs Tessilla once
- * with -Dtessilla.aotTraining=true, which uses the main parts of the application by itself and quits
- * (see AotTraining), while Java records the classes loaded and how their methods run. Then Java writes
+ * with -Dtessilla.aotTraining=true, which opens a terminal, a tab, the settings and the hosts by itself
+ * and quits (see AotTraining), while Java records the classes loaded and how their methods run. Then Java writes
  * them in lib/app/tessilla.aot, or where the files of the app are, and the launcher gets the option that
  * reads it. The next starts load and link those classes from the cache: Tessilla opens in about half
- * the time, and its windows and connections are faster the first time.
+ * the time.
  *
  * The cache only works with the runtime, the JARs and the options it was made with, which is why it is
  * made from the app image itself; if anything differs, Java ignores it and starts as before. Java also
@@ -320,8 +320,8 @@ def installerOptions = { String type, String name, File image ->
  * steps, record and create, both run the launcher: the runtime of the app has no java command, which
  * the single step of -XX:AOTCacheOutput would start.
  *
- * The training runs in a home of its own, never in that of the user: it writes an SSH key there, and
- * opens a server on the loopback interface for its SSH terminals.
+ * The training runs in a home of its own, never in that of the user. If it fails, the task warns and
+ * the packages are made without the cache, which start as before.
  */
 abstract class TrainAotCache extends DefaultTask {
 
@@ -347,10 +347,20 @@ abstract class TrainAotCache extends DefaultTask {
     static final String CACHE = 'tessilla.aot'
     /** Beside the app image: the time of its files, in seconds since 1970. */
     static final String EPOCH = 'aot-epoch.txt'
-    static final long MINUTES = 5
+    static final long MINUTES = 2
 
     @TaskAction
     void train() {
+        try {
+            make()
+        } catch (GradleException e) {
+            // Without the cache the packages start as before: no reason to stop a release.
+            new File(new File(getImage().get().asFile, appFolder.get()), CACHE).delete()
+            logger.warn("No AOT cache, the packages start without it: ${e.message}")
+        }
+    }
+
+    private void make() {
         def image = getImage().get().asFile
         def app = new File(image, appFolder.get())
         def launcher = new File(image, launcher.get())

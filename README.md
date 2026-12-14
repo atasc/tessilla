@@ -158,11 +158,10 @@ It includes the JDK used for the build; `-PruntimeJdk=/path/to/jdk` chooses anot
 is made for Ubuntu 24.04 and Linux Mint 22; M5 in the plan lists what is still open about it.
 
 The Linux packages start in about half the time thanks to an AOT cache (Project Leyden). Before they
-are built, Tessilla runs once on an invisible screen with `-Dtessilla.aotTraining=true`: it opens
-terminals, splits, the hosts, the settings, the layouts and the files, connects with SSH to a server
-of its own on this computer, and quits. Java records what ran and writes it in `lib/app/tessilla.aot`.
-This takes about a minute and needs Xvfb, like the tests; `-PnoAotCache` builds the packages without
-it.
+are built, Tessilla runs once on an invisible screen with `-Dtessilla.aotTraining=true`: it opens a
+terminal, a tab, the settings and the hosts, and quits. Java records what ran and writes it in
+`lib/app/tessilla.aot`. This takes a few seconds and needs Xvfb, like the tests. If it fails, Gradle
+warns and builds the packages without the cache; `-PnoAotCache` skips it.
 
 ## Documentation
 
