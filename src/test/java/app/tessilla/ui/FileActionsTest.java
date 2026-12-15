@@ -119,9 +119,9 @@ class FileActionsTest {
       stage.getScene().setRoot(pane);
       pane.setWide(true);
     });
-    Fx.await("not opened where it was", () -> Fx.get(() -> pane.folder()).equals(remote + "/cartella"));
-    Fx.await("local not opened where it was",
-        () -> local.equals(Fx.get(() -> pane.local().folder())));
+    // Fx.await already reads on the thread of JavaFX: an Fx.get there would wait for itself.
+    Fx.await("not opened where it was", () -> pane.folder().equals(remote + "/cartella"));
+    Fx.await("local not opened where it was", () -> local.equals(pane.local().folder()));
 
     // A folder that is not there any more: the initial one, without a problem.
     places.setLastRemote("prova", remote + "/sparita");
@@ -131,7 +131,7 @@ class FileActionsTest {
       stage.getScene().setRoot(pane);
     });
     Fx.await("not in the initial folder", () -> {
-      var shown = Fx.get(() -> pane.folder());
+      var shown = pane.folder();
       return !shown.isEmpty() && !shown.endsWith("sparita");
     });
     assertEquals("", Fx.call(this::message));
