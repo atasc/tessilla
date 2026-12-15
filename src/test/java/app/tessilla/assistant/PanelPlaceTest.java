@@ -106,13 +106,19 @@ class PanelPlaceTest {
     assertTrue(Fx.call(own::isShowing));
     assertNull(Fx.call(root::getRight));
 
-    // Moved and resized by the user, it opens again where it was left.
-    Fx.call(() -> {
+    // Moved and resized by the user, it opens again where it was left. The window system applies the
+    // bounds later, and may still send the previous ones: set again until they stay.
+    var kept = new int[1];
+    Fx.await("not moved", () -> {
+      if (own.getX() == 300 && own.getY() == 200 && own.getWidth() == 600 && own.getHeight() == 500) {
+        return ++kept[0] >= 3;
+      }
+      kept[0] = 0;
       own.setX(300);
       own.setY(200);
       own.setWidth(600);
       own.setHeight(500);
-      return null;
+      return false;
     });
     press("claude-window");
     press("claude-window");

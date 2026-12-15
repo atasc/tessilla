@@ -300,8 +300,10 @@ class TerminalPaneTest {
       // Without Shift, the program gets the clicks, except those on a link, which opens.
       click(36, false);
       // The columns of the test are approximate: only the row and the button matter.
-      assertTrue(Fx.waitUntil(() -> read(captured).matches("(?s).*\u001b\\[<0;\\d+;1M.*"), 15_000),
-          read(captured));
+      // The press and the release, which may arrive apart: counted before the release, it would look
+      // like a click on the link below.
+      assertTrue(Fx.waitUntil(() -> read(captured).matches("(?s).*\u001b\\[<0;\\d+;1M.*\u001b\\[<0;\\d+;1m.*"),
+          15_000), read(captured));
       int seen = read(captured).length();
       assertEquals(List.of(), opened);
       assertTrue(TerminalLinks.available(), "GhosttyFX has changed: see TerminalLinks");

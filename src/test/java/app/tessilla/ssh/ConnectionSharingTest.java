@@ -35,6 +35,11 @@ import static org.junit.jupiter.api.Assertions.*;
 @Timeout(60)
 class ConnectionSharingTest {
 
+  /**
+   * The ports given by {@link #freePort}.
+   */
+  private static final Set<Integer> GIVEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
   @TempDir
   Path directory;
 
@@ -479,9 +484,17 @@ class ConnectionSharingTest {
     }
   }
 
+  /**
+   * A port that nothing uses now, and that this test has not given yet: the system can offer again
+   * one that it just gave, while the forward that uses it is not open yet.
+   */
   private static int freePort() throws IOException {
-    try (var probe = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
-      return probe.getLocalPort();
+    while (true) {
+      try (var probe = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+        if (GIVEN.add(probe.getLocalPort())) {
+          return probe.getLocalPort();
+        }
+      }
     }
   }
 }
