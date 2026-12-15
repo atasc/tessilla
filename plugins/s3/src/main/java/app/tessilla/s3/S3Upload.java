@@ -150,7 +150,8 @@ final class S3Upload extends FileConnection.Upload {
    */
   private void abortLost() {
     var since = starting.minusSeconds(LOST_MARGIN_SECONDS);
-    var cleaner = client.isOpen() ? client : client.reopened();
+    // A client of its own: the one of the upload is being closed to cancel it, maybe right now.
+    var cleaner = client.reopened();
     Thread.ofVirtual().name("s3-cleanup").start(() -> {
       try {
         for (var wait : LOST_WAITS) {
@@ -171,22 +172,42 @@ final class S3Upload extends FileConnection.Upload {
       } catch (InterruptedException _) {
         Thread.currentThread().interrupt();
       } finally {
-        if (cleaner != client) {
-          cleaner.close();
-        }
+        cleaner.close();
       }
     });
   }
 
   static void abortQuietly(S3Client client, String bucket, String key, String upload, Exception problem) {
-    // When the connection was closed to cancel the upload, another one cleans up.
-    try (var open = client.isOpen() ? null : client.reopened()) {
-      (open == null ? client : open).abortUpload(bucket, key, upload);
+    try {
+      abort(client, bucket, key, upload);
     } catch (IOException | RuntimeException e) {
+      // The connection is closed to cancel the upload on another thread, which can happen while it
+      // deletes the parts: then another one deletes them.
+      if (!client.isOpen()) {
+        try (var fresh = client.reopened()) {
+          fresh.abortUpload(bucket, key, upload);
+          return;
+        } catch (IOException | RuntimeException again) {
+          e.addSuppressed(again);
+        }
+      }
       // A rule of the bucket can also delete them after some days.
       LOG.warn("Could not delete the parts of an incomplete upload: {}", e.getMessage());
       if (problem != null) {
         problem.addSuppressed(e);
+      }
+    }
+  }
+
+  /**
+   * Deletes the parts, with another connection when this one was closed to cancel the upload.
+   */
+  private static void abort(S3Client client, String bucket, String key, String upload) throws IOException {
+    if (client.isOpen()) {
+      client.abortUpload(bucket, key, upload);
+    } else {
+      try (var fresh = client.reopened()) {
+        fresh.abortUpload(bucket, key, upload);
       }
     }
   }
