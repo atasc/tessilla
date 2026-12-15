@@ -384,7 +384,10 @@ abstract class TrainAotCache extends DefaultTask {
 
         // Java reads one option of JAVA_TOOL_OPTIONS for each word, unless it is in double quotes.
         def quote = { String option -> '"' + option + '"' }
+        // No method profiles in the cache: the short training does not use the app like a person,
+        // and with its profiles the compiled code of JavaFX rendering stays slower for the whole session.
         def record = ['-XX:AOTMode=record', "-XX:AOTConfiguration=$configuration.path",
+                      '-XX:+UnlockDiagnosticVMOptions', '-XX:-AOTRecordTraining',
                       '-Dtessilla.aotTraining=true', "-Duser.home=$home.path"]
         if (display.present) {
             // The pipeline of the GPU, as on a desktop, also with the software OpenGL of Xvfb.
