@@ -99,8 +99,9 @@ class TerminalViewMoveTest {
       });
       assertTrue(Fx.waitUntil(() -> !ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false), 15_000),
           "process survived close()");
-      // The state follows the end of the process, which on a slow machine takes its time.
-      assertTrue(Fx.waitUntil(() -> !(view.getTerminalState() instanceof TerminalState.Running), 15_000),
+      // The state follows the end of the process, which on a slow machine takes its time. Read on the
+      // thread of JavaFX, which changes it: from this one it could be seen as it was.
+      assertTrue(Fx.waitUntil(() -> !(Fx.get(view::getTerminalState) instanceof TerminalState.Running), 15_000),
           "the view still reports a running session");
     } finally {
       Fx.call(() -> {
