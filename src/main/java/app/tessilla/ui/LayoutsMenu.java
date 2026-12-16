@@ -22,20 +22,27 @@ import static app.tessilla.i18n.Texts.tr;
 
 /**
  * The saved arrangements of tabs beside the tabs: one click opens one again, with its connections,
- * and the arrangement of the window can be added to them. They are read again every time.
+ * and the tab that is shown, or the whole window, can be added to them. They are read again every time.
  */
 public final class LayoutsMenu {
 
   /**
-   * Asks the name of an arrangement.
+   * Asks the name of an arrangement, and what it keeps.
    */
   @FunctionalInterface
   public interface Names {
 
     /**
-     * @return the name, or empty if the user gave up
+     * @param tabs the tabs of the window: with only one there is nothing to choose
+     * @return the answer, or empty if the user gave up
      */
-    Optional<String> ask(String suggested);
+    Optional<Choice> ask(String suggested, int tabs);
+  }
+
+  /**
+   * @param wholeWindow all the tabs of the window, and not only the one that is shown
+   */
+  public record Choice(String name, boolean wholeWindow) {
   }
 
   private final LayoutLibrary library;
@@ -94,7 +101,7 @@ public final class LayoutsMenu {
   }
 
   /**
-   * Asks a name and adds the arrangement of the window to the saved ones. A name already used
+   * Asks a name and adds the arrangement of the tab that is shown, or of the whole window, to the saved ones. A name already used
    * replaces that arrangement, if the user agrees.
    */
   public void saveCurrent() {
@@ -104,11 +111,12 @@ public final class LayoutsMenu {
       if (workspace.tabs().isEmpty()) {
         return;
       }
-      var name = names.ask(tr("layoutsMenu.suggested", layouts.size() + 1));
-      if (name.isEmpty()) {
+      var choice = names.ask(tr("layoutsMenu.suggested", layouts.size() + 1), workspace.tabs().size());
+      if (choice.isEmpty()) {
         return;
       }
-      var layout = new Layout(name.get(), workspace);
+      var layout = new Layout(choice.get().name(),
+          choice.get().wholeWindow() ? workspace : workspace.selectedOnly());
       int existing = LayoutLibrary.indexOf(layouts, layout.name());
       if (existing >= 0 && !confirmReplace.test(layouts.get(existing).name())) {
         return;
@@ -124,7 +132,8 @@ public final class LayoutsMenu {
    *
    * @param style gives the window the theme of the others
    */
-  public static Optional<String> askName(Window owner, Consumer<Scene> style, String title, String suggested) {
+  public static Optional<Choice> askName(Window owner, Consumer<Scene> style, String title, String suggested,
+                                         int tabs) {
     var field = new TextField(suggested);
     field.setId("layout-name");
     field.setPrefColumnCount(30);
@@ -132,21 +141,35 @@ public final class LayoutsMenu {
     explanation.setWrapText(true);
     explanation.setMaxWidth(380);
     var save = new ButtonType(tr("common.save"), ButtonBar.ButtonData.OK_DONE);
-    var dialog = new Dialog<String>();
+    // The tab alone by default: the others of the window would open again with it.
+    var group = new ToggleGroup();
+    var tab = new RadioButton(tr("layoutsMenu.thisTab"));
+    tab.setId("layout-tab");
+    tab.setToggleGroup(group);
+    tab.setSelected(true);
+    var window = new RadioButton(tr("layoutsMenu.wholeWindow", tabs));
+    window.setId("layout-window");
+    window.setToggleGroup(group);
+    var content = new VBox(10, explanation, field);
+    if (tabs > 1) {
+      content.getChildren().add(new VBox(6, tab, window));
+    }
+    var dialog = new Dialog<Choice>();
     dialog.initOwner(owner);
     var pane = dialog.getDialogPane();
     style.accept(pane.getScene());
     dialog.setTitle("Tessilla");
     dialog.setHeaderText(title);
-    pane.setContent(new VBox(10, explanation, field));
+    pane.setContent(content);
     pane.getButtonTypes().setAll(save, new ButtonType(tr("common.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE));
     ((Button) pane.lookupButton(save)).disableProperty().bind(field.textProperty().map(String::isBlank));
-    dialog.setResultConverter(type -> type == save ? field.getText() : null);
+    dialog.setResultConverter(type -> type == save && !field.getText().isBlank()
+        ? new Choice(field.getText().strip(), window.isSelected()) : null);
     dialog.setOnShown(_ -> {
       field.requestFocus();
       field.selectAll();
     });
-    return dialog.showAndWait().map(String::strip).filter(name -> !name.isEmpty());
+    return dialog.showAndWait();
   }
 
   private static MenuItem item(String text, Ikon ikon, Runnable action) {

@@ -353,7 +353,8 @@ public final class TessillaApp extends Application {
    */
   private LayoutsMenu layouts(Stage stage, WorkspaceView workspace) {
     return new LayoutsMenu(layoutLibrary, workspace::save, saved -> openLayout(stage, workspace, saved),
-        suggested -> LayoutsMenu.askName(stage, themes::install, tr("layoutsMenu.saveTitle"), suggested),
+        (suggested, tabs) -> LayoutsMenu.askName(stage, themes::install, tr("layoutsMenu.saveTitle"),
+            suggested, tabs),
         name -> confirm(stage, tr("layoutsMenu.replace", name), tr("layoutsMenu.replaceAction")),
         this::showLayouts,
         problem -> showError(stage, tr("layoutsMenu.problem"), problem));

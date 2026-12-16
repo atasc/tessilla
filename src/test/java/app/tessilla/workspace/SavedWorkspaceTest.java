@@ -166,4 +166,13 @@ class SavedWorkspaceTest {
     assertThrows(IllegalArgumentException.class, () -> nested.restore(panes));
     assertTrue(sessions.isEmpty(), "nothing may be created before the checks");
   }
+
+  @Test
+  void keepsOnlyTheTabThatIsShown() {
+    var first = new SavedWorkspace.Tab("Uno", new SavedWorkspace.Node("local", null, null), 0);
+    var second = new SavedWorkspace.Tab("Due", new SavedWorkspace.Node("host:a", null, null), 0);
+    assertEquals(new SavedWorkspace(List.of(second), 0), new SavedWorkspace(List.of(first, second), 1).selectedOnly());
+    var none = new SavedWorkspace(List.of(), 0);
+    assertEquals(none, none.selectedOnly());
+  }
 }

@@ -80,8 +80,12 @@ class LayoutsTest {
   }
 
   private LayoutsMenu menu(Optional<String> name, boolean replace) {
+    return menu(name, true, replace);
+  }
+
+  private LayoutsMenu menu(Optional<String> name, boolean wholeWindow, boolean replace) {
     return new LayoutsMenu(library, view::save, saved -> view.restore(saved, this::session),
-        _ -> name, _ -> replace, () -> {
+        (_, _) -> name.map(text -> new LayoutsMenu.Choice(text, wholeWindow)), _ -> replace, () -> {
         }, problems::add);
   }
 
@@ -102,7 +106,7 @@ class LayoutsTest {
     });
     var menu = menu(Optional.of("Due shell"), true);
     var items = Fx.call(menu::items);
-    assertEquals(List.of("Nessuna disposizione salvata", "", "Salva la disposizione di questa finestra…",
+    assertEquals(List.of("Nessuna disposizione salvata", "", "Salva la disposizione…",
         "Gestisci le disposizioni…"), items.stream().map(item -> item.getText() == null ? "" : item.getText()).toList());
 
     Fx.call(() -> {
@@ -138,6 +142,56 @@ class LayoutsTest {
     });
     assertEquals(5, library.load().getFirst().tabs());
     assertEquals("due SHELL", library.load().getFirst().name());
+  }
+
+  /**
+   * By default a layout is the tab that is shown: the others of the window would open again with it.
+   */
+  @Test
+  void savesOnlyTheTabThatIsShown() throws Exception {
+    Fx.call(() -> {
+      view.newTab();
+      view.newTab();
+      view.split(view.workspace().selectedTab().orElseThrow().focused(), app.tessilla.layout.Side.RIGHT);
+      return null;
+    });
+    Fx.call(() -> {
+      menu(Optional.of("Divisa"), false, true).saveCurrent();
+      return null;
+    });
+    assertEquals(List.of(), problems);
+    var saved = library.load().getFirst();
+    assertEquals(1, saved.tabs());
+    assertEquals(2, saved.panes());
+    assertEquals(0, saved.workspace().selected());
+  }
+
+  @Test
+  void asksWhetherToSaveTheTabOrTheWindow() throws Exception {
+    for (int tabs : List.of(1, 3)) {
+      var result = new java.util.concurrent.CompletableFuture<Optional<LayoutsMenu.Choice>>();
+      javafx.application.Platform.runLater(() -> result.complete(
+          LayoutsMenu.askName(stage, themes::install, "Salva la disposizione", "Disposizione 1", tabs)));
+      Fx.await("no dialog", () -> dialog().isPresent());
+      assertEquals(tabs > 1, Fx.get(() -> dialog().orElseThrow().getScene().lookup("#layout-window") != null));
+      if (tabs > 1) {
+        Fx.save(Fx.snapshot(Fx.get(() -> dialog().orElseThrow().getScene().getRoot())), "layout-save-choice");
+        assertTrue(Fx.get(() -> ((javafx.scene.control.RadioButton) dialog().orElseThrow().getScene()
+            .lookup("#layout-tab")).isSelected()), "the tab alone is not the default");
+        Fx.run(() -> ((javafx.scene.control.RadioButton) dialog().orElseThrow().getScene()
+            .lookup("#layout-window")).setSelected(true));
+      }
+      Fx.run(() -> ((javafx.scene.control.DialogPane) dialog().orElseThrow().getScene().getRoot())
+          .lookupAll(".button").stream().map(Button.class::cast).filter(Button::isDefaultButton)
+          .findFirst().orElseThrow().fire());
+      assertEquals(Optional.of(new LayoutsMenu.Choice("Disposizione 1", tabs > 1)),
+          result.get(10, java.util.concurrent.TimeUnit.SECONDS));
+    }
+  }
+
+  private Optional<javafx.stage.Window> dialog() {
+    return javafx.stage.Window.getWindows().stream().filter(window -> window != stage && window.isShowing()
+        && window.getScene() != null && window.getScene().lookup("#layout-name") != null).findFirst();
   }
 
   @Test

@@ -57,6 +57,13 @@ public record SavedWorkspace(List<Tab> tabs, int selected) {
   }
 
   /**
+   * Only the tab that is shown, as a layout saves it.
+   */
+  public SavedWorkspace selectedOnly() {
+    return tabs.isEmpty() ? this : new SavedWorkspace(List.of(tabs.get(selected)), 0);
+  }
+
+  /**
    * Builds the workspace again. Throws {@link IllegalArgumentException} if the data is not valid.
    */
   public Workspace restore(Panes panes) {
