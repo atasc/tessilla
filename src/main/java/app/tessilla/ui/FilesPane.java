@@ -7,6 +7,7 @@ import app.tessilla.settings.EditorSettings.Editor;
 import app.tessilla.storage.UserDirectories;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
+import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
@@ -56,6 +57,11 @@ final class FilesPane extends VBox implements AutoCloseable {
   private static final Logger LOG = LoggerFactory.getLogger(FilesPane.class);
   private static final PseudoClass DROP_TARGET = PseudoClass.getPseudoClass("drop-target");
   private static final Duration UPDATE_INTERVAL = Duration.millis(250);
+  /**
+   * How long the news that an edited file reached the server stays: one glance, then it gives the
+   * room back to the lists. Problems and questions stay.
+   */
+  static final Duration UPLOADED_SHOWN = Duration.seconds(6);
   /**
    * Enough for a transfer of as many files as possible. With more, the list scrolls.
    */
@@ -117,6 +123,7 @@ final class FilesPane extends VBox implements AutoCloseable {
    * What happened to the last change saved in an external editor.
    */
   private final Label editStatus = Messages.message(new Label(), Messages.Kind.INFO);
+  private final PauseTransition hideEditStatus = new PauseTransition(UPLOADED_SHOWN);
   /**
    * The transfers, and the uploads that are still being checked.
    */
@@ -201,7 +208,11 @@ final class FilesPane extends VBox implements AutoCloseable {
 
       @Override
       public void showStatus(Messages.Kind kind, String text) {
+        hideEditStatus.stop();
         Messages.show(editStatus, kind, text);
+        if (kind == Messages.Kind.SUCCESS) {
+          hideEditStatus.playFromStart();
+        }
       }
 
       @Override
@@ -308,6 +319,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     VBox.setVgrow(body, Priority.ALWAYS);
     // Above both lists: below them, it would be far from what the user is looking at.
     editStatus.setId("files-edit-status");
+    hideEditStatus.setOnFinished(_ -> editStatus.setText(""));
     getChildren().addAll(message, editStatus, body, transferList, logPane);
     getStyleClass().add("files-pane");
     setMinWidth(0);
@@ -506,6 +518,7 @@ final class FilesPane extends VBox implements AutoCloseable {
       return;
     }
     closed = true;
+    hideEditStatus.stop();
     updates.stop();
     transferLimit.unsubscribe();
     logPane.setActive(false);

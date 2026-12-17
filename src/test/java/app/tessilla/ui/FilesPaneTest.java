@@ -1363,6 +1363,9 @@ class FilesPaneTest {
     await("not uploaded", () -> Files.readString(remote.resolve("leggimi")).equals("ciao dal mio editor\n"));
     await("not shown", () -> label("files-edit-status").startsWith("/leggimi caricato sul server alle "));
     Fx.save(Fx.snapshot(view), "external-editor-uploaded");
+    // The news goes away by itself, and gives the room back to the lists.
+    assertTrue(Fx.waitUntil(() -> get(() -> label("files-edit-status")).isEmpty(),
+        (long) FilesPane.UPLOADED_SHOWN.toMillis() + 10_000), "the news of the upload stays");
     Files.writeString(copy, "seconda versione\n");
     await("not uploaded again", () -> Files.readString(remote.resolve("leggimi")).equals("seconda versione\n"));
     assertEquals(List.of(), answers.questions);
