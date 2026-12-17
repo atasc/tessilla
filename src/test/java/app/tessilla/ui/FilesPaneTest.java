@@ -1425,6 +1425,54 @@ class FilesPaneTest {
   }
 
   @Test
+  void editsSeveralFilesAndAsksBeforeHeavyOnes() throws Exception {
+    run(() -> tools.editors().set(EditorSettings.DEFAULT.withEditors(List.of(
+        new Editor("Prova", "prova-editor {file}", "*.txt"), Editor.INTERNAL))));
+    openManager();
+    Files.writeString(remote.resolve("uno.txt"), "uno");
+    Files.writeString(remote.resolve("due.txt"), "due");
+    try (var heavy = new java.io.RandomAccessFile(remote.resolve("grande.txt").toFile(), "rw")) {
+      heavy.setLength(FilesPane.HEAVY_TO_EDIT + 1);
+    }
+    press("files-refresh");
+    awaitNames("documenti", "due.txt", "grande.txt", "leggimi", "uno.txt");
+    selectAll("uno.txt", "due.txt");
+    run(() -> showMenu(menu -> assertFalse(find(menu.getItems(), "files-menu-edit").isDisable(),
+        "several files can be edited")));
+    key(KeyCode.F4);
+    await("not all started", () -> launched.size() == 2);
+    assertEquals(java.util.Set.of("uno.txt", "due.txt"), launched.stream()
+        .map(command -> Path.of(command.get(1)).getFileName().toString()).collect(java.util.stream.Collectors.toSet()));
+    assertEquals(List.of(), answers.questions);
+
+    // A heavy file is downloaded only if the user agrees.
+    select("grande.txt");
+    key(KeyCode.F4);
+    assertEquals(1, answers.questions.size());
+    assertTrue(answers.questions.getFirst().startsWith("Aprire 1 file (10"), answers.questions.getFirst());
+    assertEquals(2, launched.size());
+
+    // The internal editor takes one file, and tells about the others and those it cannot open.
+    answers.confirmed = true;
+    selectAll("uno.txt", "due.txt", "grande.txt");
+    run(() -> showMenu(_ -> fireMenuNow("files-menu-edit-internal")));
+    await("no internal editor", () -> text() != null);
+    assertTrue(message().contains("un file alla volta"), message());
+    assertTrue(message().contains("grande.txt"), message());
+    press("editor-close");
+  }
+
+  private void selectAll(String... names) throws Exception {
+    run(() -> {
+      table().getSelectionModel().clearSelection();
+      for (var name : names) {
+        table().getSelectionModel().select(table().files().stream()
+            .filter(file -> file.name().equals(name)).findFirst().map(FileTable.Entry::new).orElseThrow());
+      }
+    });
+  }
+
+  @Test
   void comparesAndSynchronizesOnlyWhatIsConfirmed() throws Exception {
     Files.writeString(local.resolve("nuovo.txt"), "nuovo");
     var older = Files.writeString(local.resolve("leggimi"), "versione vecchia");

@@ -65,6 +65,12 @@ final class FilesPane extends VBox implements AutoCloseable {
    */
   static final Duration UPLOADED_SHOWN = Duration.seconds(6);
   /**
+   * Past this many files, or this many bytes together, editing asks first: each file is downloaded,
+   * and an external program is started for each.
+   */
+  static final int MANY_TO_EDIT = 10;
+  static final long HEAVY_TO_EDIT = 10L * 1024 * 1024;
+  /**
    * Enough for a transfer of as many files as possible. With more, the list scrolls.
    */
   private static final double MAX_TRANSFERS_HEIGHT = 320;
@@ -941,7 +947,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     download.setAccelerator(wide.get() ? new KeyCodeCombination(KeyCode.F5) : null);
     var one = table.selectedOne();
     open.setDisable(one.filter(RemoteFile::folder).isEmpty());
-    edit.setDisable(one.filter(RemoteFile::regular).isEmpty());
+    edit.setDisable(filesToEdit().isEmpty());
     attributes.setDisable(!(source.hasPermissions() || source.editsAccess()) || table.selected().isEmpty()
         || table.selected().stream().anyMatch(RemoteFile::link));
     rename.setDisable(one.isEmpty());
@@ -1075,18 +1081,32 @@ final class FilesPane extends VBox implements AutoCloseable {
   }
 
   /**
-   * Opens the selected file with the first editor whose mask matches its name.
+   * Opens each selected file with the first editor whose mask matches its name.
    */
   private void edit() {
-    table.selectedOne().filter(RemoteFile::regular)
-        .ifPresent(file -> editWith(tools.editors().get().editorFor(file.name())));
+    var files = filesToEdit();
+    if (files.isEmpty() || !worthEditing(files)) {
+      return;
+    }
+    var editors = tools.editors().get();
+    var byEditor = new LinkedHashMap<Editor, List<RemoteFile>>();
+    for (var file : files) {
+      byEditor.computeIfAbsent(editors.editorFor(file.name()), _ -> new ArrayList<>()).add(file);
+    }
+    var problems = new ArrayList<String>();
+    var inside = Optional.<RemoteFile>empty();
+    for (var entry : byEditor.entrySet()) {
+      var file = edit(entry.getKey(), entry.getValue(), problems);
+      inside = inside.or(() -> file);
+    }
+    finishEdit(inside, problems);
   }
 
   /**
-   * Asks for the command of a program, and opens the selected file with it.
+   * Asks for the command of a program, and opens the selected files with it.
    */
   private void editWithCommand() {
-    if (table.selectedOne().filter(RemoteFile::regular).isEmpty()) {
+    if (filesToEdit().isEmpty()) {
       return;
     }
     dialogs.askText(tr("filesPane.editWith"), tr("filesPane.editWithHelp"), "").ifPresent(command -> {
@@ -1099,35 +1119,93 @@ final class FilesPane extends VBox implements AutoCloseable {
   }
 
   private void editWith(Editor editor) {
-    if (editor.internal()) {
-      editInside();
-      return;
+    var files = filesToEdit();
+    if (!files.isEmpty() && worthEditing(files)) {
+      var problems = new ArrayList<String>();
+      finishEdit(edit(editor, files, problems), problems);
     }
-    table.selectedOne().filter(RemoteFile::regular).ifPresent(file -> request(
-        remote -> log.get(tr("filesPane.openFile"), file.path(),
-            () -> RemoteCopy.load(remote, file, ExternalEdits.MAX_BYTES)),
-        copy -> externalEdits.open(copy, editor), this::showProblem));
   }
 
   /**
-   * Opens the selected file in the editor of this pane.
+   * The selected files that can be edited: not folders.
    */
-  private void editInside() {
-    table.selectedOne().filter(RemoteFile::regular).ifPresent(file ->
-        request(remote -> log.get(tr("filesPane.openFile"), file.path(),
-            () -> RemoteText.load(remote, file)), text -> {
-          if (!showsLists()) {
-            // Another page was opened while the file was loading.
-            return;
-          }
-          try {
-            editor = new TextEditorPane(this, dialogs, text, tools.editors().get(), this::refresh,
-                this::showLists);
-            showPage(editor);
-          } catch (IllegalArgumentException e) {
-            showProblem(e.getMessage());
-          }
-        }, this::showProblem));
+  private List<RemoteFile> filesToEdit() {
+    return table.selected().stream().filter(RemoteFile::regular).toList();
+  }
+
+  /**
+   * Many files, or heavy ones, are opened only if the user agrees.
+   */
+  private boolean worthEditing(List<RemoteFile> files) {
+    long total = files.stream().mapToLong(RemoteFile::size).sum();
+    if (files.size() <= MANY_TO_EDIT && total <= HEAVY_TO_EDIT) {
+      return true;
+    }
+    return dialogs.confirm(tr("filesPane.confirmEdit", files.size(), TransferRow.size(total)),
+        tr("filesPane.openFile"));
+  }
+
+  /**
+   * Opens the files with an external editor, and adds why some were left out to the problems.
+   *
+   * @return the file for the internal editor, which opens later
+   */
+  private Optional<RemoteFile> edit(Editor editor, List<RemoteFile> files, List<String> problems) {
+    long max = editor.internal() ? RemoteText.MAX_BYTES : ExternalEdits.MAX_BYTES;
+    var tooLarge = files.stream().filter(file -> file.size() > max).map(RemoteFile::path).toList();
+    if (!tooLarge.isEmpty()) {
+      problems.add(tr("filesPane.tooLargeToEdit", editor.label(), TransferRow.size(max), names(tooLarge)));
+    }
+    var fitting = files.stream().filter(file -> file.size() <= max).toList();
+    if (editor.internal()) {
+      // It takes the place of the lists: one file at a time.
+      if (fitting.size() > 1) {
+        problems.add(tr("filesPane.oneInside", RemoteFile.visible(fitting.getFirst().path())));
+      }
+      return fitting.stream().findFirst();
+    }
+    for (var file : fitting) {
+      request(remote -> log.get(tr("filesPane.openFile"), file.path(),
+              () -> RemoteCopy.load(remote, file, ExternalEdits.MAX_BYTES)),
+          copy -> externalEdits.open(copy, editor), this::showProblem);
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Opens the file in the editor of this pane, if there is one, and tells what was left out. The
+   * editor would hide anything told before it opens.
+   */
+  private void finishEdit(Optional<RemoteFile> inside, List<String> problems) {
+    var told = String.join("\n", problems);
+    if (inside.isPresent()) {
+      editInside(inside.get(), told);
+    } else if (!told.isEmpty()) {
+      showProblem(told);
+    }
+  }
+
+  /**
+   * Opens a file in the editor of this pane.
+   */
+  private void editInside(RemoteFile file, String notice) {
+    request(remote -> log.get(tr("filesPane.openFile"), file.path(),
+        () -> RemoteText.load(remote, file)), text -> {
+      if (!showsLists()) {
+        // Another page was opened while the file was loading.
+        return;
+      }
+      try {
+        editor = new TextEditorPane(this, dialogs, text, tools.editors().get(), this::refresh,
+            this::showLists);
+        showPage(editor);
+        if (!notice.isEmpty()) {
+          showProblem(notice);
+        }
+      } catch (IllegalArgumentException e) {
+        showProblem(e.getMessage());
+      }
+    }, this::showProblem);
   }
 
   private void showSync() {
