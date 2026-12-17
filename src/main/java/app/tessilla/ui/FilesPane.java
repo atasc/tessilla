@@ -136,7 +136,8 @@ final class FilesPane extends VBox implements AutoCloseable {
    * The transfers, and the uploads that are still being checked.
    */
   private final VBox rows = new VBox();
-  private final Button removeEnded = new Button(tr("filesPane.removeEnded"));
+  private final Button removeEnded = Icons.button(FontAwesomeSolid.BROOM, "files-remove-ended",
+      tr("filesPane.removeEndedHelp"), () -> removeEnded());
   /**
    * Whether a change of folder in one list is repeated in the other one.
    */
@@ -315,9 +316,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     transferScroll.minHeightProperty().bind(Bindings.min(MAX_TRANSFERS_HEIGHT,
         Bindings.min(rows.heightProperty().add(TRANSFERS_BORDER), heightProperty().divide(2))));
     // With several transfers that ended, one click removes them all.
-    removeEnded.setId("files-remove-ended");
-    removeEnded.setTooltip(new Tooltip(tr("filesPane.removeEndedHelp")));
-    removeEnded.setOnAction(_ -> removeEnded());
+    removeEnded.setAccessibleText(tr("filesPane.removeEnded"));
     removeEnded.setVisible(false);
     var spacer = new Region();
     HBox.setHgrow(spacer, Priority.ALWAYS);

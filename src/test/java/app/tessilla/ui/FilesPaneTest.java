@@ -1072,7 +1072,9 @@ class FilesPaneTest {
     // The others go all at once.
     var removeEnded = (Button) get(() -> terminal().lookup("#files-remove-ended"));
     assertTrue(get(removeEnded::isVisible));
-    assertEquals("Togli i finiti", removeEnded.getText());
+    assertEquals("", removeEnded.getText(), "only an icon");
+    assertEquals("Togli i finiti", removeEnded.getAccessibleText());
+    assertTrue(removeEnded.getTooltip().getText().startsWith("Toglie dall'elenco i trasferimenti finiti"));
     Fx.save(Fx.snapshot(view), "files-remove-ended");
     run(removeEnded::fire);
     assertEquals(0, rows());
