@@ -218,11 +218,7 @@ final class FilesPane extends VBox implements AutoCloseable {
 
       @Override
       public void showStatus(Messages.Kind kind, String text) {
-        hideEditStatus.stop();
-        Messages.show(editStatus, kind, text);
-        if (kind == Messages.Kind.SUCCESS) {
-          hideEditStatus.playFromStart();
-        }
+        showEditStatus(kind, text);
       }
 
       @Override
@@ -390,6 +386,17 @@ final class FilesPane extends VBox implements AutoCloseable {
 
   private void showLog(boolean show) {
     logPane.setActive(show);
+  }
+
+  /**
+   * Shows how saving an edited file went. Good news goes away by itself.
+   */
+  void showEditStatus(Messages.Kind kind, String text) {
+    hideEditStatus.stop();
+    Messages.show(editStatus, kind, text);
+    if (kind == Messages.Kind.SUCCESS) {
+      hideEditStatus.playFromStart();
+    }
   }
 
   void showPage(Node page) {

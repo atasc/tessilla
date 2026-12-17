@@ -178,6 +178,16 @@ final class ExternalEdits implements AutoCloseable {
     }
   }
 
+  /**
+   * The news that a file reached the server: when, and how long it took.
+   *
+   * @param started when the upload started, from {@link System#nanoTime()}
+   */
+  static String uploaded(String name, long started) {
+    var took = java.time.Duration.ofNanos(System.nanoTime() - started);
+    return tr("externalEdits.uploaded", name, LocalTime.now().format(TIME), TransferRow.time(took));
+  }
+
   private void upload(Edit edit, byte[] contents, boolean anyway) {
     edit.uploading = true;
     var current = edit.copy;
@@ -188,9 +198,7 @@ final class ExternalEdits implements AutoCloseable {
       edit.uploading = false;
       if (saved.isPresent()) {
         edit.copy = saved.get();
-        var took = java.time.Duration.ofNanos(System.nanoTime() - started);
-        host.showStatus(Messages.Kind.SUCCESS, tr("externalEdits.uploaded", name,
-            LocalTime.now().format(TIME), TransferRow.time(took)));
+        host.showStatus(Messages.Kind.SUCCESS, uploaded(name, started));
         host.saved();
       } else if (dialogs.confirm(tr("externalEdits.confirmReplace", name), tr("textEditorPane.replace"))) {
         upload(edit, contents, true);

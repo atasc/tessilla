@@ -122,11 +122,15 @@ final class TextEditorPane extends VBox {
     var current = file;
     saving = true;
     update();
+    long started = System.nanoTime();
     files.request(remote -> save(remote, current, text, anyway), saved -> {
       saving = false;
       if (saved.isPresent()) {
         // What was typed in the meantime is still to be saved.
         file = saved.get();
+        // The same news as for an external editor.
+        files.showEditStatus(Messages.Kind.SUCCESS,
+            ExternalEdits.uploaded(RemoteFile.visible(current.path()), started));
         onSaved.run();
       }
       update();

@@ -1299,6 +1299,8 @@ class FilesPaneTest {
     await("not saved", () -> label("editor-status").isEmpty());
     assertEquals("ciao a tutti\n", Files.readString(remote.resolve("leggimi")));
     assertTrue(answers.questions.isEmpty());
+    // The same news as for an external editor.
+    await("no news", () -> label("files-edit-status").startsWith("/leggimi caricato sul server alle "));
 
     // Someone else changes the file: without a confirmation, both versions stay as they are.
     Files.writeString(remote.resolve("leggimi"), "di altri");
