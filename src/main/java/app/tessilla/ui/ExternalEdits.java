@@ -183,12 +183,14 @@ final class ExternalEdits implements AutoCloseable {
     var current = edit.copy;
     var name = RemoteFile.visible(current.path());
     host.showStatus(Messages.Kind.INFO, tr("externalEdits.uploading", name));
+    long started = System.nanoTime();
     host.request(remote -> save(remote, current, contents, anyway), saved -> {
       edit.uploading = false;
       if (saved.isPresent()) {
         edit.copy = saved.get();
+        var took = java.time.Duration.ofNanos(System.nanoTime() - started);
         host.showStatus(Messages.Kind.SUCCESS, tr("externalEdits.uploaded", name,
-            LocalTime.now().format(TIME)));
+            LocalTime.now().format(TIME), TransferRow.time(took)));
         host.saved();
       } else if (dialogs.confirm(tr("externalEdits.confirmReplace", name), tr("textEditorPane.replace"))) {
         upload(edit, contents, true);

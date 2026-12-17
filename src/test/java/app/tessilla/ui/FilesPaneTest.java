@@ -1026,6 +1026,8 @@ class FilesPaneTest {
     await("no question", () -> answers.questions.size() == 1);
     assertTrue(answers.questions.getFirst().contains("leggimi"));
     assertEquals(1, rows());
+    // For one transfer its own button is enough.
+    assertFalse(get(() -> terminal().lookup("#files-remove-ended").isVisible()));
     // Skipping the only file that was chosen leaves nothing to transfer, so nothing starts.
     answers.conflict = Optional.of(Conflict.SKIP);
     answers.files = List.of(readme);
@@ -1066,6 +1068,15 @@ class FilesPaneTest {
     int before = rows();
     run(() -> removeButton(row(0)).fire());
     assertEquals(before - 1, rows());
+
+    // The others go all at once.
+    var removeEnded = (Button) get(() -> terminal().lookup("#files-remove-ended"));
+    assertTrue(get(removeEnded::isVisible));
+    assertEquals("Togli i finiti", removeEnded.getText());
+    Fx.save(Fx.snapshot(view), "files-remove-ended");
+    run(removeEnded::fire);
+    assertEquals(0, rows());
+    assertFalse(get(removeEnded::isVisible));
   }
 
   @Test
@@ -1362,6 +1373,9 @@ class FilesPaneTest {
     Files.writeString(copy, "ciao dal mio editor\n");
     await("not uploaded", () -> Files.readString(remote.resolve("leggimi")).equals("ciao dal mio editor\n"));
     await("not shown", () -> label("files-edit-status").startsWith("/leggimi caricato sul server alle "));
+    // With how long it took.
+    assertTrue(get(() -> label("files-edit-status")).matches(".* alle \\d\\d:\\d\\d:\\d\\d in (meno di 1 s|\\d+ s)"),
+        () -> get(() -> label("files-edit-status")));
     Fx.save(Fx.snapshot(view), "external-editor-uploaded");
     // The news goes away by itself, and gives the room back to the lists.
     assertTrue(Fx.waitUntil(() -> get(() -> label("files-edit-status")).isEmpty(),

@@ -94,6 +94,14 @@ final class TransferRow extends VBox {
   }
 
   /**
+   * Whether it ended and nothing is left to resume: removing it loses nothing.
+   */
+  boolean ended() {
+    var progress = transfer.progress();
+    return progress.finished() && !progress.canResume();
+  }
+
+  /**
    * Adds something to the text of a transfer that has ended.
    */
   void addNote(String note) {

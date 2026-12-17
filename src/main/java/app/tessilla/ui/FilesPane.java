@@ -20,7 +20,9 @@ import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.input.*;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
@@ -128,6 +130,7 @@ final class FilesPane extends VBox implements AutoCloseable {
    * The transfers, and the uploads that are still being checked.
    */
   private final VBox rows = new VBox();
+  private final Button removeEnded = new Button(tr("filesPane.removeEnded"));
   /**
    * Whether a change of folder in one list is repeated in the other one.
    */
@@ -296,15 +299,28 @@ final class FilesPane extends VBox implements AutoCloseable {
 
     message.setId("files-message");
     Messages.message(message, Messages.Kind.ERROR);
-    var transferList = new ScrollPane(rows);
-    transferList.setFitToWidth(true);
-    transferList.setId("files-transfers");
+    var transferScroll = new ScrollPane(rows);
+    transferScroll.setFitToWidth(true);
+    transferScroll.setId("files-transfers");
     // By itself it would always have the same height, and hide most of the files being copied.
-    transferList.prefViewportHeightProperty().bind(rows.heightProperty());
-    transferList.setMaxHeight(MAX_TRANSFERS_HEIGHT);
+    transferScroll.prefViewportHeightProperty().bind(rows.heightProperty());
+    transferScroll.setMaxHeight(MAX_TRANSFERS_HEIGHT);
     // When space is short, both lists would become smaller. Half of the pane is left for the files.
-    transferList.minHeightProperty().bind(Bindings.min(MAX_TRANSFERS_HEIGHT,
+    transferScroll.minHeightProperty().bind(Bindings.min(MAX_TRANSFERS_HEIGHT,
         Bindings.min(rows.heightProperty().add(TRANSFERS_BORDER), heightProperty().divide(2))));
+    // With several transfers that ended, one click removes them all.
+    removeEnded.setId("files-remove-ended");
+    removeEnded.setTooltip(new Tooltip(tr("filesPane.removeEndedHelp")));
+    removeEnded.setOnAction(_ -> removeEnded());
+    removeEnded.setVisible(false);
+    var spacer = new Region();
+    HBox.setHgrow(spacer, Priority.ALWAYS);
+    var transfersBar = new HBox(spacer, removeEnded);
+    transfersBar.getStyleClass().add("transfers-bar");
+    transfersBar.visibleProperty().bind(removeEnded.visibleProperty());
+    transfersBar.managedProperty().bind(removeEnded.visibleProperty());
+    rows.getChildren().subscribe(this::updateRemoveEnded);
+    var transferList = new VBox(transfersBar, transferScroll);
     var hasTransfers = Bindings.isNotEmpty(rows.getChildren());
     transferList.visibleProperty().bind(hasTransfers);
     transferList.managedProperty().bind(hasTransfers);
@@ -1295,11 +1311,31 @@ final class FilesPane extends VBox implements AutoCloseable {
 
       @Override
       public void remove(TransferRow row) {
-        transfers.discard(row.transfer());
-        whenDone.remove(row.transfer());
-        rows.getChildren().remove(row);
+        removeTransfer(row);
       }
     });
+  }
+
+  private void removeTransfer(TransferRow row) {
+    transfers.discard(row.transfer());
+    whenDone.remove(row.transfer());
+    rows.getChildren().remove(row);
+  }
+
+  private List<TransferRow> endedRows() {
+    return rows.getChildren().stream().filter(TransferRow.class::isInstance).map(TransferRow.class::cast)
+        .filter(TransferRow::ended).toList();
+  }
+
+  /**
+   * Removes the transfers that ended. Those that can resume stay, with their incomplete files.
+   */
+  void removeEnded() {
+    endedRows().forEach(this::removeTransfer);
+  }
+
+  private void updateRemoveEnded() {
+    removeEnded.setVisible(endedRows().size() > 1);
   }
 
   private void updateTransfers() {
@@ -1328,6 +1364,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     if (downloaded && local != null) {
       local.refresh();
     }
+    updateRemoveEnded();
     if (!running) {
       updates.stop();
     }

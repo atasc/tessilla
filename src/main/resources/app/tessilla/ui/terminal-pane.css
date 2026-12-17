@@ -253,3 +253,8 @@
   -fx-hgap: 8;
   -fx-vgap: 6;
 }
+
+/* Above the transfers, when several have ended: see FilesPane. */
+.files-pane .transfers-bar {
+  -fx-padding: 4 4 2 2;
+}
