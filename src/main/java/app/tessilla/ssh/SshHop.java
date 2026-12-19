@@ -114,8 +114,8 @@ final class SshHop implements AutoCloseable {
     try {
       return open(host, address, port, environment, prompts, null);
     } catch (HostKeyChanged change) {
-      HostKeyReview.confirm(host, change, environment.knownHosts(), prompts);
-      return open(host, address, port, environment, prompts, change.key());
+      var checked = HostKeyReview.confirm(host, change, environment.knownHosts(), prompts);
+      return open(host, address, port, environment, prompts, checked);
     }
   }
 

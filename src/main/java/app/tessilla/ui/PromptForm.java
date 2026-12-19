@@ -1,5 +1,6 @@
 package app.tessilla.ui;
 
+import app.tessilla.terminal.UserPrompts;
 import app.tessilla.terminal.UserPrompts.Prompt;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -63,6 +64,16 @@ final class PromptForm extends StackPane {
       finger.setGraphic(Icons.icon(FontAwesomeSolid.FINGERPRINT, "prompt-finger-icon"));
       finger.setGraphicTextGap(10);
       card.getChildren().add(finger);
+    }
+    if (!prompt.alternative().isEmpty()) {
+      // On a row of its own, away from the button that accepts, and within reach in a narrow pane.
+      var alternative = new Button(prompt.alternative());
+      alternative.setId("prompt-alternative");
+      alternative.setMinWidth(USE_PREF_SIZE);
+      alternative.setOnAction(_ -> result.complete(Optional.of(UserPrompts.ALTERNATIVE)));
+      var row = new HBox(alternative);
+      row.getStyleClass().add("prompt-alternative");
+      card.getChildren().add(row);
     }
     var buttons = new HBox(refuse, accept);
     buttons.setAlignment(Pos.CENTER_RIGHT);

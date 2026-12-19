@@ -287,6 +287,53 @@ public final class KnownHosts {
   }
 
   /**
+   * Removes every key of a host, at its port only, so that the next connection asks to trust the key
+   * it receives, like {@code ssh-keygen -R}. The other lines do not change, and the previous contents
+   * are saved in the {@linkplain #backupFile() backup}. Fails, without changing the file, if the
+   * result would not be certain.
+   *
+   * @param expected the keys that the user saw as the known ones
+   */
+  public synchronized void remove(SshHost host, List<PublicKey> expected) throws IOException {
+    var problem = replaceProblem(host);
+    if (problem.isPresent()) {
+      throw new IOException(problem.get());
+    }
+    try (var file = FileChannel.open(userFile, StandardOpenOption.READ, StandardOpenOption.WRITE);
+         var _ = file.lock()) {
+      var before = readAll(file);
+      var current = validKeys(parse(before, userFile, host));
+      if (current.isEmpty()) {
+        // Already removed, for example from another pane.
+        return;
+      }
+      if (!sameKeys(current, expected)) {
+        throw new IOException(tr("knownHosts.keysChanged"));
+      }
+      var after = without(before, host);
+      if (!parse(after, userFile, host).stream().filter(entry -> !entry.revoked()).toList().isEmpty()) {
+        throw new IOException(tr("knownHosts.wrongResult"));
+      }
+      PrivateFile.replace(backupFile(), before.getBytes(ENCODING));
+      if (!read(userFile).equals(before)) {
+        throw new IOException(tr("knownHosts.fileChanged"));
+      }
+      PrivateFile.replace(userFile, after.getBytes(ENCODING));
+    }
+  }
+
+  /**
+   * The command of OpenSSH that removes the keys of a host from this file.
+   */
+  public String removeCommand(SshHost host) {
+    var address = host.address();
+    var name = address.matches("[A-Za-z0-9._:-]+") ? address : "'" + address + "'";
+    var standard = Path.of(System.getProperty("user.home"), ".ssh", "known_hosts");
+    return "ssh-keygen -R " + name + (userFile.toAbsolutePath().equals(standard) ? ""
+        : " -f '" + userFile.toAbsolutePath() + "'");
+  }
+
+  /**
    * A line that also applies to hosts that cannot be listed.
    */
   private static final class SharedLineException extends IOException {

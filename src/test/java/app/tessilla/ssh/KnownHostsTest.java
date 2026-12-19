@@ -181,6 +181,50 @@ class KnownHostsTest {
   }
 
   @Test
+  void removesOnlyTheKeysOfOneHostLikeSshKeygen() throws Exception {
+    var file = directory.resolve("known_hosts");
+    var hosts = new KnownHosts(file, List.of());
+    var web = host("web.test", 22);
+    var other = host("web.test", 2222);
+    hosts.add(web, first);
+    hosts.add(other, first);
+    Files.writeString(file, Files.readString(file) + "alias.test,web.test " + text(rsa) + " shared\n");
+    var before = Files.readString(file);
+
+    // The user saw other keys: someone changed the file meanwhile.
+    assertThrows(IOException.class, () -> hosts.remove(web, List.of(second)));
+    assertEquals(before, Files.readString(file));
+
+    hosts.remove(web, hosts.keys(web));
+    assertEquals(Verdict.UNKNOWN, hosts.check(web, first));
+    assertEquals(Verdict.TRUSTED, hosts.check(other, first), "another port is another host");
+    assertEquals(Verdict.TRUSTED, hosts.check(host("alias.test", 22), rsa));
+    assertEquals(before, Files.readString(hosts.backupFile()));
+    assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
+    // From another pane, nothing is left to do.
+    var after = Files.readString(file);
+    hosts.remove(web, List.of(first, rsa));
+    assertEquals(after, Files.readString(file));
+
+    // Hashed names, as OpenSSH writes them, are removed too.
+    hosts.add(web, second);
+    assertEquals(0, keygen("-H", "-f", file.toString()));
+    hosts.remove(web, List.of(second));
+    assertEquals(Verdict.UNKNOWN, hosts.check(web, second));
+    assertEquals(Verdict.TRUSTED, hosts.check(other, first));
+  }
+
+  @Test
+  void writesTheCommandOfOpenSsh() {
+    var standard = new KnownHosts(Path.of(System.getProperty("user.home"), ".ssh", "known_hosts"), List.of());
+    assertEquals("ssh-keygen -R 10.85.10.205", standard.removeCommand(host("10.85.10.205", 22)));
+    assertEquals("ssh-keygen -R '[web.test]:2222'", standard.removeCommand(host("web.test", 2222)));
+    var own = new KnownHosts(directory.resolve("known_hosts"), List.of());
+    assertEquals("ssh-keygen -R web.test -f '" + directory.resolve("known_hosts").toAbsolutePath() + "'",
+        own.removeCommand(host("web.test", 22)));
+  }
+
+  @Test
   void replacesNamesHashedByOpenSsh() throws Exception {
     var file = directory.resolve("known_hosts");
     var hosts = new KnownHosts(file, List.of());

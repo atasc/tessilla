@@ -94,6 +94,11 @@
   -fx-spacing: 8;
 }
 
+/* Another way out, such as removing a key that cannot be checked: see PromptForm. */
+.prompt-alternative {
+  -fx-padding: 8 0 0 0;
+}
+
 /* The forwarded ports, in a window of their own: see TerminalPane.toggleForwards. */
 .forwards-pane {
   -fx-background-color: -tessilla-window;

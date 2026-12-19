@@ -1,5 +1,7 @@
 package app.tessilla.ssh;
 
+import app.tessilla.terminal.UserPrompts;
+
 import app.tessilla.testing.FakePrompts;
 import app.tessilla.testing.Fx;
 import app.tessilla.testing.TestServer;
@@ -162,6 +164,39 @@ class SshTerminalTest {
     var again = FakePrompts.answering("segreta");
     open(host, again);
     assertEquals(1, again.asked.size(), "the new key must be trusted now");
+  }
+
+  @Test
+  void removesAChangedKeyWhenTheUserCannotCheckIt() throws Exception {
+    var ec = TestServer.ecKey();
+    var server = register(new TestServer(ec, "segreta")).start();
+    var host = host(server, AuthMethod.PASSWORD);
+    var old = TestServer.ecKey().getPublic();
+    knownHosts.add(host, old);
+    var before = Files.readString(knownHosts.userFile());
+
+    // Refusing to remove it closes the connection, and changes nothing.
+    var refuse = new FakePrompts(prompt -> prompt.title().startsWith("Chiave cambiata")
+        ? Optional.of(UserPrompts.ALTERNATIVE) : Optional.empty());
+    assertTrue(failure(host, refuse).startsWith("CHIAVE DELL'HOST CAMBIATA"));
+    assertEquals(List.of("Chiave cambiata: " + host.address(), "Rimuovere la chiave salvata di " + host.address() + "?"),
+        refuse.titles());
+    assertEquals("Non posso verificarla…", refuse.asked.getFirst().alternative());
+    assertTrue(refuse.asked.getLast().command().startsWith("ssh-keygen -R "), refuse.asked.getLast().command());
+    assertEquals(before, Files.readString(knownHosts.userFile()));
+    assertTrue(server.passwords.isEmpty());
+
+    // Then the connection asks to trust the new key, like the first one.
+    var prompts = new FakePrompts(prompt -> prompt.title().startsWith("Chiave cambiata")
+        ? Optional.of(UserPrompts.ALTERNATIVE)
+        : Optional.of(prompt.fields().stream().map(_ -> "segreta").toList()));
+    new Output(open(host, prompts)).await("90x30]");
+    assertEquals(4, prompts.asked.size(), prompts.titles().toString());
+    assertTrue(prompts.asked.get(2).message().contains(HostKeyChanged.fingerprint(ec.getPublic())),
+        "the user can still compare the key");
+    assertEquals(List.of(ec.getPublic()), knownHosts.keys(host));
+    assertEquals(before, Files.readString(knownHosts.backupFile()));
+    assertEquals(List.of("segreta"), server.passwords);
   }
 
   /**

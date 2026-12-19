@@ -1,5 +1,6 @@
 package app.tessilla.ssh;
 
+import app.tessilla.terminal.UserPrompts;
 import app.tessilla.terminal.UserPrompts.Field;
 import app.tessilla.terminal.UserPrompts.Prompt;
 import org.apache.sshd.common.config.keys.KeyUtils;
@@ -34,10 +35,14 @@ final class HostKeyReview {
   }
 
   /**
-   * Returns only if the known keys were replaced with the one in {@code change}. Must be called with
-   * the connection closed: the check can take much longer than servers wait for a login.
+   * Returns only if the known keys were replaced with the one in {@code change}, or removed because
+   * the user cannot check the new one. Must be called with the connection closed: the check can take
+   * much longer than servers wait for a login.
+   *
+   * @return the key that the user checked, or null if the keys were removed: the next connection
+   * asks to trust the key it receives, like the first one to a host
    */
-  static void confirm(SshHost host, HostKeyChanged change, KnownHosts knownHosts, PromptGate prompts)
+  static PublicKey confirm(SshHost host, HostKeyChanged change, KnownHosts knownHosts, PromptGate prompts)
       throws SshFailure {
     try {
       var obstacle = knownHosts.replaceProblem(host);
@@ -46,11 +51,19 @@ final class HostKeyReview {
       }
       var problem = "";
       for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
-        var typed = prompts.ask(prompt(host, change, knownHosts, problem)).getFirst();
+        var answer = prompts.ask(prompt(host, change, knownHosts, problem));
+        if (answer.equals(UserPrompts.ALTERNATIVE)) {
+          // Refusing this one closes the connection, as refusing the check does.
+          prompts.ask(removal(host, change, knownHosts));
+          knownHosts.remove(host, change.known());
+          LOG.info("Removed the known keys of {}: the user could not check the new one", host.address());
+          return null;
+        }
+        var typed = answer.getFirst();
         if (matches(typed, HostKeyChanged.fingerprint(change.key()))) {
           knownHosts.replace(host, change.known(), change.key());
           LOG.info("Replaced the known keys of {} after a check by the user", host.address());
-          return;
+          return change.key();
         }
         problem = (typed.isBlank() ? tr("hostKeyReview.paste") : tr("hostKeyReview.different")) + "\n\n";
       }
@@ -74,7 +87,17 @@ final class HostKeyReview {
         change.known().stream().map(HostKeyReview::describe).collect(Collectors.joining("\n")),
         describe(change.key()), knownHosts.backupFile().getFileName()),
         List.of(new Field(tr("hostKeyReview.fingerprint"), false)), tr("hostKeyReview.replace"),
-        command(type));
+        command(type)).withAlternative(tr("hostKeyReview.cannotVerify"));
+  }
+
+  /**
+   * Asks again before removing keys that nobody checked: the command does the same in a terminal.
+   */
+  private static Prompt removal(SshHost host, HostKeyChanged change, KnownHosts knownHosts) {
+    return new Prompt(tr("hostKeyReview.removeTitle", host.address()),
+        tr("hostKeyReview.removeMessage", HostKeyChanged.fingerprint(change.key()),
+            knownHosts.backupFile().getFileName()),
+        List.of(), tr("hostKeyReview.remove"), knownHosts.removeCommand(host));
   }
 
   private static String describe(PublicKey key) {

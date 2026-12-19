@@ -361,6 +361,8 @@ class SshPaneTest {
     var fields = get(() -> view.frame(pane).lookupAll(".prompt-form .text-field").stream()
         .map(TextField.class::cast).toList());
     assertEquals(2, fields.size());
+    assertEquals("Non posso verificarla…",
+        get(() -> ((Button) view.frame(pane).lookup("#prompt-alternative")).getText()));
     assertTrue(get(() -> !fields.getFirst().isEditable()
         && fields.getFirst().getText().endsWith("/etc/ssh/ssh_host_ecdsa_key.pub")));
     assertTrue(get(() -> fields.stream().noneMatch(field -> field.getText().contains(fingerprint))),
