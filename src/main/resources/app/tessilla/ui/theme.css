@@ -155,6 +155,33 @@
   -fx-icon-size: 13px;
 }
 
+/* The folders suggested under a path: a window of its own, like a menu. See PathSuggestions. */
+.path-suggestions {
+  -fx-background-color: -tessilla-border, -tessilla-surface;
+  -fx-background-insets: 0, 1;
+  -fx-padding: 1;
+}
+
+.path-suggestions .list-cell {
+  -fx-background-color: transparent;
+  -fx-text-fill: -tessilla-text;
+  -fx-graphic-text-gap: 8;
+  -fx-padding: 0 8 0 8;
+}
+
+.path-suggestions .list-cell:filled:hover {
+  -fx-background-color: -tessilla-header;
+}
+
+.path-suggestions .list-cell:filled:selected {
+  -fx-background-color: -tessilla-selection;
+}
+
+.path-suggestions .ikonli-font-icon {
+  -fx-icon-color: -tessilla-accent;
+  -fx-icon-size: 13px;
+}
+
 /* Outcome of an action: see Messages. Specific enough to win over the colors of each pane. */
 .label.message {
   -fx-background-radius: 6;

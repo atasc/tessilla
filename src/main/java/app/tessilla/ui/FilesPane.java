@@ -113,6 +113,7 @@ final class FilesPane extends VBox implements AutoCloseable {
   private final Timeline updates = new Timeline(new KeyFrame(UPDATE_INTERVAL, _ -> updateTransfers()));
 
   private final TextField path = new TextField();
+  private final PathSuggestions suggestions = new PathSuggestions(path, "/", this::findFolders);
   private final TextField filter = new TextField();
   private final FileTable<RemoteFile> table = new FileTable<>(this::activate, this::goUp);
   private final FolderBar bar;
@@ -654,7 +655,7 @@ final class FilesPane extends VBox implements AutoCloseable {
       }
       remoteReady.set(true);
       files = listing.files();
-      path.setText(folder);
+      suggestions.setPath(folder);
       bar.show(folder);
       if (!toReveal.isEmpty() && !matchesFilter(toReveal)) {
         filter.clear();
@@ -670,7 +671,7 @@ final class FilesPane extends VBox implements AutoCloseable {
     }, problem -> {
       if (number == lastListing) {
         // Stay in the current folder.
-        path.setText(folder);
+        suggestions.setPath(folder);
         placeholder.setText("");
         if (onFailure != null) {
           onFailure.run();
@@ -681,6 +682,42 @@ final class FilesPane extends VBox implements AutoCloseable {
         }
       }
     });
+  }
+
+  PathSuggestions suggestions() {
+    return suggestions;
+  }
+
+  /**
+   * Unlike the other requests it leaves the messages and the log alone: the user is only typing.
+   */
+  private void findFolders(String parent, Consumer<List<String>> onFound) {
+    if (!folder.isEmpty() && parent.equals(RemoteFiles.join(folder, ""))) {
+      onFound.accept(folderNames(files));
+      return;
+    }
+    try {
+      requests.execute(() -> {
+        List<String> found = List.of();
+        var open = channel;
+        // A suggestion is not a reason to connect again.
+        if (open != null && open.isOpen()) {
+          try {
+            found = folderNames(open.list(parent.isEmpty() ? open.home() : open.resolve(parent)));
+          } catch (IOException | RuntimeException e) {
+            LOG.debug("No folders to suggest", e);
+          }
+        }
+        var names = found;
+        answer(() -> onFound.accept(names));
+      });
+    } catch (RejectedExecutionException _) {
+      // The pane was closed.
+    }
+  }
+
+  private static List<String> folderNames(List<RemoteFile> files) {
+    return files.stream().filter(RemoteFile::folder).map(RemoteFile::name).toList();
   }
 
   // --- Synchronized browsing ---

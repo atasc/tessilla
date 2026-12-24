@@ -259,6 +259,25 @@
   -fx-vgap: 6;
 }
 
+/* Beside the local files: see CommonFolders. */
+.files-pane .common-folders {
+  -fx-padding: 0;
+}
+
+.files-pane .common-folders .button {
+  -fx-alignment: center-left;
+  -fx-graphic-text-gap: 8;
+  -fx-text-fill: -tessilla-text;
+}
+
+.files-pane .common-folders .ikonli-font-icon {
+  -fx-icon-color: -tessilla-accent;
+}
+
+.files-pane .common-folders .button:current {
+  -fx-background-color: -tessilla-selection;
+}
+
 /* Above the transfers, when several have ended: see FilesPane. */
 .files-pane .transfers-bar {
   -fx-padding: 4 4 2 2;

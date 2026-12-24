@@ -1643,6 +1643,95 @@ class FilesPaneTest {
   }
 
   @Test
+  void suggestsTheFoldersWhileAPathIsTyped() throws Exception {
+    openManager();
+    Files.createDirectories(remote.resolve("documenti/varie/dentro"));
+    Files.createDirectories(remote.resolve("documenti/.nascosta"));
+    run(() -> field("files-path").requestFocus());
+    // Only folders. The arrow asks for them, before anything is typed.
+    send(field("files-path"), KeyCode.DOWN);
+    awaitSuggestions("documenti");
+    for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
+      run(() -> themes.set(theme));
+      write("files-path", "/");
+      write("files-path", "/documenti/V");
+      awaitSuggestions("varie", "vecchi");
+      var popup = get(() -> Window.getWindows().stream().filter(javafx.stage.Popup.class::isInstance)
+          .findFirst().orElseThrow().getScene().getRoot());
+      var picture = Fx.snapshot(popup);
+      Fx.save(picture, "path-suggestions-" + theme);
+      double background = picture.getPixelReader().getColor((int) picture.getWidth() - 10, 10).getBrightness();
+      assertEquals(theme == Theme.DARK, background < 0.5, "not the theme of the window: " + background);
+    }
+    write("files-path", "/documenti/va");
+    awaitSuggestions("varie");
+    // Tab goes on with what is inside.
+    send(field("files-path"), KeyCode.TAB);
+    assertEquals("/documenti/varie/", get(() -> field("files-path").getText()));
+    awaitSuggestions("dentro");
+    send(field("files-path"), KeyCode.ESCAPE);
+    assertFalse(get(() -> files().suggestions().isShowing()));
+    assertEquals("/documenti/varie/", get(() -> field("files-path").getText()));
+
+    // A folder that does not exist says nothing, until it is opened.
+    write("files-path", "/manca/");
+    Thread.sleep(500);
+    assertFalse(get(() -> files().suggestions().isShowing()));
+    assertEquals("", get(this::message));
+
+    // Without a choice, Enter opens what is written.
+    write("files-path", "/documenti");
+    awaitSuggestions("documenti");
+    send(field("files-path"), KeyCode.ENTER);
+    awaitNames(".nascosta", "varie", "vecchi", "nota.txt");
+    assertFalse(get(() -> files().suggestions().isShowing()));
+    write("files-path", "/documenti/v");
+    awaitSuggestions("varie", "vecchi");
+    send(field("files-path"), KeyCode.DOWN);
+    send(field("files-path"), KeyCode.ENTER);
+    awaitNames("dentro");
+    await("still suggesting", () -> !files().suggestions().isShowing());
+    assertEquals("/documenti/varie", get(() -> field("files-path").getText()));
+
+    // The same on this computer, where a path can start from the open folder.
+    Files.createDirectories(local.resolve("uno/due"));
+    run(() -> field("local-path").requestFocus());
+    write("local-path", "uno/");
+    await("no local suggestions", () -> files().local().suggestions().shown().equals(List.of("due")));
+    send(field("local-path"), KeyCode.UP);
+    send(field("local-path"), KeyCode.ENTER);
+    await("not in uno/due", () -> local.resolve("uno/due").equals(files().local().folder()));
+  }
+
+  private void write(String id, String text) throws Exception {
+    run(() -> field(id).setText(text));
+  }
+
+  private void awaitSuggestions(String... expected) throws Exception {
+    await("not suggested: " + List.of(expected),
+        () -> files().suggestions().shown().equals(List.of(expected)));
+  }
+
+  @Test
+  void opensTheCommonFolders() throws Exception {
+    openManager();
+    var home = Path.of(System.getProperty("user.home")).toRealPath();
+    await("no common folders", () -> terminal().lookup("#local-common-home") != null);
+    var current = javafx.css.PseudoClass.getPseudoClass("current");
+    assertFalse(get(() -> button("local-common-home").getPseudoClassStates().contains(current)));
+    press("local-common-home");
+    await("not in the home", () -> home.equals(files().local().folder()));
+    assertTrue(get(() -> button("local-common-home").getPseudoClassStates().contains(current)));
+    run(() -> stage.setWidth(1600));
+    await("no names", () -> button("local-common-home").getContentDisplay() == ContentDisplay.LEFT);
+    Fx.save(Fx.snapshot(view), "common-folders-wide");
+    run(() -> stage.setWidth(900));
+    await("no room for the files", () ->
+        button("local-common-home").getContentDisplay() == ContentDisplay.GRAPHIC_ONLY);
+    Fx.save(Fx.snapshot(view), "common-folders-narrow");
+  }
+
+  @Test
   void movesAmongFoldersWithTheBar() throws Exception {
     openManager();
     Files.writeString(remote.resolve("documenti/vecchi/a.txt"), "a");

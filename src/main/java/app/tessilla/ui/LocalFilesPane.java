@@ -16,12 +16,14 @@ import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.DragEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -41,6 +43,11 @@ import static app.tessilla.i18n.Texts.tr;
 final class LocalFilesPane extends VBox implements AutoCloseable {
 
   private static final Logger LOG = LoggerFactory.getLogger(LocalFilesPane.class);
+
+  /**
+   * Below this width the common folders are only icons, to leave room for the names of the files.
+   */
+  private static final double ROOM_FOR_NAMES = 700;
 
   private interface Request<T> {
     T run() throws FilesException;
@@ -63,6 +70,9 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
   private final ExecutorService requests =
       Executors.newSingleThreadExecutor(Thread.ofVirtual().name("local-files").factory());
   private final TextField path = new TextField();
+  private final PathSuggestions suggestions = new PathSuggestions(path,
+      File.separatorChar == '/' ? "/" : File.separator + "/", this::findFolders);
+  private final CommonFolders common = new CommonFolders(this::navigate);
   private final FileTable<LocalFile> table = new FileTable<>(this::activate, this::goUp);
   private final FolderBar bar;
   private final Label placeholder = new Label();
@@ -136,10 +146,14 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
     table.setId("local-table");
     table.setPlaceholder(placeholder);
     table.setDetailed(true);
-    VBox.setVgrow(table, Priority.ALWAYS);
+    HBox.setHgrow(table, Priority.ALWAYS);
+    var list = new HBox(6, common, table);
+    list.setMinHeight(0);
+    VBox.setVgrow(list, Priority.ALWAYS);
+    widthProperty().subscribe(width -> common.setNamed(width.doubleValue() >= ROOM_FOR_NAMES));
     var title = new Label(tr("localFilesPane.title"));
     title.getStyleClass().add("side-title");
-    getChildren().addAll(title, bar, path, actions, table);
+    getChildren().addAll(title, bar, path, actions, list);
     getStyleClass().add("files-side");
     setMinWidth(0);
     table.setOnDragDetected(event -> {
@@ -156,6 +170,8 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
     });
     DragRelease.install(table);
     open(start);
+    request(() -> CommonFolders.find(System.getenv(), home()), common::show,
+        problem -> LOG.debug("The common folders are not available: {}", problem));
   }
 
   /**
@@ -186,6 +202,10 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
    */
   BooleanProperty remoteReadyProperty() {
     return remoteReady;
+  }
+
+  PathSuggestions suggestions() {
+    return suggestions;
   }
 
   FileTable<LocalFile> table() {
@@ -285,11 +305,29 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
     return UserDirectories.home();
   }
 
+  /**
+   * The folder that a typed text means, which may start from the open one.
+   */
+  private Path typed(String text) {
+    var typed = Path.of(UserDirectories.expandTilde(text));
+    return folder == null ? typed : folder.resolve(typed);
+  }
+
+  private void findFolders(String parent, Consumer<List<String>> onFound) {
+    try {
+      var target = typed(parent);
+      request(() -> LocalFiles.list(target).stream().filter(LocalFile::folder).map(LocalFile::name).toList(),
+          // While typing, a folder that does not exist is not a problem.
+          onFound, _ -> onFound.accept(List.of()));
+    } catch (InvalidPathException _) {
+      onFound.accept(List.of());
+    }
+  }
+
   private void openTyped() {
     var text = path.getText().strip();
     try {
-      var typed = Path.of(UserDirectories.expandTilde(text));
-      navigate(folder == null ? typed : folder.resolve(typed));
+      navigate(typed(text));
     } catch (InvalidPathException _) {
       onMessage.accept(tr("localFilesPane.badPath"));
     }
@@ -345,7 +383,8 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
       if (number == lastListing) {
         boolean changed = !listing.folder().equals(folder);
         folder = listing.folder();
-        path.setText(folder.toString());
+        suggestions.setPath(folder.toString());
+        common.setCurrent(folder);
         bar.show(folder.toString());
         placeholder.setText(tr("localFilesPane.empty"));
         table.show(listing.files(), folder.getParent() != null);
@@ -358,7 +397,7 @@ final class LocalFilesPane extends VBox implements AutoCloseable {
       }
     }, problem -> {
       if (number == lastListing) {
-        path.setText(folder == null ? "" : folder.toString());
+        suggestions.setPath(folder == null ? "" : folder.toString());
         placeholder.setText("");
         if (folder == null && !target.equals(home())) {
           // The folder used last time may have been deleted.

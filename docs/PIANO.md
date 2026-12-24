@@ -654,6 +654,12 @@ non usa il cestino. Le connessioni rapide usano SFTP e non hanno un comando iniz
     i preferiti sono cambiati, non vengono sovrascritti e le modifiche restano nella finestra.
   - Una nuova cartella va in fondo, perché l'ordine è scelto dall'utente. Senza preferiti condivisi il campo
     `shared` non c'è: le versioni che non lo conoscono **rifiutano tutto il file**.
+- **Suggerimenti nei percorsi:** mentre si scrive in uno dei due campi compaiono le cartelle che iniziano
+  così. `Tab` completa e prosegue, frecce e `Invio` (o un clic) aprono quella scelta, `Esc` chiude l'elenco,
+  `↓` lo riapre. Le cartelle nascoste compaiono solo dopo il punto.
+- **Cartelle comuni** accanto ai file locali: Home, Scrivania, Documenti, Scaricati, Immagini, Musica e Video,
+  dove le ha messe il desktop (`user-dirs.dirs`). Quelle che non esistono non compaiono; se il pannello è
+  stretto restano le icone.
 - **Editor** (`F4`): file UTF-8 fino a 2 MB, senza copie temporanee sul computer. Si rifiutano i file che
   non si potrebbero salvare esattamente. Prima di salvare si confronta **tutto il contenuto**. Se è
   cambiato, si chiede che cosa fare. Il salvataggio avviene in un solo passaggio. Si può sempre salvare
