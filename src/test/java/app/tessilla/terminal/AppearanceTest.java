@@ -13,7 +13,7 @@ class AppearanceTest {
 
   @Test
   void usesTheChosenSchemeOnlyForItsTheme() {
-    assertEquals(191, ColorSchemes.community().size());
+    assertEquals(193, ColorSchemes.community().size());
     for (var scheme : ColorSchemes.community()) {
       var colors = ColorSettings.DEFAULT.withScheme(true, scheme);
       var dark = Appearance.of("", 14, colors).dark();

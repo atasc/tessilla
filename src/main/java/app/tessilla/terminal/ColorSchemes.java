@@ -9,7 +9,8 @@ import java.util.List;
 
 /**
  * The color schemes that come with Tessilla. They were converted from the ones of Tabby, which come
- * from iTerm2-Color-Schemes; the licenses are in {@code packaging/licenses/color-schemes}.
+ * from iTerm2-Color-Schemes; the licenses are in {@code packaging/licenses/color-schemes}. The Zorin
+ * ones copy GNOME Terminal with the terminal colors of the Zorin Blue GTK themes.
  */
 public final class ColorSchemes {
 
