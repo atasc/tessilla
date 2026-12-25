@@ -136,7 +136,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     sceneProperty().flatMap(scene -> scene.getPreferences().colorSchemeProperty()).subscribe(scheme -> {
       if (scheme != null) {
         colorScheme = scheme;
-        run.view.setTheme(appearance.theme(scheme));
+        run.view.setTheme(this.appearance.theme(scheme));
       }
     });
   }

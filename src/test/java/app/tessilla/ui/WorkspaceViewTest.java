@@ -1165,6 +1165,23 @@ class WorkspaceViewTest {
   }
 
   /**
+   * As with the settings: the terminals come back with the colors chosen while they were hidden.
+   */
+  @Test
+  void colorsChosenBehindAPageStayWhenItCloses() throws Exception {
+    run(() -> themes.set(Theme.LIGHT));
+    layout();
+    var pane = focused();
+    var page = Fx.call(() -> view.openPage("Settings", new javafx.scene.control.Label(), () -> { }));
+    var scheme = app.tessilla.terminal.ColorSchemes.community().getFirst();
+    run(() -> view.apply(Settings.DEFAULT.withColors(
+        app.tessilla.settings.ColorSettings.DEFAULT.withScheme(false, scheme))));
+    run(page::close);
+    layout();
+    assertBackground(scheme.background(), pane);
+  }
+
+  /**
    * The bar of the tabs and the headers take the colors of the chosen scheme: see the images.
    */
   @Test
