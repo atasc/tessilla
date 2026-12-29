@@ -1,13 +1,9 @@
 .gradle/
 build/
 # Classes compiled by VS Code
-/bin/
+bin/
 .idea/
 *.iml
 # Upstream reference checkout, not part of this project
 /tabby/
-/bin/
-/plugins/assistant/bin/
-/examples/hello/bin/
-/plugin-api/bin/
 /art
