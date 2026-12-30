@@ -24,8 +24,8 @@ Until version 0.28 Tessilla was called Tessera. At its first start it moves the 
 
 ## Download
 
-The packages of every version are in the [releases](https://github.com/atasc/tessilla/releases);
-the latest is [Tessilla 0.40.10](https://github.com/atasc/tessilla/releases/latest). Each one includes
+Download the [latest release](https://github.com/atasc/tessilla/releases/latest) or browse
+[all releases](https://github.com/atasc/tessilla/releases). Each package includes
 its own Java runtime, so nothing else needs to be installed.
 
 | System                     | Package                              |
@@ -36,10 +36,10 @@ its own Java runtime, so nothing else needs to be installed.
 | macOS, Intel               | `Tessilla-<version>-macos-x64.dmg`   |
 | Windows                    | `Tessilla-<version>.exe`             |
 
-On Ubuntu, for example:
+For example, to install the Tessilla 0.40.11 package on Ubuntu, run
 
 ```bash
-sudo apt install ./tessilla_0.40.10_amd64.deb
+sudo apt install ./tessilla_0.40.11_amd64.deb
 ```
 
 Linux is where Tessilla is used every day; the packages for macOS and Windows are built the same way,

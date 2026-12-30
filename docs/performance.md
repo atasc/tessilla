@@ -79,7 +79,7 @@ on Linux with Xvfb and xauth installed.
 
 ```sh
 ./gradlew packageDeb
-packaging/check-deb-aot.sh build/distributions/tessilla_0.40.10_amd64.deb
+packaging/check-deb-aot.sh build/distributions/tessilla_0.40.11_amd64.deb
 ```
 
 The [check](../packaging/check-deb-aot.sh) runs the extracted launcher in a temporary home.
