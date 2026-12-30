@@ -329,6 +329,8 @@ class TransferTest {
     }
     assertEquals("foto�gpj.exe", RemoteFile.visible("foto‮gpj.exe"));
     assertEquals("a�b", RemoteFile.visible("a\nb"));
+    assertEquals("è🚀��b��", RemoteFile.visible("è🚀\u2028\u2029b\uDB40\uDC01\t"));
+    assertEquals("è🚀", RemoteFile.visible("è🚀"));
   }
 
   @Test

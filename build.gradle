@@ -112,6 +112,8 @@ class RuntimeArguments implements CommandLineArgumentProvider {
      * as memory in use. They let it shrink again when the burst is over.
      */
     static final List<String> MEMORY_OPTIONS = [
+        // Keep both JIT tiers, but avoid a burst of compiler threads on many-core desktops.
+        '-XX:CICompilerCount=2',
         '-XX:MinHeapFreeRatio=20',
         '-XX:MaxHeapFreeRatio=50',
         // G1 only returns memory while the application is idle, which it has to be told to look for.
@@ -234,6 +236,7 @@ tasks.register('ideArguments') {
     def target = layout.buildDirectory.file('ide/java.args')
     inputs.files(configurations.javafx)
     inputs.property('heap', heap)
+    inputs.property('memoryOptions', RuntimeArguments.MEMORY_OPTIONS)
     outputs.file(target)
     doLast {
         // Java reads one quoted option from each line.

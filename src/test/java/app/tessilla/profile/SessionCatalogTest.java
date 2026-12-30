@@ -63,6 +63,33 @@ class SessionCatalogTest {
   }
 
   @Test
+  void aLayoutReadsTitlesOnceButCreatesIndependentConfirmations() throws Exception {
+    var web = profile("web", 22);
+    var db = profile("db", 22);
+    hosts.addAll(List.of(web, db));
+    var reads = new java.util.concurrent.atomic.AtomicInteger();
+    var restore = catalog.restorer(() -> {
+      reads.incrementAndGet();
+      return hosts;
+    });
+    restore.apply(catalog.local().key());
+    restore.apply("ssh:anna@[server.test]:22");
+    assertEquals(0, reads.get());
+    var first = restore.apply(SessionCatalog.keyOf(web));
+    var second = restore.apply(SessionCatalog.keyOf(web));
+    assertEquals("db", restore.apply(SessionCatalog.keyOf(db)).title());
+    assertEquals(1, reads.get());
+
+    var refuse = new FakePrompts(_ -> Optional.empty());
+    assertThrows(SessionCancelled.class, () -> first.open(80, 24, refuse));
+    assertThrows(SessionCancelled.class, () -> second.open(80, 24, refuse));
+    assertEquals(List.of("Riconnettersi a web?", "Riconnettersi a web?"), refuse.titles());
+    hosts.clear();
+    assertThrows(SshFailure.class, () -> first.open(80, 24, refuse));
+    assertNotEquals("web", catalog.restore(SessionCatalog.keyOf(web)).title());
+  }
+
+  @Test
   void restoredHostsAskOnceBeforeConnecting() throws Exception {
     try (var server = new TestServer(TestServer.ecKey(), "segreta").start()) {
       var profile = profile("web", server.port());

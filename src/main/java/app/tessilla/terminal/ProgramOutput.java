@@ -192,11 +192,22 @@ public final class ProgramOutput implements DelegatingTerminal {
      */
     private void scan(byte[] bytes) {
       int start = 0;
-      for (int index = 0; index < bytes.length; index++) {
-        accept(bytes[index] & 0xff);
+      int index = 0;
+      while (index < bytes.length) {
+        // In ordinary text only ESC or a non-ASCII byte can start a sequence. A pending
+        // mouse change must still go immediately after the byte that finishes one.
+        if (isBetweenSequences()) {
+          while (index < bytes.length && bytes[index] >= 0 && bytes[index] != ESC) {
+            index++;
+          }
+          if (index == bytes.length) {
+            break;
+          }
+        }
+        accept(bytes[index++] & 0xff);
         if (!waiting.isEmpty() && isBetweenSequences()) {
-          add(Arrays.copyOfRange(bytes, start, index + 1));
-          start = index + 1;
+          add(Arrays.copyOfRange(bytes, start, index));
+          start = index;
           flushSignals();
         }
       }
@@ -249,7 +260,7 @@ public final class ProgramOutput implements DelegatingTerminal {
         }
         case CSI -> {
           if (value >= 0x40 && value <= 0x7e) {
-            csi(parameters.toString(), (char) value);
+            csi((char) value);
             state = State.TEXT;
           } else if (parameters.length() < 256) {
             parameters.append((char) value);
@@ -319,15 +330,19 @@ public final class ProgramOutput implements DelegatingTerminal {
       }
     }
 
-    private void csi(String text, char last) {
-      if (last == 'm' && text.startsWith(">")) {
-        keys(text.substring(1));
+    private void csi(char last) {
+      // Avoid building a String for every colour or cursor change.
+      if (parameters.isEmpty()) {
         return;
       }
-      if ((last != 'h' && last != 'l') || !text.startsWith("?")) {
+      if (last == 'm' && parameters.charAt(0) == '>') {
+        keys(parameters.substring(1));
         return;
       }
-      for (var part : text.substring(1).split(";")) {
+      if ((last != 'h' && last != 'l') || parameters.charAt(0) != '?') {
+        return;
+      }
+      for (var part : parameters.substring(1).split(";")) {
         int mode;
         try {
           mode = Integer.parseInt(part);

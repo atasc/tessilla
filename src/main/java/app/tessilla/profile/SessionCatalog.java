@@ -9,9 +9,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 import static app.tessilla.i18n.Texts.tr;
 
@@ -97,12 +100,25 @@ public final class SessionCatalog {
    * @throws IllegalArgumentException if the key is not valid
    */
   public TerminalSession.Factory restore(String key) {
+    return restorer(hosts).apply(key);
+  }
+
+  /**
+   * Restores one layout. Read the titles once, only if a saved host is present. Each pane
+   * still gets its own confirmation and {@link #setup} reads the current host at connection time.
+   */
+  public Function<String, TerminalSession.Factory> restorer(HostSource source) {
+    var names = LazyConstant.of(() -> namesOf(source));
+    return key -> restore(key, names);
+  }
+
+  private TerminalSession.Factory restore(String key, LazyConstant<Map<UUID, String>> names) {
     if (key.equals(LOCAL)) {
       return local();
     }
     if (key.startsWith(SAVED)) {
       var id = UUID.fromString(key.substring(SAVED.length()));
-      return confirmed(saved(id, nameOf(id)));
+      return confirmed(saved(id, names.get().getOrDefault(id, tr("sessionCatalog.sshHost"))));
     }
     if (key.startsWith(QUICK)) {
       return confirmed(quick(SshHost.parse(key.substring(QUICK.length()), "")));
@@ -151,12 +167,16 @@ public final class SessionCatalog {
     return environment;
   }
 
-  private String nameOf(UUID id) {
+  private static Map<UUID, String> namesOf(HostSource source) {
     try {
-      return find(hosts.load(), id).map(HostProfile::name).orElse(tr("sessionCatalog.sshHost"));
+      var names = new HashMap<UUID, String>();
+      for (var host : source.load()) {
+        names.put(host.id(), host.name());
+      }
+      return names;
     } catch (IOException e) {
       LOG.warn("Could not read the hosts", e);
-      return tr("sessionCatalog.sshHost");
+      return Map.of();
     }
   }
 

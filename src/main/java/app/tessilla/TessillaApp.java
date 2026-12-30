@@ -69,6 +69,7 @@ import java.time.InstantSource;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static app.tessilla.i18n.Texts.tr;
@@ -207,7 +208,6 @@ public final class TessillaApp extends Application {
     fileTools.transfers().set(settings.transfers());
     fileTools.editors().set(settings.editors());
     autoLock.setLimit(lockAfter(settings));
-    loadSchemes();
     openLayout(stage);
     saveLayout.setOnFinished(_ -> saveLayout());
     mainWindows.forEach(window -> window.workspace().setOnChange(saveLayout::playFromStart));
@@ -365,7 +365,8 @@ public final class TessillaApp extends Application {
    */
   private void openLayout(Stage stage, WorkspaceView workspace, SavedWorkspace saved) {
     try {
-      workspace.restore(saved, this::restore);
+      var restorer = sessions.restorer(sessions::hosts);
+      workspace.restore(saved, key -> restore(key, restorer));
       stage.toFront();
     } catch (IllegalArgumentException e) {
       LOG.warn("A saved layout is not valid: {}", e.getMessage());
@@ -583,11 +584,12 @@ public final class TessillaApp extends Application {
   /**
    * Without the hosts, their terminals use the general scheme. The window of the hosts shows the problem.
    */
-  private void loadSchemes() {
+  private List<HostProfile> startupHosts() {
     try {
-      openHosts();
+      return sessions.hosts();
     } catch (IOException e) {
-      LOG.warn("Could not read the colors of the hosts", e);
+      LOG.warn("Could not read the hosts", e);
+      return List.of();
     }
   }
 
@@ -619,7 +621,8 @@ public final class TessillaApp extends Application {
     // The dialogs of the settings belong to the window of their tab.
     var window = host.stage();
     var page = new AtomicReference<WorkspaceView.Page>();
-    var preferences = new SettingsPane(settings, Appearance.fixedWidthFonts(),
+    var fonts = Appearance.fixedWidthFonts();
+    var preferences = new SettingsPane(settings, fonts,
         // This form does not include the colors, which may have changed while it was open.
         edited -> applySettings(edited.withColors(settings.colors()).withEditors(settings.editors())),
         () -> page.get().close());
@@ -627,7 +630,7 @@ public final class TessillaApp extends Application {
         owner.getScene().getPreferences().getColorScheme() == ColorScheme.DARK,
         changed -> applySettings(settings.withColors(changed)),
         question -> confirm(window, question, tr("common.delete")));
-    var editors = new EditorsPane(settings.editors(), Appearance.fixedWidthFonts(),
+    var editors = new EditorsPane(settings.editors(), fonts,
         changed -> applySettings(settings.withEditors(changed)));
     var credentials = new CredentialsPane(vault, quickUnlock,
         id -> ProfileStore.open(ProfileStore.defaultFile()).usersOf(id),
@@ -738,7 +741,7 @@ public final class TessillaApp extends Application {
   /**
    * A saved tab whose kind is not known, like one of a plugin that is not loaded, keeps its place.
    */
-  private TerminalSession.Factory restore(String key) {
+  private TerminalSession.Factory restore(String key, Function<String, TerminalSession.Factory> restorer) {
     var program = plugins.extensions().restorer(key);
     if (program.isPresent()) {
       return ProgramSessions.of(program.get().get());
@@ -754,7 +757,7 @@ public final class TessillaApp extends Application {
       }
     }
     try {
-      return sessions.restore(key);
+      return restorer.apply(key);
     } catch (IllegalArgumentException e) {
       LOG.warn("A saved tab cannot be opened again: {}", e.getMessage());
       return ProgramSessions.unavailable(key);
@@ -1024,6 +1027,9 @@ public final class TessillaApp extends Application {
    * Opens the windows of the previous session, or a window with a new tab.
    */
   private void openLayout(Stage first) {
+    var hosts = startupHosts();
+    applySchemes(hosts);
+    var restorer = sessions.restorer(() -> hosts);
     var saved = settings.restoreLayout() ? layout.load() : List.<SavedWorkspace>of();
     var stage = first;
     for (var window : saved) {
@@ -1032,7 +1038,7 @@ public final class TessillaApp extends Application {
       }
       var workspace = openWindow(stage).workspace();
       try {
-        workspace.restore(window, this::restore);
+        workspace.restore(window, key -> restore(key, restorer));
       } catch (IllegalArgumentException e) {
         LOG.warn("A saved window is not valid: {}", e.getMessage());
         workspace.newTab();

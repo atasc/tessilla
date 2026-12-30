@@ -12,11 +12,14 @@ import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static app.tessilla.i18n.Texts.tr;
 
@@ -48,8 +51,11 @@ final class FileTable<T extends FileEntry> extends TableView<FileTable.Row<T>> {
   private final Runnable onUp;
   private boolean detailed;
   private boolean withPermissions = true;
-  private final IntegerBinding selectedCount = Bindings.createIntegerBinding(
-      () -> selected().size(), getSelectionModel().getSelectedItems());
+  private final IntegerBinding selectedCount = Bindings.createIntegerBinding(() -> {
+    var rows = getSelectionModel().getSelectedItems();
+    // The parent, if selected, is always the first row.
+    return !rows.isEmpty() && rows.getFirst() instanceof Up ? rows.size() - 1 : rows.size();
+  }, getSelectionModel().getSelectedItems());
 
   /**
    * @param onActivate called with a double click on a file
@@ -119,8 +125,9 @@ final class FileTable<T extends FileEntry> extends TableView<FileTable.Row<T>> {
    * @param up whether there is a folder above
    */
   void show(List<T> files, boolean up) {
-    var selected = selected();
-    var rows = new ArrayList<Row<T>>();
+    // By name: a file that was just saved has another size and time, but it is the same file.
+    var names = selected().stream().map(FileEntry::name).collect(Collectors.toSet());
+    var rows = new ArrayList<Row<T>>(files.size() + (up ? 1 : 0));
     if (up) {
       rows.add(new Up<>());
     }
@@ -129,10 +136,16 @@ final class FileTable<T extends FileEntry> extends TableView<FileTable.Row<T>> {
     getItems().setAll(rows);
     sort();
     getSelectionModel().clearSelection();
-    // By name: a file that was just saved has another size and time, but it is the same file.
-    var names = selected.stream().map(FileEntry::name).collect(java.util.stream.Collectors.toSet());
-    getItems().stream().filter(row -> row instanceof Entry<T>(var file) && names.contains(file.name()))
-        .toList().forEach(getSelectionModel()::select);
+    if (names.isEmpty()) {
+      return;
+    }
+    // Selecting each row by value searches the whole table again for every selected file.
+    var indices = IntStream.range(0, getItems().size())
+        .filter(i -> getItems().get(i) instanceof Entry<T>(var file) && names.contains(file.name()))
+        .toArray();
+    if (indices.length > 0) {
+      getSelectionModel().selectIndices(indices[0], Arrays.copyOfRange(indices, 1, indices.length));
+    }
   }
 
   /**

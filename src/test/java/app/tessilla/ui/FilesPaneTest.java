@@ -1477,6 +1477,30 @@ class FilesPaneTest {
   }
 
   @Test
+  void refreshKeepsOnlyTheSelectedFilesThatStillExistInTheirNewOrder() throws Exception {
+    run(() -> {
+      var files = new FileTable<RemoteFile>(_ -> {}, () -> {});
+      var entries = java.util.stream.IntStream.range(0, 500)
+          .mapToObj(i -> new RemoteFile("f" + i, "/f" + i, false, false, true, i,
+              java.time.Instant.EPOCH, 0, ""))
+          .toList();
+      files.show(entries, true);
+      files.getSelectionModel().selectAll();
+      files.getSelectionModel().clearSelection(1);
+      assertEquals(499, files.selectedCount().get());
+      var changed = new RemoteFile("f2", "/f2", false, false, true, 1234, java.time.Instant.EPOCH, 0, "");
+      files.show(List.of(entries.get(0), entries.get(3), changed, entries.get(12)), true);
+      assertEquals(List.of(entries.get(12), changed, entries.get(3)), files.selected());
+      assertEquals(3, files.selectedCount().get());
+      assertFalse(files.getSelectionModel().isSelected(0));
+      files.show(List.of(changed), false);
+      assertEquals(List.of(changed), files.selected());
+      files.show(List.of(entries.get(0)), true);
+      assertEquals(0, files.selectedCount().get());
+    });
+  }
+
+  @Test
   void comparesAndSynchronizesOnlyWhatIsConfirmed() throws Exception {
     Files.writeString(local.resolve("nuovo.txt"), "nuovo");
     var older = Files.writeString(local.resolve("leggimi"), "versione vecchia");
@@ -1491,7 +1515,11 @@ class FilesPaneTest {
     run(() -> ((CheckBox) terminal().lookup("#sync-delete")).setSelected(true));
     assertEquals(List.of("documenti true", "documenti/nota.txt true", "documenti/vecchi true",
         "leggimi false", "nuovo.txt true"), get(this::syncChoices));
+    press("sync-none");
+    assertTrue(get(() -> terminal().lookup("#sync-apply").isDisabled()));
+    assertTrue(get(this::syncChoices).stream().allMatch(row -> row.endsWith(" false")));
     press("sync-all");
+    assertEquals("Sincronizza (4)", get(() -> ((Button) terminal().lookup("#sync-apply")).getText()));
     assertTrue(get(this::syncChoices).contains("leggimi false"));
     Fx.save(Fx.snapshot(view), "sync-1-preview");
 

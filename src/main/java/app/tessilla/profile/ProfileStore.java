@@ -202,17 +202,20 @@ public final class ProfileStore {
   }
 
   private static void validate(List<HostProfile> hosts) {
-    var ids = new HashSet<UUID>();
-    if (!hosts.stream().map(HostProfile::id).allMatch(ids::add)) {
-      throw new IllegalArgumentException(tr("profileStore.sameId"));
+    var byId = HashMap.<UUID, HostProfile>newHashMap(hosts.size());
+    for (var host : hosts) {
+      if (byId.put(host.id(), host) != null) {
+        throw new IllegalArgumentException(tr("profileStore.sameId"));
+      }
     }
     for (var host : hosts) {
       if (host.jump() == null) {
         continue;
       }
-      var jump = hosts.stream().filter(other -> other.id().equals(host.jump())).findFirst()
-          .orElseThrow(() -> new IllegalArgumentException(
-              tr("profileStore.noJump", host.name())));
+      var jump = byId.get(host.jump());
+      if (jump == null) {
+        throw new IllegalArgumentException(tr("profileStore.noJump", host.name()));
+      }
       if (jump.jump() != null) {
         throw new IllegalArgumentException(tr("profileStore.oneJump", jump.name(), host.name()));
       }

@@ -163,7 +163,14 @@ terminal, a tab, the settings and the hosts, and quits. Java records what ran an
 `lib/app/tessilla.aot`. This takes a few seconds and needs Xvfb, like the tests. If it fails, Gradle
 warns and builds the packages without the cache; `-PnoAotCache` skips it.
 
+To verify a local build, run `packaging/check-deb-aot.sh build/distributions/tessilla_*.deb` with
+one package in that folder. It extracts the package into a temporary directory, runs it under Xvfb
+and checks that the JVM loaded Tessilla classes from the cache. It needs `xvfb-run` and `xauth`.
+
 ## Documentation
+
+The [Linux performance report](docs/performance.md) covers startup, terminal output, saved SSH
+sessions and large file selections.
 
 [`docs/PIANO.md`](docs/PIANO.md) is the development plan: decisions, architecture, what each milestone
 covers, the shortcuts and what is still open. It is written in Italian.

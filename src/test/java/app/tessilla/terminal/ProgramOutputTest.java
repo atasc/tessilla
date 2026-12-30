@@ -123,6 +123,24 @@ class ProgramOutputTest {
   }
 
   @Test
+  void findsCommandsAfterLongRunsOfTextAndAcrossBlocks() throws Exception {
+    var stream = output.output();
+    var line = "x".repeat(BlockStream.BUFFER_BYTES - 1) + "\033[32mverde\033[0m\r\n";
+    var text = line + "😀" + "a".repeat(512) + osc52("c", "copiato") + "\007\033[?1002h";
+    send(text);
+    expect(stream, text);
+    assertEquals(List.of("copiato"), copied);
+
+    send("abc\033[");
+    expect(stream, "abc\033[");
+    output.suspendMouse();
+    send("m" + line);
+    expect(stream, "m\033[?1000l" + line);
+    output.close();
+    assertEquals(-1, stream.read());
+  }
+
+  @Test
   void sendsShiftEnterAsEnterUnlessTheProgramAskedOtherwise() throws Exception {
     var stream = output.output();
     var keys = output.input();

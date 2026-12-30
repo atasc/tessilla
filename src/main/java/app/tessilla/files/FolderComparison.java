@@ -244,9 +244,14 @@ public final class FolderComparison {
    * complete, and deletes folders only if they are empty.
    */
   public Transfer apply(TransferQueue queue, Collection<Difference> chosen) {
-    if (!differences.containsAll(chosen)
-        || chosen.stream().anyMatch(difference -> difference.kind() == Kind.CONFLICT)) {
-      throw new IllegalArgumentException("These differences cannot be applied");
+    // The preview is sorted by path. Check even a large selection without scanning the
+    // whole preview for each file, and still require an exact match of both entries.
+    var byPath = Comparator.comparing(Difference::path);
+    for (var difference : chosen) {
+      int index = Collections.binarySearch(differences, difference, byPath);
+      if (index < 0 || !differences.get(index).equals(difference) || difference.kind() == Kind.CONFLICT) {
+        throw new IllegalArgumentException("These differences cannot be applied");
+      }
     }
     var copies = chosen.stream().filter(difference -> difference.kind() != Kind.EXTRA).toList();
     var deletions = chosen.stream().filter(difference -> difference.kind() == Kind.EXTRA)

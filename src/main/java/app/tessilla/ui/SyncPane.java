@@ -21,7 +21,6 @@ import javafx.util.StringConverter;
 import java.nio.file.Path;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
@@ -76,6 +75,7 @@ final class SyncPane extends VBox {
   private final Label summary = new Label();
 
   private FolderComparison comparison;
+  private boolean choosingAll;
   /**
    * Number of the last comparison. Older answers are ignored.
    */
@@ -231,12 +231,17 @@ final class SyncPane extends VBox {
         .filter(difference -> difference.kind() != Kind.EXTRA || delete.isSelected())
         .map(difference -> {
           var row = new Row(difference);
-          row.chosen.set(EnumSet.of(Kind.NEW, Kind.CHANGED, Kind.EXTRA).contains(difference.kind()));
+          row.chosen.set(switch (difference.kind()) {
+            case NEW, CHANGED, EXTRA -> true;
+            case CONFLICT, TARGET_NEWER -> false;
+          });
           row.chosen.subscribe((_, _) -> {
             if (difference.kind() == Kind.CONFLICT) {
               row.chosen.set(false);
             }
-            update();
+            if (!choosingAll) {
+              updateSelection();
+            }
           });
           return row;
         }).toList());
@@ -249,8 +254,15 @@ final class SyncPane extends VBox {
    * Files that are newer in the target are only chosen one by one.
    */
   private void choose(boolean all) {
-    table.getItems().forEach(row -> row.chosen.set(all && row.difference.kind() != Kind.CONFLICT
-        && (row.chosen.get() || row.difference.kind() != Kind.TARGET_NEWER)));
+    // Recount once, after all the checkboxes have changed.
+    choosingAll = true;
+    try {
+      table.getItems().forEach(row -> row.chosen.set(all && row.difference.kind() != Kind.CONFLICT
+          && (row.chosen.get() || row.difference.kind() != Kind.TARGET_NEWER)));
+    } finally {
+      choosingAll = false;
+      updateSelection();
+    }
   }
 
   private List<Difference> chosen() {
@@ -262,11 +274,15 @@ final class SyncPane extends VBox {
   }
 
   private void update() {
-    var chosen = chosen();
-    apply.setText(tr("syncPane.applyCount", chosen.size()));
-    apply.setDisable(chosen.isEmpty());
+    updateSelection();
     summary.setText(comparison == null ? "" : tr("syncPane.summary", comparison.differences().size(),
         count(comparison.differences(), Kind.EXTRA), comparison.equal(), comparison.ignored()));
+  }
+
+  private void updateSelection() {
+    long count = table.getItems().stream().filter(row -> row.chosen.get()).count();
+    apply.setText(tr("syncPane.applyCount", count));
+    apply.setDisable(count == 0);
   }
 
   private void apply() {

@@ -37,12 +37,23 @@ public record RemoteFile(String name, String path, boolean folder, boolean link,
    * Replaces control and direction characters, which could make a text look like another one.
    */
   public static String visible(String text) {
-    var result = new StringBuilder();
-    text.codePoints()
-        .map(c -> Character.getType(c) == Character.CONTROL || Character.getType(c) == Character.FORMAT
-            || Character.getType(c) == Character.LINE_SEPARATOR
-            || Character.getType(c) == Character.PARAGRAPH_SEPARATOR ? '�' : c)
-        .forEach(result::appendCodePoint);
-    return result.toString();
+    // Most names can be shown as they are, even in a long list of path suggestions.
+    StringBuilder result = null;
+    int start = 0;
+    for (int i = 0; i < text.length();) {
+      int codePoint = text.codePointAt(i);
+      int next = i + Character.charCount(codePoint);
+      switch (Character.getType(codePoint)) {
+        case Character.CONTROL, Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> {
+          if (result == null) {
+            result = new StringBuilder(text.length());
+          }
+          result.append(text, start, i).append('�');
+          start = next;
+        }
+      }
+      i = next;
+    }
+    return result == null ? text : result.append(text, start, text.length()).toString();
   }
 }

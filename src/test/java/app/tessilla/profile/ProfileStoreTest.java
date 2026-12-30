@@ -176,6 +176,17 @@ class ProfileStoreTest {
   }
 
   @Test
+  void aJumpCanFollowItsHostsButItsIdCannotBeRepeated() throws Exception {
+    var store = ProfileStore.open(directory.resolve("profiles.json"));
+    var jump = profile("z", "", null);
+    var host = profile("a", "", jump.id());
+    store.addAll(List.of(host, jump));
+    assertEquals(List.of(host, jump), store.hosts());
+    assertThrows(IllegalArgumentException.class, () -> store.addAll(List.of(jump)));
+    assertEquals(List.of(host, jump), store.hosts());
+  }
+
+  @Test
   void protectsJumpHosts() throws Exception {
     var store = ProfileStore.open(directory.resolve("profiles.json"));
     var bastion = profile("bastion", "", null);

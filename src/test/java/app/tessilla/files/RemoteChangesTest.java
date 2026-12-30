@@ -165,6 +165,9 @@ class RemoteChangesTest {
     assertEquals("vecchio", Files.readString(target.resolve("cambiato.txt")), "comparing must change nothing");
     assertThrows(IllegalArgumentException.class, () ->
         comparison.apply(queue, choose(comparison, "tipo")));
+    var newer = choose(comparison, "recente.txt").getFirst();
+    var altered = new Difference(Kind.CHANGED, newer.path(), newer.source(), newer.target());
+    assertThrows(IllegalArgumentException.class, () -> comparison.apply(queue, List.of(altered)));
 
     // Only one new file: its folders are created too, and nothing else changes.
     done(comparison.apply(queue, choose(comparison, "nuovi/a/uno.txt")));
