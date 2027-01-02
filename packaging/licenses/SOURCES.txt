@@ -15,11 +15,11 @@ fontawesome/LICENSE.txt
     https://github.com/FortAwesome/Font-Awesome/blob/c0f460dca7f7688761120415ff3c9cf7f73119be/LICENSE.txt
     Version 6.5.2. The license in the JAR is the one of Ikonli, not the one of the fonts.
 ghosttyfx/LICENSE
-    https://github.com/vlaaad/ghosttyfx/blob/d7db1063453c4d608320c85ab747f6aa0587c50c/LICENSE
+    https://github.com/vlaaad/ghosttyfx/blob/20fb4329a182514c500fabd2a484cfad557f27fa/LICENSE
 ghostty/highway-LICENSE
     https://github.com/google/highway/blob/66486a10623fa0d72fe91260f96c892e41aceb06/LICENSE
 ghostty/LICENSE
-    https://github.com/ghostty-org/ghostty/blob/c3203ea4b169a18eb2ccfe92847e426d8afea858/LICENSE
+    https://github.com/ghostty-org/ghostty/blob/96e0008d8cd84f4e7ee15378ac2d2d8a2036ec9d/LICENSE
 ghostty/simdutf-LICENSE-MIT
     https://github.com/simdutf/simdutf/blob/9392cd2a86fbf5639facf778f0da6888b19cb90b/LICENSE-MIT
 ghostty/uucode-LICENSE.md

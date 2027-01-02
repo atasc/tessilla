@@ -47,7 +47,7 @@ Versioni lette dai repository Maven e Gradle il 30/11/2026.
 | Configurazione di Tabby (YAML) | `snakeyaml-engine` 3.2, solo in lettura | Provato in M7 |
 | Test | JUnit 6.1.3 | Provato |
 | UI | JavaFX 27.0.1.1 (richiede JDK 25 o successivo) | Provato su Linux/X11 |
-| Emulatore | GhosttyFX 0.1.237 (MIT, motore nativo di Ghostty) | Provato in M1: spostamenti, input, `htop`, `less`, ridimensionamento. Limiti nella sezione 8 |
+| Emulatore | GhosttyFX 0.1.244 (MIT, motore nativo di Ghostty) | Provato in M1: spostamenti, input, `htop`, `less`, ridimensionamento. Limiti nella sezione 8 |
 | PTY locale | pty4j 0.14.0 | Provato con un test automatico |
 | SSH | Apache MINA SSHD 2.20.1 (la 3.0 è ancora milestone) | Provato in M3, anche con OpenSSH 9.6 e `ssh-agent` |
 | Ed25519 e Argon2id | Bouncy Castle 1.87 (`bcprov`) | Ed25519 provato in M3; Argon2id in M4, con il vettore dell'RFC 9106 |
