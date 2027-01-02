@@ -47,9 +47,10 @@ public final class DesktopNotices {
   /**
    * The text comes from a program, maybe on a server: it is not an option, and the desktop, which
    * reads some HTML in it, must not find a link or an image.
+   * The icon is that of the file that the Linux packages install in the menu.
    */
   static List<String> command(String title, String text) {
-    return List.of("notify-send", "--app-name=Tessilla", "--hint=string:desktop-entry:tessilla", "--", title,
+    return List.of("notify-send", "--app-name=Tessilla", "--hint=string:desktop-entry:tessilla-tessilla", "--", title,
         text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"));
   }
 }

@@ -10,7 +10,7 @@ class DesktopNoticesTest {
 
   @Test
   void theTextOfAProgramIsNeitherAnOptionNorHtml() {
-    assertEquals(List.of("notify-send", "--app-name=Tessilla", "--hint=string:desktop-entry:tessilla", "--", "--help",
+    assertEquals(List.of("notify-send", "--app-name=Tessilla", "--hint=string:desktop-entry:tessilla-tessilla", "--", "--help",
             "&lt;a href='x'&gt;1 &amp;amp; 2&lt;/a&gt;"),
         DesktopNotices.command("--help", "<a href='x'>1 &amp; 2</a>"));
   }
