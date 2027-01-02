@@ -7,10 +7,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.Queue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.function.Consumer;
 
@@ -19,9 +17,6 @@ import java.util.function.Consumer;
  * <ul>
  *   <li>text that the program copies with OSC 52 goes to {@code onCopy}. Requests to read the
  *       clipboard get no answer: a program must never see what the user copied elsewhere;</li>
- *   <li>{@link #suspendMouse()} gives the mouse back to the screen, which can then select text and
- *       open links, without the program knowing. {@link #resumeMouse()} restores the mode that the
- *       program chose last.</li>
  *   <li>Shift+Enter reaches the program as Enter, as in the other terminals, unless the program
  *       asked to tell the two apart. The screen sends {@code CSI 27;2;13~} for it, which programs
  *       that did not ask, such as a shell or {@code journalctl}, print as text.</li>
@@ -36,10 +31,6 @@ public final class ProgramOutput implements DelegatingTerminal {
   static final int MAX_COPIED_BYTES = 1024 * 1024;
   private static final int ESC = 0x1b;
   private static final int BEL = 0x07;
-  /**
-   * Modes that send the mouse to the program. Setting one replaces the others; resetting any stops it.
-   */
-  private static final int[] MOUSE_MODES = {9, 1000, 1002, 1003};
   /**
    * What the screen sends for Shift+Enter, in the form of the xterm option modifyOtherKeys.
    */
@@ -56,7 +47,7 @@ public final class ProgramOutput implements DelegatingTerminal {
   private record Failure(IOException problem) implements Item {
   }
 
-  private enum Signal implements Item {END, SUSPEND, RESUME}
+  private enum Signal implements Item {END}
 
   private final Terminal terminal;
   private final Consumer<String> onCopy;
@@ -143,36 +134,14 @@ public final class ProgramOutput implements DelegatingTerminal {
   }
 
   /**
-   * The screen handles the mouse until {@link #resumeMouse()}.
-   */
-  public void suspendMouse() {
-    items.add(Signal.SUSPEND);
-  }
-
-  public void resumeMouse() {
-    items.add(Signal.RESUME);
-  }
-
-  /**
-   * Reads the items in order, and adds the changes of the mouse only between two sequences.
+   * Reads the items in order, and looks for the sequences that matter here.
    */
   private final class Stream extends BlockStream {
-
-    private final Queue<Signal> waiting = new ArrayDeque<>();
 
     private State state = State.TEXT;
     private final StringBuilder parameters = new StringBuilder();
     private final ByteArrayOutputStream command = new ByteArrayOutputStream();
     private boolean commandTooLong;
-    /**
-     * UTF-8 bytes still missing in the current character.
-     */
-    private int continuation;
-    /**
-     * The mode that the program chose last, or 0 if it does not use the mouse.
-     */
-    private int mouseMode;
-    private boolean suspended;
 
     @Override
     protected void fetch() throws IOException {
@@ -180,78 +149,35 @@ public final class ProgramOutput implements DelegatingTerminal {
         case Data(var bytes) -> scan(bytes);
         case Failure(var problem) -> failed(problem);
         case Signal.END -> ended();
-        case Signal signal -> {
-          waiting.add(signal);
-          flushSignals();
-        }
       }
     }
 
     /**
-     * Passes the bytes on. Signals that arrived during a sequence go right after it.
+     * Passes the block on as it is, instead of copying it again: a terminal that writes a lot copies
+     * enough already.
      */
     private void scan(byte[] bytes) {
-      int start = 0;
-      int index = 0;
-      while (index < bytes.length) {
-        // In ordinary text only ESC or a non-ASCII byte can start a sequence. A pending
-        // mouse change must still go immediately after the byte that finishes one.
-        if (isBetweenSequences()) {
-          while (index < bytes.length && bytes[index] >= 0 && bytes[index] != ESC) {
-            index++;
-          }
-          if (index == bytes.length) {
-            break;
-          }
-        }
-        accept(bytes[index++] & 0xff);
-        if (!waiting.isEmpty() && isBetweenSequences()) {
-          add(Arrays.copyOfRange(bytes, start, index));
-          start = index;
-          flushSignals();
+      for (int index = 0; index < bytes.length; index++) {
+        // In ordinary text only ESC starts a sequence.
+        if (state != State.TEXT || bytes[index] == ESC) {
+          accept(bytes[index] & 0xff);
         }
       }
-      if (start == 0) {
-        // Nothing was slipped in, which is almost always the case: the block passes as it is,
-        // instead of being copied again. A terminal that writes a lot copies enough already.
-        add(bytes);
-      } else if (start < bytes.length) {
-        add(Arrays.copyOfRange(bytes, start, bytes.length));
-      }
-    }
-
-    private boolean isBetweenSequences() {
-      return state == State.TEXT && continuation == 0;
-    }
-
-    private void flushSignals() {
-      if (!isBetweenSequences()) {
-        return;
-      }
-      while (!waiting.isEmpty()) {
-        var signal = waiting.remove();
-        if (signal == Signal.SUSPEND && !suspended && mouseMode != 0) {
-          suspended = true;
-          // Resetting one of the modes stops the mouse, whichever was set.
-          add("\033[?1000l".getBytes(StandardCharsets.US_ASCII));
-        } else if (signal == Signal.RESUME && suspended) {
-          suspended = false;
-          if (mouseMode != 0) {
-            add(("\033[?" + mouseMode + "h").getBytes(StandardCharsets.US_ASCII));
-          }
-        }
-      }
+      add(bytes);
     }
 
     private void accept(int value) {
       // These stop any sequence, as on a real terminal.
       if (value == 0x18 || value == 0x1a) {
         state = State.TEXT;
-        continuation = 0;
         return;
       }
       switch (state) {
-        case TEXT -> text(value);
+        case TEXT -> {
+          if (value == ESC) {
+            state = State.ESCAPE;
+          }
+        }
         case ESCAPE -> escape(value);
         case ESCAPE_INTERMEDIATE -> {
           if (value >= 0x30) {
@@ -289,23 +215,6 @@ public final class ProgramOutput implements DelegatingTerminal {
       }
     }
 
-    private void text(int value) {
-      if (value == ESC) {
-        state = State.ESCAPE;
-        continuation = 0;
-      } else if (continuation > 0 && (value & 0xc0) == 0x80) {
-        continuation--;
-      } else if ((value & 0xe0) == 0xc0) {
-        continuation = 1;
-      } else if ((value & 0xf0) == 0xe0) {
-        continuation = 2;
-      } else if ((value & 0xf8) == 0xf0) {
-        continuation = 3;
-      } else {
-        continuation = 0;
-      }
-    }
-
     private void escape(int value) {
       switch (value) {
         case '[' -> {
@@ -319,10 +228,8 @@ public final class ProgramOutput implements DelegatingTerminal {
         }
         case 'P', 'X', '^', '_' -> state = State.STRING;
         case 'c' -> {
-          // A full reset also stops the mouse, and the keys go back to normal.
-          mouseMode = 0;
+          // With a full reset the keys go back to normal.
           otherKeys = false;
-          suspended = false;
           state = State.TEXT;
         }
         case ESC -> state = State.ESCAPE;
@@ -332,30 +239,8 @@ public final class ProgramOutput implements DelegatingTerminal {
 
     private void csi(char last) {
       // Avoid building a String for every colour or cursor change.
-      if (parameters.isEmpty()) {
-        return;
-      }
-      if (last == 'm' && parameters.charAt(0) == '>') {
+      if (last == 'm' && !parameters.isEmpty() && parameters.charAt(0) == '>') {
         keys(parameters.substring(1));
-        return;
-      }
-      if ((last != 'h' && last != 'l') || parameters.charAt(0) != '?') {
-        return;
-      }
-      for (var part : parameters.substring(1).split(";")) {
-        int mode;
-        try {
-          mode = Integer.parseInt(part);
-        } catch (NumberFormatException _) {
-          continue;
-        }
-        for (int known : MOUSE_MODES) {
-          if (mode == known) {
-            mouseMode = last == 'h' ? mode : 0;
-            // The program changed it: the screen follows the program again.
-            suspended = false;
-          }
-        }
       }
     }
 

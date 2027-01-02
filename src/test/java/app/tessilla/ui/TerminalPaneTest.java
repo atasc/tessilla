@@ -329,21 +329,17 @@ class TerminalPaneTest {
       opened.clear();
 
       fxKey(KeyEvent.KEY_PRESSED, KeyCode.SHIFT, false);
-      assertTrue(Fx.waitUntil(() -> !tracking(), 15_000), "Shift must give the mouse to the terminal");
       mouse(MouseEvent.MOUSE_MOVED, 3, true, 0);
       assertEquals(Optional.of("https://example.test/login?code=1"), Fx.call(() -> pane.hoveredLink()));
       click(3, true);
       assertEquals(List.of("https://example.test/login?code=1"), opened);
 
-      // A selection keeps the mouse until the button is released, even without Shift.
+      // A selection goes on until the button is released, even without Shift.
       mouse(MouseEvent.MOUSE_PRESSED, 0, true, 1);
       mouse(MouseEvent.MOUSE_DRAGGED, 4, true, 1);
       fxKey(KeyEvent.KEY_RELEASED, KeyCode.SHIFT, false);
       mouse(MouseEvent.MOUSE_DRAGGED, 7, false, 1);
-      Thread.sleep(200);
-      assertFalse(tracking(), "the program would get only the end of the drag");
       mouse(MouseEvent.MOUSE_RELEASED, 7, false, 1);
-      assertTrue(Fx.waitUntil(this::tracking, 15_000), "the program must get the mouse back");
       assertTrue(Fx.call(() -> pane.canCopy()));
       Fx.call(() -> {
         pane.copy();
@@ -351,8 +347,13 @@ class TerminalPaneTest {
       });
       assertEquals("https://", Fx.call(() -> Clipboard.getSystemClipboard().getString()));
       Thread.sleep(200);
-      assertEquals(seen, read(captured).length(), "the program saw nothing: " + read(captured));
+      assertEquals(seen, read(captured).length(), "the program saw the selection: " + read(captured));
       assertEquals(List.of("https://example.test/login?code=1"), opened);
+
+      // The next click without Shift is for the program again.
+      click(36, false);
+      assertTrue(Fx.waitUntil(() -> read(captured).substring(seen)
+          .matches("(?s)\u001b\\[<0;\\d+;1M\u001b\\[<0;\\d+;1m"), 15_000), read(captured));
     } finally {
       Files.deleteIfExists(captured);
     }

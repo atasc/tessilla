@@ -679,15 +679,13 @@ class WorkspaceViewTest {
     // The terminal shows the escape code of each click that the program receives.
     assertEquals(0, occurrences(pane, "[<"), "the program received the click for the menu");
 
-    // With a real keyboard, Shift arrives before the click and gives the mouse to the terminal first.
+    // With a real keyboard, Shift arrives before the click.
     run(() -> input.send(terminalOf(pane), keyEvent(KeyEvent.KEY_PRESSED, KeyCode.SHIFT, KeyEvent.CHAR_UNDEFINED,
         false, true, false)));
-    assertTrue(Fx.waitUntil(() -> !get(() -> terminalOf(pane).isMouseTrackingEnabled()), 15_000));
     rightClick(pane, true);
     assertTrue(closeMenu(), "no menu with the Shift key held");
     run(() -> input.send(terminalOf(pane), keyEvent(KeyEvent.KEY_RELEASED, KeyCode.SHIFT, KeyEvent.CHAR_UNDEFINED,
         false, false, false)));
-    assertTrue(Fx.waitUntil(() -> get(() -> terminalOf(pane).isMouseTrackingEnabled()), 15_000));
     Thread.sleep(300);
     assertEquals(0, occurrences(pane, "[<"), "the program received the click for the menu");
 

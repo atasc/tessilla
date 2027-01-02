@@ -352,45 +352,15 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
 
   /**
    * Links open with a click, or with Shift and a click if the program uses the mouse. While Shift is
-   * held, the mouse selects text, as in other terminals, and the program does not see it. The program
-   * gets the mouse back when Shift is released, but not during a click: the end of that click would
-   * reach it alone.
+   * held, the mouse selects text, as in other terminals, and the program does not see it, unless it
+   * asked for Shift too: GhosttyFX takes care of it.
    */
-  private void installLinksAndSelection(Run current) {
-    var view = current.view;
+  private void installLinks(TerminalView view) {
     view.setOsc8LinkAction(this::openLink);
     view.getLinkMatchers().setAll(view.defaultLinkMatchers().stream()
         .map(matcher -> new TerminalLinkMatcher(matcher.pattern(), match -> openLink(match.group())))
         .toList());
     installLinksForMousePrograms(view);
-    var mouse = new MouseHandover(current);
-    view.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
-      if (event.getCode() == KeyCode.SHIFT) {
-        mouse.shiftHeld = true;
-        if (view.isMouseTrackingEnabled()) {
-          mouse.suspend();
-        }
-      }
-    });
-    view.addEventFilter(KeyEvent.KEY_RELEASED, event -> {
-      if (event.getCode() == KeyCode.SHIFT) {
-        mouse.shiftHeld = false;
-        mouse.resumeIfDone();
-      }
-    });
-    view.addEventFilter(MouseEvent.MOUSE_PRESSED, _ -> mouse.buttonHeld = true);
-    // After the terminal has handled the release, which can open a link.
-    view.addEventFilter(MouseEvent.MOUSE_RELEASED, _ -> Platform.runLater(() -> {
-      mouse.buttonHeld = false;
-      mouse.resumeIfDone();
-    }));
-    view.focusedProperty().subscribe(focused -> {
-      if (!focused) {
-        mouse.shiftHeld = false;
-        mouse.buttonHeld = false;
-        mouse.resumeIfDone();
-      }
-    });
   }
 
   /**
@@ -440,34 +410,6 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         });
       }
     });
-  }
-
-  /**
-   * Whether the screen has the mouse instead of the program, and what keeps it there.
-   */
-  private static final class MouseHandover {
-
-    private final Run run;
-    private boolean suspended;
-    private boolean shiftHeld;
-    private boolean buttonHeld;
-
-    private MouseHandover(Run run) {
-      this.run = run;
-    }
-
-    private void suspend() {
-      if (!suspended) {
-        suspended = run.suspendMouse();
-      }
-    }
-
-    private void resumeIfDone() {
-      if (suspended && !shiftHeld && !buttonHeld) {
-        suspended = false;
-        run.resumeMouse();
-      }
-    }
   }
 
   /**
@@ -871,7 +813,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
       }
     });
     installMenu(current.view);
-    installLinksAndSelection(current);
+    installLinks(current.view);
     installReconnect(current.view);
     installFileDrops(current.view);
     content.getChildren().setAll(current.view);
@@ -1059,10 +1001,6 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
      */
     private Thread opener;
     /**
-     * The output of the session, once it is open.
-     */
-    private volatile ProgramOutput output;
-    /**
      * Must stay last: creating it calls {@link #open} on another thread, which uses the other fields.
      */
     private final TerminalView view = new TerminalView(this::open);
@@ -1101,29 +1039,8 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         showForwardProblems(this);
         openRequestedFiles(this);
       });
-      var watched = new ProgramOutput(withFinalMessage(opened),
+      return new ProgramOutput(withFinalMessage(opened),
           text -> Platform.runLater(() -> copyText(text)));
-      output = watched;
-      return watched;
-    }
-
-    /**
-     * Returns false if the session is not open.
-     */
-    private boolean suspendMouse() {
-      var current = output;
-      if (current == null) {
-        return false;
-      }
-      current.suspendMouse();
-      return true;
-    }
-
-    private void resumeMouse() {
-      var current = output;
-      if (current != null) {
-        current.resumeMouse();
-      }
     }
 
     private synchronized boolean isCancelled() {

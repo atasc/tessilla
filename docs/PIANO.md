@@ -329,12 +329,12 @@ processi attivi.
   (`TerminalLinks`); se una versione futura lo cambia, i link restano solo dove li trova GhosttyFX. Gli altri link (`file:`, `ssh:`…) non si aprono, perché un
   programma potrebbe usarli per aprire file locali o avviare programmi. Sopra un link, il tasto destro
   offre anche **Apri link** e **Copia link**.
-- **Programmi che usano il mouse** (Claude Code, `vim`, `htop`…): finché si tiene premuto `Maiusc`, il mouse
-  torna al terminale e si può selezionare testo. La selezione che il programma disegna da sé, senza
-  `Maiusc`, è sua: **Copia** non la vede, ma il programma può copiarla con OSC 52. Il programma non riceve
-  quei clic. Al rilascio di `Maiusc`, o del tasto del mouse se è ancora premuto, il programma ritrova la
-  sua modalità. GhosttyFX non ha questa funzione: Tessilla disattiva per un momento il mouse nel terminale
-  e lo riattiva, tra una sequenza e l'altra dell'output (`ProgramOutput`).
+- **Programmi che usano il mouse** (Claude Code, `vim`, `htop`…): con `Maiusc` il mouse resta
+  al terminale: si seleziona testo e si aprono i link, e il programma non riceve quei clic. Una selezione
+  iniziata così continua fino al rilascio del tasto del mouse, anche senza `Maiusc`. Lo fa GhosttyFX dalla
+  0.1.244; un programma può però chiedere per sé anche `Maiusc` (XTSHIFTESCAPE). La selezione che il
+  programma disegna da sé, senza `Maiusc`, è sua: **Copia** non la vede, ma il programma può copiarla con
+  OSC 52.
 - **Copia chiesta dal programma** (OSC 52), per esempio il tasto `c` del login di Claude Code: il testo va
   negli appunti, al massimo 1 MiB. Le richieste di leggere gli appunti non ricevono risposta, e una
   richiesta vuota non li svuota.

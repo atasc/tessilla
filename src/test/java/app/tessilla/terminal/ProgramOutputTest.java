@@ -126,16 +126,15 @@ class ProgramOutputTest {
   void findsCommandsAfterLongRunsOfTextAndAcrossBlocks() throws Exception {
     var stream = output.output();
     var line = "x".repeat(BlockStream.BUFFER_BYTES - 1) + "\033[32mverde\033[0m\r\n";
-    var text = line + "😀" + "a".repeat(512) + osc52("c", "copiato") + "\007\033[?1002h";
+    var text = line + "😀" + "a".repeat(512) + osc52("c", "copiato") + "\007";
     send(text);
     expect(stream, text);
     assertEquals(List.of("copiato"), copied);
 
     send("abc\033[");
     expect(stream, "abc\033[");
-    output.suspendMouse();
     send("m" + line);
-    expect(stream, "m\033[?1000l" + line);
+    expect(stream, "m" + line);
     output.close();
     assertEquals(-1, stream.read());
   }
@@ -187,69 +186,6 @@ class ProgramOutputTest {
     send(text);
     expect(stream, text);
     assertEquals(List.of("ok"), copied, "only the last one is valid");
-  }
-
-  @Test
-  void givesTheMouseBackOnlyBetweenTwoSequences() throws Exception {
-    var stream = output.output();
-    // Without a mode chosen by the program, there is nothing to do.
-    output.suspendMouse();
-    output.resumeMouse();
-    send("\033[?1002h\033[?1006h");
-    expect(stream, "\033[?1002h\033[?1006h");
-
-    output.suspendMouse();
-    expect(stream, "\033[?1000l");
-    // A second request while suspended changes nothing.
-    output.suspendMouse();
-    send("x");
-    expect(stream, "x");
-    output.resumeMouse();
-    expect(stream, "\033[?1002h");
-
-    // In the middle of a sequence, the change waits for its end.
-    send("\033[3");
-    expect(stream, "\033[3");
-    output.suspendMouse();
-    send("1mrosso\033[0m");
-    expect(stream, "1m\033[?1000lrosso\033[0m");
-    // Inside a character of more than one byte too.
-    var accented = "è".getBytes(StandardCharsets.UTF_8);
-    pieces.add(new byte[]{accented[0]});
-    expect(stream, "");
-    assertEquals((byte) accented[0], (byte) stream.read());
-    output.resumeMouse();
-    pieces.add(new byte[]{accented[1]});
-    assertEquals((byte) accented[1], (byte) stream.read());
-    expect(stream, "\033[?1002h");
-  }
-
-  @Test
-  void followsTheModeThatTheProgramChoosesLast() throws Exception {
-    var stream = output.output();
-    send("\033[?1000h");
-    expect(stream, "\033[?1000h");
-    output.suspendMouse();
-    expect(stream, "\033[?1000l");
-    // The program changes mode meanwhile: it has the mouse again, and keeps it.
-    send("\033[?1003h");
-    expect(stream, "\033[?1003h");
-    output.resumeMouse();
-    output.suspendMouse();
-    expect(stream, "\033[?1000l");
-    output.resumeMouse();
-    expect(stream, "\033[?1003h");
-
-    // A full reset, or a program that stops using the mouse, leaves nothing to restore.
-    send("\033c");
-    expect(stream, "\033c");
-    output.suspendMouse();
-    output.resumeMouse();
-    send("\033[?9h\033[?1000;1006l");
-    expect(stream, "\033[?9h\033[?1000;1006l");
-    output.suspendMouse();
-    send("fine");
-    expect(stream, "fine");
   }
 
   @Test
