@@ -14,6 +14,7 @@ import app.tessilla.workspace.SavedWorkspace;
 import app.tessilla.workspace.TabId;
 import app.tessilla.workspace.TabState;
 import app.tessilla.workspace.Workspace;
+import io.github.vlaaad.ghosttyfx.Progress;
 import javafx.css.PseudoClass;
 import javafx.event.EventHandler;
 import javafx.geometry.Pos;
@@ -40,6 +41,7 @@ import java.nio.file.Files;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -59,6 +61,10 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
    * How far from the corner of a new window is the point where a tab was dropped to open it.
    */
   private static final double NEW_WINDOW_GRIP = 40;
+  /**
+   * Nanoseconds between two notifications of a terminal on the desktop.
+   */
+  private static final long NOTICE_PAUSE = 10_000_000_000L;
   private static final Logger LOG = LoggerFactory.getLogger(WorkspaceView.class);
   private static final PseudoClass SELECTED_PAGE = PseudoClass.getPseudoClass("selected");
 
@@ -90,6 +96,12 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
   private Workspace workspace = Workspace.EMPTY;
   private Runnable onChange = () -> {
   };
+  private BiConsumer<String, String> desktopNotice = (_, _) -> {
+  };
+  /**
+   * When the desktop last showed a notification of each terminal.
+   */
+  private final Map<PaneId, Long> lastNotices = new HashMap<>();
   private FileTools fileTools;
   /**
    * Null if there can be only one window.
@@ -790,7 +802,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
   private void updateTabs() {
     var page = previewed == null ? shownPage : null;
     tabBar.update(workspace.tabs(), page == null ? shownTab() : Optional.empty(), this::titleOf,
-        this::alertOf);
+        this::alertOf, this::progressOf);
     for (var each : pages) {
       each.header.pseudoClassStateChanged(SELECTED_PAGE, each == page);
     }
@@ -812,6 +824,38 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         .filter(frame -> !frame.terminal().alertProperty().get().isEmpty())
         .map(frame -> (several ? frame.title() + ": " : "") + frame.terminal().alertProperty().get())
         .collect(Collectors.joining("\n"));
+  }
+
+  /**
+   * The progress of the active pane of a tab, or of the first one that has it, or null.
+   */
+  private Progress progressOf(TabState tab) {
+    return Stream.concat(Stream.of(tab.focused()), tab.root().panes())
+        .map(pane -> frames.get(pane).terminal().progressProperty().get())
+        .filter(Objects::nonNull).findFirst().orElse(null);
+  }
+
+  /**
+   * Changes what shows a notification on the desktop, given its title and its text. At first, nothing.
+   */
+  public void setDesktopNotice(BiConsumer<String, String> action) {
+    desktopNotice = action;
+  }
+
+  /**
+   * While another application is in use, the mark on the tab may be out of sight. A program that
+   * insists does not fill the desktop: one notification for each terminal in a while.
+   */
+  private void onNotification(PaneId pane, String text) {
+    if (!frames.containsKey(pane) || Window.getWindows().stream().anyMatch(Window::isFocused)) {
+      return;
+    }
+    long now = System.nanoTime();
+    var last = lastNotices.get(pane);
+    if (last == null || now - last > NOTICE_PAUSE) {
+      lastNotices.put(pane, now);
+      desktopNotice.accept(frames.get(pane).title(), text);
+    }
   }
 
   private void onAlert(PaneId pane) {
@@ -850,7 +894,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
   }
 
   private void addFrame(PaneId pane, TerminalSession.Factory factory, TerminalPane terminal) {
-    var frame = new PaneFrame(pane, factory, terminal, this::updateTabs, () -> onAlert(pane),
+    var frame = new PaneFrame(pane, factory, terminal, this::updateTabs, () -> onAlert(pane), this::updateTabs,
         new PaneFrame.Actions(() -> toggleFiles(pane), () -> toggleForwards(pane),
             () -> toggleFileManager(pane)));
     frames.put(pane, frame);
@@ -861,6 +905,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         apply(workspace.focus(pane));
       }
     });
+    terminal.setOnNotification(text -> onNotification(pane, text));
     terminal.setOnMenuRequest(event ->
         showMenu(terminalMenu(pane), terminal, event.getScreenX(), event.getScreenY()));
     frame.menuButton().setOnAction(_ ->
@@ -883,6 +928,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     var closed = frames.keySet().stream().filter(pane -> !open.contains(pane)).toList();
     for (var pane : closed) {
       var frame = frames.remove(pane);
+      lastNotices.remove(pane);
       onRemoved.accept(frame);
       frame.release();
       area.remove(frame);

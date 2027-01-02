@@ -265,6 +265,11 @@ public final class TessillaApp extends Application {
     workspace.setFileTools(fileTools);
     workspace.setTextPrompt(commands::ask);
     workspace.setWindows(windows);
+    workspace.setDesktopNotice((title, text) -> {
+      if (settings.desktopNotices()) {
+        DesktopNotices.show(title, text);
+      }
+    });
     workspace.addMenuButton(FontAwesomeSolid.PLUG, tr("connectionsMenu.open"),
         connections(workspace)::items);
     workspace.addMenuButton(FontAwesomeSolid.TH_LARGE, tr("layoutsMenu.open"), layouts(stage, workspace)::items);

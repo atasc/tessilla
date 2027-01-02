@@ -40,7 +40,7 @@ public final class SettingsStore {
   private record Contents(int version, String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
                           Theme theme, ColorSettings colors, Map<String, String> shortcuts, int transfers,
                           Language language, boolean confirmClose, EditorSettings editors,
-                          boolean checkUpdates, boolean nativeWindow) {
+                          boolean checkUpdates, boolean nativeWindow, boolean desktopNotices) {
   }
 
   private static final JsonMapper JSON = JsonMapper.builder()
@@ -109,6 +109,9 @@ public final class SettingsStore {
         if (!object.has("nativeWindow")) {
           object.put("nativeWindow", true);
         }
+        if (!object.has("desktopNotices")) {
+          object.put("desktopNotices", true);
+        }
         if (!object.has("editors")) {
           object.set("editors", JSON.valueToTree(EditorSettings.DEFAULT));
         }
@@ -121,7 +124,7 @@ public final class SettingsStore {
           contents.restoreLayout(), contents.theme(),
           contents.colors(), readShortcuts(contents.shortcuts()), contents.transfers(),
           contents.language(), contents.confirmClose(), contents.editors(), contents.checkUpdates(),
-          contents.nativeWindow());
+          contents.nativeWindow(), contents.desktopNotices());
     } catch (JacksonException | IllegalArgumentException | NullPointerException e) {
       throw new IOException(tr("settingsStore.invalid", source), e);
     }
@@ -152,7 +155,7 @@ public final class SettingsStore {
         settings.fontSize(), settings.lockMinutes(), settings.restoreLayout(), settings.theme(),
         settings.colors(), shortcuts, settings.transfers(),
         settings.language(), settings.confirmClose(), settings.editors(), settings.checkUpdates(),
-        settings.nativeWindow()));
+        settings.nativeWindow(), settings.desktopNotices()));
   }
 
   /**

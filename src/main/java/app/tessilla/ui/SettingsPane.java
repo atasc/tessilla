@@ -48,6 +48,7 @@ public final class SettingsPane extends BorderPane {
   private final CheckBox restoreLayout = new CheckBox(tr("settingsPane.restore"));
   private final CheckBox confirmClose = new CheckBox(tr("settingsPane.confirmClose"));
   private final CheckBox checkUpdates = new CheckBox(tr("settingsPane.checkUpdates"));
+  private final CheckBox desktopNotices = new CheckBox(tr("settingsPane.desktopNotices"));
   private final CheckBox nativeWindow = new CheckBox(tr("settingsPane.nativeWindow"));
   private final Map<Command, TextField> shortcutFields = new TreeMap<>();
   private final Map<Command, Shortcut> shortcuts = new TreeMap<>();
@@ -84,6 +85,9 @@ public final class SettingsPane extends BorderPane {
     row(general, "", restoreLayout);
     row(general, "", confirmClose);
     row(general, "", checkUpdates);
+    if (DesktopNotices.available()) {
+      row(general, "", desktopNotices);
+    }
     var nativeWindowNote = new Label(tr("settingsPane.nativeWindowNote"));
     nativeWindowNote.getStyleClass().add("settings-note");
     nativeWindowNote.setWrapText(true);
@@ -142,6 +146,7 @@ public final class SettingsPane extends BorderPane {
     restoreLayout.setId("settings-restore");
     confirmClose.setId("settings-confirm-close");
     checkUpdates.setId("settings-check-updates");
+    desktopNotices.setId("settings-desktop-notices");
     nativeWindow.setId("settings-native-window");
     load(current);
   }
@@ -192,6 +197,7 @@ public final class SettingsPane extends BorderPane {
     restoreLayout.setSelected(settings.restoreLayout());
     confirmClose.setSelected(settings.confirmClose());
     checkUpdates.setSelected(settings.checkUpdates());
+    desktopNotices.setSelected(settings.desktopNotices());
     nativeWindow.setSelected(settings.nativeWindow());
     shortcuts.clear();
     shortcuts.putAll(settings.shortcuts());
@@ -258,6 +264,7 @@ public final class SettingsPane extends BorderPane {
         .withLanguage(language.getValue())
         .withConfirmClose(confirmClose.isSelected())
         .withCheckUpdates(checkUpdates.isSelected())
+        .withDesktopNotices(desktopNotices.isSelected())
         .withNativeWindow(nativeWindow.isSelected());
   }
 

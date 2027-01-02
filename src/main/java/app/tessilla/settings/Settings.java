@@ -20,11 +20,12 @@ import static app.tessilla.i18n.Texts.tr;
  * @param confirmClose  whether to ask before closing a pane, tab or window with an active program or connection
  * @param editors       how remote files are edited
  * @param checkUpdates  whether to ask GitHub, when Tessilla starts, if a newer version was published
+ * @param desktopNotices whether the desktop shows the notifications of the programs while Tessilla is not in use
  */
 public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
                        Theme theme, ColorSettings colors, Map<Command, Shortcut> shortcuts, int transfers,
                        Language language, boolean confirmClose, EditorSettings editors, boolean checkUpdates,
-                       boolean nativeWindow) {
+                       boolean nativeWindow, boolean desktopNotices) {
 
   public static final int MIN_FONT_SIZE = 8;
   public static final int MAX_FONT_SIZE = 40;
@@ -60,7 +61,7 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
   public Settings(String fontFamily, int fontSize, int lockMinutes, boolean restoreLayout,
                   Theme theme, Map<Command, Shortcut> shortcuts) {
     this(fontFamily, fontSize, lockMinutes, restoreLayout, theme, ColorSettings.DEFAULT, shortcuts,
-        DEFAULT_TRANSFERS, Language.SYSTEM, true, EditorSettings.DEFAULT, true, true);
+        DEFAULT_TRANSFERS, Language.SYSTEM, true, EditorSettings.DEFAULT, true, true, true);
   }
 
   public Settings {
@@ -94,37 +95,37 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
 
   public Settings withColors(ColorSettings newColors) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, newColors, shortcuts, transfers,
-        language, confirmClose, editors, checkUpdates, nativeWindow);
+        language, confirmClose, editors, checkUpdates, nativeWindow, desktopNotices);
   }
 
   public Settings withTransfers(int newTransfers) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, newTransfers,
-        language, confirmClose, editors, checkUpdates, nativeWindow);
+        language, confirmClose, editors, checkUpdates, nativeWindow, desktopNotices);
   }
 
   public Settings withLanguage(Language newLanguage) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-        newLanguage, confirmClose, editors, checkUpdates, nativeWindow);
+        newLanguage, confirmClose, editors, checkUpdates, nativeWindow, desktopNotices);
   }
 
   public Settings withEditors(EditorSettings newEditors) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-        language, confirmClose, newEditors, checkUpdates, nativeWindow);
+        language, confirmClose, newEditors, checkUpdates, nativeWindow, desktopNotices);
   }
 
   public Settings withShortcuts(Map<Command, Shortcut> newShortcuts) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, newShortcuts, transfers,
-        language, confirmClose, editors, checkUpdates, nativeWindow);
+        language, confirmClose, editors, checkUpdates, nativeWindow, desktopNotices);
   }
 
   public Settings withConfirmClose(boolean newConfirmClose) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-        language, newConfirmClose, editors, checkUpdates, nativeWindow);
+        language, newConfirmClose, editors, checkUpdates, nativeWindow, desktopNotices);
   }
 
   public Settings withCheckUpdates(boolean newCheckUpdates) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-        language, confirmClose, editors, newCheckUpdates, nativeWindow);
+        language, confirmClose, editors, newCheckUpdates, nativeWindow, desktopNotices);
   }
 
   /**
@@ -133,7 +134,12 @@ public record Settings(String fontFamily, int fontSize, int lockMinutes, boolean
    */
   public Settings withNativeWindow(boolean newNativeWindow) {
     return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
-        language, confirmClose, editors, checkUpdates, newNativeWindow);
+        language, confirmClose, editors, checkUpdates, newNativeWindow, desktopNotices);
+  }
+
+  public Settings withDesktopNotices(boolean newDesktopNotices) {
+    return new Settings(fontFamily, fontSize, lockMinutes, restoreLayout, theme, colors, shortcuts, transfers,
+        language, confirmClose, editors, checkUpdates, nativeWindow, newDesktopNotices);
   }
 
   public static Map<Command, Shortcut> defaultShortcuts() {

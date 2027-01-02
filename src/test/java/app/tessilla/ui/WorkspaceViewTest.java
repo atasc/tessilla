@@ -703,6 +703,58 @@ class WorkspaceViewTest {
     awaitAlert(first, "");
   }
 
+  @Test
+  void notificationsReachTheDesktopOnlyWhileTessillaIsNotInUse() throws Exception {
+    var notices = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    run(() -> view.setDesktopNotice((title, text) -> notices.add(title + "|" + text)));
+    var pane = focused();
+    run(view::newTab);
+    awaitSessions(2);
+    assertTrue(Fx.waitUntil(() -> get(stage::isFocused), 5_000), "the window of the test is not active");
+    sendLine(pane, "printf '\\033]777;notify;;Uno\\007'");
+    awaitAlert(tabOf(pane), "Uno");
+    assertEquals(List.of(), notices);
+
+    run(stage::hide);
+    sendLine(pane, "printf '\\033]777;notify;;Due\\007'");
+    awaitAlert(tabOf(pane), "Due");
+    assertEquals(List.of(Fx.call(() -> view.frame(pane).title()) + "|Due"), notices);
+    // A program that insists is shown on the tab only.
+    sendLine(pane, "printf '\\033]777;notify;;Tre\\007'");
+    awaitAlert(tabOf(pane), "Tre");
+    assertEquals(1, notices.size());
+    run(stage::show);
+  }
+
+  @Test
+  void aTabShowsTheProgressOfItsProgram() throws Exception {
+    var pane = focused();
+    var tab = tabOf(pane);
+    assertEquals("", progressOn(tab));
+    sendLine(pane, "printf '\\033]9;4;1;45\\007'");
+    awaitProgress(tab, "45%");
+    save("tab-progress");
+    split(Side.RIGHT);
+    assertEquals("45%", progressOn(tab), "the active pane has none");
+    sendLine(focused(), "printf '\\033]9;4;3\\007'");
+    awaitProgress(tab, "…");
+    sendLine(focused(), "printf '\\033]9;4;2;80\\007'");
+    awaitProgress(tab, "80%");
+    save("tab-progress-failed");
+    sendLine(focused(), "printf '\\033]9;4;0\\007'");
+    awaitProgress(tab, "45%");
+    // Without news, as from a program that was killed.
+    assertTrue(Fx.waitUntil(() -> progressOn(tab).isEmpty(), 20_000), () -> "progress: " + progressOn(tab));
+  }
+
+  private String progressOn(TabId tab) {
+    return get(() -> view.tabBar().progressOn(tab));
+  }
+
+  private void awaitProgress(TabId tab, String text) throws Exception {
+    assertTrue(Fx.waitUntil(() -> progressOn(tab).equals(text), 15_000), () -> "progress: " + progressOn(tab));
+  }
+
   private String alertOn(TabId tab) {
     return get(() -> view.tabBar().alertOn(tab));
   }
@@ -1286,7 +1338,7 @@ class WorkspaceViewTest {
     // The other settings still reach the terminals of the host.
     run(() -> view.apply(new Settings("", 20, 15, true, Theme.LIGHT,
         app.tessilla.settings.ColorSettings.DEFAULT.withScheme(general).withPalette(true, false), Map.of(), Settings.DEFAULT_TRANSFERS,
-        Settings.DEFAULT.language(), true, app.tessilla.settings.EditorSettings.DEFAULT, true, true)));
+        Settings.DEFAULT.language(), true, app.tessilla.settings.EditorSettings.DEFAULT, true, true, true)));
     assertBackground(own.background(), host);
     assertBackground(general.background(), local);
     assertEquals(20, Fx.call(() -> terminalOf(host).getFont().getSize()));

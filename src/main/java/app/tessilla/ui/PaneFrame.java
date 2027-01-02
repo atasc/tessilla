@@ -46,16 +46,18 @@ final class PaneFrame extends BorderPane {
   /**
    * @param onTitleChange called when the title changes, until {@link #release}
    * @param onAlert       called when the program calls the user, or the user has seen it, until then
+   * @param onProgress    called when the progress of the program changes, until then
    * @param actions       what the buttons of the header do, or null for a frame without them
    */
   PaneFrame(PaneId paneId, TerminalSession.Factory factory, TerminalPane terminal, Runnable onTitleChange,
-            Runnable onAlert, Actions actions) {
+            Runnable onAlert, Runnable onProgress, Actions actions) {
     this.paneId = paneId;
     this.factory = factory;
     this.terminal = terminal;
 
     changes = terminal.titleProperty().subscribe((_, _) -> onTitleChange.run())
-        .and(terminal.alertProperty().subscribe((_, _) -> onAlert.run()));
+        .and(terminal.alertProperty().subscribe((_, _) -> onAlert.run()))
+        .and(terminal.progressProperty().subscribe((_, _) -> onProgress.run()));
     title.textProperty().bind(terminal.titleProperty()
         .map(text -> text.isEmpty() ? tr("paneFrame.terminal") : text));
     title.setMaxWidth(Double.MAX_VALUE);

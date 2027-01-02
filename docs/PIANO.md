@@ -351,6 +351,12 @@ processi attivi.
   sul suo tab compare una campanella, e il testo si legge passandoci sopra. Solo se il terminale non è in
   vista, o la finestra non è quella attiva; sparisce appena lo si guarda. Il testo viene dal programma:
   sta su una riga, è limitato a 300 caratteri e non contiene caratteri di controllo.
+  Se non si sta usando nessuna finestra di Tessilla, la notifica (non la campanella) compare anche sul
+  desktop, al massimo una ogni 10 secondi per terminale; si disattiva dalle preferenze. Solo su Linux,
+  con `notify-send` (`DesktopNotices`).
+- **Avanzamento dei programmi:** se un programma lo comunica (OSC 9;4), il tab mostra la percentuale, o
+  `…` se non è nota, in rosso dopo un errore. Con più pannelli vale quello attivo, se ne ha uno. Dopo 15
+  secondi senza notizie sparisce, come in Ghostty: un programma interrotto non lo toglie.
 - Conferma prima di chiudere un pannello, un tab o la finestra con programmi in esecuzione. Il
   controllo cerca processi figli della shell, anche in background. Non rileva i programmi avviati
   con `exec`, che sostituiscono la shell.

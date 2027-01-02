@@ -152,6 +152,23 @@ class SettingsTest {
   }
 
   @Test
+  void savesWhetherToShowNotificationsOnTheDesktop() throws Exception {
+    var file = Files.writeString(directory.resolve("settings.json"),
+        "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":20,\"lockMinutes\":7,\"restoreLayout\":false,"
+            + "\"theme\":\"DARK\",\"shortcuts\":{}}");
+    var store = new SettingsStore(file);
+    var loaded = store.load();
+    assertTrue(loaded.desktopNotices(), "files saved before the choice existed show them");
+    assertTrue(Settings.DEFAULT.desktopNotices());
+    var off = loaded.withDesktopNotices(false);
+    store.save(off);
+    assertEquals(off, store.load());
+    assertFalse(off.withCheckUpdates(false).withConfirmClose(false).withTransfers(3).withLanguage(Language.ENGLISH)
+        .withColors(ColorSettings.DEFAULT).withShortcuts(Settings.defaultShortcuts()).withNativeWindow(false)
+        .withEditors(EditorSettings.DEFAULT).desktopNotices(), "lost with the other changes");
+  }
+
+  @Test
   void savesWhetherToUseTheNativeWindow() throws Exception {
     var file = Files.writeString(directory.resolve("settings.json"),
         "{\"version\":1,\"fontFamily\":\"\",\"fontSize\":20,\"lockMinutes\":7,\"restoreLayout\":false,"

@@ -90,6 +90,16 @@ class SettingsPaneTest {
     assertTrue(Fx.call(confirm::isSelected));
   }
 
+  @Test
+  void choosesWhetherTheDesktopShowsNotifications() throws Exception {
+    org.junit.jupiter.api.Assumptions.assumeTrue(DesktopNotices.available());
+    var notices = Fx.call(() -> (CheckBox) pane.lookup("#settings-desktop-notices"));
+    assertTrue(Fx.call(notices::isSelected));
+    run(() -> notices.setSelected(false));
+    click("save-settings");
+    assertFalse(saved.desktopNotices());
+  }
+
   /**
    * Otherwise the synchronization could replace what the user is writing.
    */

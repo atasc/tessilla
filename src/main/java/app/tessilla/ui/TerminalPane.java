@@ -9,17 +9,21 @@ import app.tessilla.ssh.PortForwards;
 import app.tessilla.terminal.*;
 import app.tessilla.terminal.UserPrompts.Prompt;
 import io.github.vlaaad.ghosttyfx.Terminal;
+import io.github.vlaaad.ghosttyfx.Progress;
 import io.github.vlaaad.ghosttyfx.TerminalLinkMatcher;
 import io.github.vlaaad.ghosttyfx.TerminalState;
 import io.github.vlaaad.ghosttyfx.TerminalView;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
+import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.event.EventTarget;
@@ -63,6 +67,16 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
   private final TerminalSession.Factory factory;
   private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper("");
   private final ReadOnlyStringWrapper alert = new ReadOnlyStringWrapper("");
+  private final ReadOnlyObjectWrapper<Progress> progress = new ReadOnlyObjectWrapper<>();
+  /**
+   * A program that is killed does not remove its progress: without news, it goes away, as in Ghostty.
+   */
+  private final PauseTransition progressEnd = new PauseTransition(Duration.seconds(15));
+  /**
+   * Receives the text of each notification of the program.
+   */
+  private Consumer<String> onNotification = _ -> {
+  };
 
   /**
    * The text of a notification comes from the program: it must fit in a tooltip.
@@ -136,6 +150,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     openingText.setTextAlignment(TextAlignment.CENTER);
     cancelOpening.setId("session-cancel");
     cancelOpening.setOnAction(_ -> cancelOpening());
+    progressEnd.setOnFinished(_ -> progress.set(null));
     openingClock.setCycleCount(Animation.INDEFINITE);
     setCenter(content);
     getStylesheets().add(TerminalPane.class.getResource("terminal-pane.css").toExternalForm());
@@ -494,6 +509,17 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
   }
 
   /**
+   * How far the program says it is, or null.
+   */
+  ReadOnlyObjectProperty<Progress> progressProperty() {
+    return progress.getReadOnlyProperty();
+  }
+
+  void setOnNotification(Consumer<String> action) {
+    onNotification = action;
+  }
+
+  /**
    * The user has seen the terminal.
    */
   void clearAlert() {
@@ -827,6 +853,7 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
   public void close() {
     closed = true;
     openingClock.stop();
+    progressEnd.stop();
     hideFiles();
     hideForwards();
     run.close();
@@ -856,7 +883,18 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
     });
     current.view.setOnNotification(notification -> {
       if (current == run) {
-        alert.set(alertText(notification.title(), notification.body()));
+        var text = alertText(notification.title(), notification.body());
+        alert.set(text);
+        onNotification.accept(text);
+      }
+    });
+    progress.set(null);
+    // Also when the program repeats the same value, which is no change but is news.
+    current.view.progressProperty().subscribe(() -> {
+      var value = current.view.getProgress();
+      if (current == run) {
+        progress.set(value);
+        progressEnd.playFromStart();
       }
     });
     installMenu(current.view);

@@ -2,6 +2,7 @@ package app.tessilla.ui;
 
 import app.tessilla.workspace.TabId;
 import app.tessilla.workspace.TabState;
+import io.github.vlaaad.ghosttyfx.Progress;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -35,6 +36,8 @@ import static app.tessilla.i18n.Texts.tr;
 final class TabBar extends HBox {
 
   private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
+  private static final PseudoClass FAILED = PseudoClass.getPseudoClass("failed");
+  private static final PseudoClass PAUSED = PseudoClass.getPseudoClass("paused");
   private static final PseudoClass DROP_INTO = PseudoClass.getPseudoClass("drop-into");
 
   private final Map<TabId, Header> headers = new HashMap<>();
@@ -86,10 +89,11 @@ final class TabBar extends HBox {
   }
 
   /**
-   * @param alert what the programs of a tab said to call the user, or an empty string
+   * @param alert    what the programs of a tab said to call the user, or an empty string
+   * @param progress how far the program of a tab is, or null
    */
   void update(List<TabState> tabs, Optional<TabId> shown, Function<TabState, String> title,
-              Function<TabState, String> alert) {
+              Function<TabState, String> alert, Function<TabState, Progress> progress) {
     order = tabs.stream().map(TabState::id).toList();
     headers.keySet().retainAll(order);
     for (var tab : tabs) {
@@ -100,6 +104,7 @@ final class TabBar extends HBox {
       });
       header.title.setText(title.apply(tab));
       header.setAlert(alert.apply(tab));
+      header.setProgress(progress.apply(tab));
       header.pseudoClassStateChanged(SELECTED, shown.equals(Optional.of(tab.id())));
     }
     showHeaders();
@@ -179,6 +184,13 @@ final class TabBar extends HBox {
     return headers.get(id).alert();
   }
 
+  /**
+   * The progress written on a tab, or an empty string if there is none.
+   */
+  String progressOn(TabId id) {
+    return headers.get(id).progress.getText();
+  }
+
   Optional<TabId> tabAt(double sceneX, double sceneY) {
     return order.stream()
         .filter(id -> {
@@ -251,6 +263,7 @@ final class TabBar extends HBox {
 
     private final TabId tabId;
     private final Label title = new Label();
+    private final Label progress = new Label();
     private final Button close = new Button("×");
     /**
      * Shown over the whole header while a program calls the user.
@@ -265,7 +278,11 @@ final class TabBar extends HBox {
       close.setFocusTraversable(false);
       close.setMinWidth(USE_PREF_SIZE);
       close.setAccessibleText(tr("tabBar.closeTab"));
-      getChildren().addAll(title, close);
+      progress.getStyleClass().add("tab-progress");
+      progress.setMinWidth(USE_PREF_SIZE);
+      progress.setManaged(false);
+      progress.setVisible(false);
+      getChildren().addAll(title, progress, close);
       getStyleClass().add("tab-header");
       setAlignment(Pos.CENTER_LEFT);
     }
@@ -295,6 +312,18 @@ final class TabBar extends HBox {
         title.setGraphic(Icons.icon(FontAwesomeSolid.BELL, "tab-alert"));
       }
       setAccessibleHelp(text.isEmpty() ? null : text);
+    }
+
+    private void setProgress(Progress value) {
+      progress.setVisible(value != null);
+      progress.setManaged(value != null);
+      progress.setText(switch (value) {
+        case null -> "";
+        case Progress.Determinate(_, int percentage) -> percentage + "%";
+        case Progress.Indeterminate(var state) -> state == Progress.State.FAILED ? "!" : "…";
+      });
+      progress.pseudoClassStateChanged(FAILED, value != null && value.state() == Progress.State.FAILED);
+      progress.pseudoClassStateChanged(PAUSED, value != null && value.state() == Progress.State.PAUSED);
     }
 
     /**

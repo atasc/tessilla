@@ -52,6 +52,20 @@
   -fx-icon-size: 13px;
 }
 
+/* How far the program in the tab is. */
+.tab-header > .label.tab-progress {
+  -fx-text-fill: -tessilla-frame-accent;
+  -fx-padding: 0 2 0 6;
+}
+
+.tab-header > .label.tab-progress:paused {
+  -fx-text-fill: -tessilla-frame-text-muted;
+}
+
+.tab-header > .label.tab-progress:failed {
+  -fx-text-fill: -tessilla-error-text;
+}
+
 /* Where a dragged tab would go: a bar in the gap between two tabs, taller than them. */
 .tab-gap-marker {
   -fx-background-color: -tessilla-frame-accent;
