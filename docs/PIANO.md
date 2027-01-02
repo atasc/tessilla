@@ -347,6 +347,10 @@ processi attivi.
 - **Nome del tab:** quello scelto rinominandolo; altrimenti il nome della connessione, per gli host
   salvati e per quelli rapidi, e il titolo scritto dal programma per i terminali locali, che un nome
   non ce l'hanno. Con più pannelli, il nome è seguito dal loro numero.
+- **Avvisi dei programmi:** quando un programma suona la campanella o manda una notifica (OSC 9 o 777),
+  sul suo tab compare una campanella, e il testo si legge passandoci sopra. Solo se il terminale non è in
+  vista, o la finestra non è quella attiva; sparisce appena lo si guarda. Il testo viene dal programma:
+  sta su una riga, è limitato a 300 caratteri e non contiene caratteri di controllo.
 - Conferma prima di chiudere un pannello, un tab o la finestra con programmi in esecuzione. Il
   controllo cerca processi figli della shell, anche in background. Non rileva i programmi avviati
   con `exec`, che sostituiscono la shell.

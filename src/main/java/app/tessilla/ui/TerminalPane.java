@@ -4,6 +4,7 @@ import app.tessilla.files.FileNames;
 import app.tessilla.files.FileSource;
 import app.tessilla.files.FilesException;
 import app.tessilla.files.OperationLog;
+import app.tessilla.files.RemoteFile;
 import app.tessilla.ssh.PortForwards;
 import app.tessilla.terminal.*;
 import app.tessilla.terminal.UserPrompts.Prompt;
@@ -46,6 +47,8 @@ import java.net.URI;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static app.tessilla.i18n.Texts.tr;
 
@@ -59,7 +62,12 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
 
   private final TerminalSession.Factory factory;
   private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper("");
+  private final ReadOnlyStringWrapper alert = new ReadOnlyStringWrapper("");
 
+  /**
+   * The text of a notification comes from the program: it must fit in a tooltip.
+   */
+  private static final int MAX_ALERT = 300;
   private static final double SIDE_WIDTH = 0.45;
   private static final double FORWARDS_WIDTH = 560;
   private static final double FORWARDS_HEIGHT = 520;
@@ -478,6 +486,34 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
   }
 
   /**
+   * What the program said to call the user, with the bell or a notification, or an empty string. It
+   * stays until {@link #clearAlert}.
+   */
+  ReadOnlyStringProperty alertProperty() {
+    return alert.getReadOnlyProperty();
+  }
+
+  /**
+   * The user has seen the terminal.
+   */
+  void clearAlert() {
+    alert.set("");
+  }
+
+  /**
+   * The text of a notification on one line, without characters that could disguise it.
+   */
+  static String alertText(String title, String body) {
+    var text = RemoteFile.visible(Stream.of(title, body).map(part -> part.strip().replaceAll("\\s+", " "))
+        .filter(part -> !part.isEmpty()).collect(Collectors.joining(": ")));
+    if (text.isEmpty()) {
+      return tr("terminalPane.notification");
+    }
+    return text.codePointCount(0, text.length()) <= MAX_ALERT ? text
+        : text.substring(0, text.offsetByCodePoints(0, MAX_ALERT)) + "…";
+  }
+
+  /**
    * Title set by the running program, or an empty string.
    */
   public ReadOnlyStringProperty titleProperty() {
@@ -810,6 +846,17 @@ public final class TerminalPane extends BorderPane implements AutoCloseable {
         // takes the title from the program.
         var program = text == null || text.isBlank() || text.equals(generic) ? "" : text.strip();
         title.set(factory.title().isEmpty() ? program : factory.title());
+      }
+    });
+    current.view.setOnBell(() -> {
+      // A program often rings together with its notification, which says more.
+      if (current == run && alert.get().isEmpty()) {
+        alert.set(tr("terminalPane.bell"));
+      }
+    });
+    current.view.setOnNotification(notification -> {
+      if (current == run) {
+        alert.set(alertText(notification.title(), notification.body()));
       }
     });
     installMenu(current.view);

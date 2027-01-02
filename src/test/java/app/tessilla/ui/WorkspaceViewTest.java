@@ -663,6 +663,55 @@ class WorkspaceViewTest {
   }
 
   @Test
+  void aTabShowsThatItsProgramCallsTheUser() throws Exception {
+    var pane = focused();
+    var first = tabOf(pane);
+    run(view::newTab);
+    awaitSessions(2);
+    var second = tabOf(focused());
+    assertEquals("", alertOn(first));
+    assertTrue(Fx.waitUntil(() -> get(stage::isFocused), 5_000), "the window of the test is not active");
+
+    sendLine(pane, "printf '\\a'");
+    awaitAlert(first, "Il programma ha suonato la campanella");
+    // The notification says more than the bell, which does not replace it.
+    sendLine(pane, "printf '\\033]777;notify;Claude;Aspetta una risposta\\007\\a'");
+    awaitAlert(first, "Claude: Aspetta una risposta");
+    Thread.sleep(300);
+    assertEquals("Claude: Aspetta una risposta", alertOn(first));
+    assertEquals("", alertOn(second));
+    for (var theme : List.of(Theme.LIGHT, Theme.DARK)) {
+      run(() -> themes.set(theme));
+      layout();
+      save("tab-alert-" + theme);
+    }
+
+    // Looking at the tab is enough; the program in sight does not need to call.
+    run(() -> view.apply(view.workspace().select(first)));
+    awaitAlert(first, "");
+    sendLine(pane, "printf '\\a'; echo VISTO'A'");
+    assertTrue(Fx.waitUntil(() -> occurrences(pane, "VISTOA") == 1, 15_000));
+    Thread.sleep(300);
+    assertEquals("", alertOn(first));
+
+    // A page hides the terminals, and closing it shows them again.
+    var page = Fx.call(() -> view.openPage("Pagina", new javafx.scene.layout.Pane(), () -> {
+    }));
+    sendLine(pane, "printf '\\a'");
+    awaitAlert(first, "Il programma ha suonato la campanella");
+    run(page::close);
+    awaitAlert(first, "");
+  }
+
+  private String alertOn(TabId tab) {
+    return get(() -> view.tabBar().alertOn(tab));
+  }
+
+  private void awaitAlert(TabId tab, String text) throws Exception {
+    assertTrue(Fx.waitUntil(() -> alertOn(tab).equals(text), 15_000), () -> "alert: " + alertOn(tab));
+  }
+
+  @Test
   void rightClickAlwaysOpensTheMenu() throws Exception {
     split(Side.RIGHT);
     var pane = Fx.call(() -> view.workspace().panes().findFirst().orElseThrow());

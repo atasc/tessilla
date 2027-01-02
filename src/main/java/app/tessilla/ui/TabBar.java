@@ -8,6 +8,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
@@ -15,6 +16,7 @@ import javafx.scene.layout.HeaderBar;
 import javafx.scene.layout.HeaderDragType;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -83,7 +85,11 @@ final class TabBar extends HBox {
     setMinWidth(0);
   }
 
-  void update(List<TabState> tabs, Optional<TabId> shown, Function<TabState, String> title) {
+  /**
+   * @param alert what the programs of a tab said to call the user, or an empty string
+   */
+  void update(List<TabState> tabs, Optional<TabId> shown, Function<TabState, String> title,
+              Function<TabState, String> alert) {
     order = tabs.stream().map(TabState::id).toList();
     headers.keySet().retainAll(order);
     for (var tab : tabs) {
@@ -93,6 +99,7 @@ final class TabBar extends HBox {
         return created;
       });
       header.title.setText(title.apply(tab));
+      header.setAlert(alert.apply(tab));
       header.pseudoClassStateChanged(SELECTED, shown.equals(Optional.of(tab.id())));
     }
     showHeaders();
@@ -163,6 +170,13 @@ final class TabBar extends HBox {
 
   void startRename(TabId id, String currentName) {
     headers.get(id).edit(currentName);
+  }
+
+  /**
+   * What the mark on a tab says, or an empty string if there is none.
+   */
+  String alertOn(TabId id) {
+    return headers.get(id).alert();
   }
 
   Optional<TabId> tabAt(double sceneX, double sceneY) {
@@ -238,6 +252,10 @@ final class TabBar extends HBox {
     private final TabId tabId;
     private final Label title = new Label();
     private final Button close = new Button("×");
+    /**
+     * Shown over the whole header while a program calls the user.
+     */
+    private Tooltip alert;
 
     private Header(TabId tabId) {
       this.tabId = tabId;
@@ -258,6 +276,32 @@ final class TabBar extends HBox {
 
     Button closeButton() {
       return close;
+    }
+
+    private void setAlert(String text) {
+      if (text.equals(alert == null ? "" : alert.getText())) {
+        return;
+      }
+      if (alert != null) {
+        Tooltip.uninstall(this, alert);
+        alert = null;
+        title.setGraphic(null);
+      }
+      if (!text.isEmpty()) {
+        alert = new Tooltip(text);
+        alert.setWrapText(true);
+        alert.setMaxWidth(420);
+        Tooltip.install(this, alert);
+        title.setGraphic(Icons.icon(FontAwesomeSolid.BELL, "tab-alert"));
+      }
+      setAccessibleHelp(text.isEmpty() ? null : text);
+    }
+
+    /**
+     * What the mark on the tab says, or an empty string if there is none.
+     */
+    String alert() {
+      return alert == null ? "" : alert.getText();
     }
 
     private void edit(String currentName) {

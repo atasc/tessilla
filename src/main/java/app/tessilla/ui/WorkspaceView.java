@@ -29,6 +29,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.HeaderBar;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
+import javafx.stage.Window;
 import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.slf4j.Logger;
@@ -150,6 +151,8 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     split.getStyleClass().add("workspace-split");
     getStylesheets().add(WorkspaceView.class.getResource("workspace.css").toExternalForm());
     setTop(tabBar);
+    sceneProperty().flatMap(Scene::windowProperty).flatMap(Window::focusedProperty)
+        .subscribe(_ -> clearSeenAlerts());
     setCenter(body);
     installMenuClosing();
     installDragFilters();
@@ -771,6 +774,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
       body.getChildren().setAll(page == null ? List.of(area) : List.of(area, page.content));
       frames.forEach((pane, frame) ->
           frame.setActive(shown.map(tab -> tab.focused().equals(pane)).orElse(false)));
+      clearSeenAlerts();
       updateTabs();
       // Typing in the side panel goes on, whatever the terminals do.
       if (page == null && previewed == null && !tabBar.isEditing() && (side == null || !Focus.isInside(side))) {
@@ -785,7 +789,8 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
   private void updateTabs() {
     var page = previewed == null ? shownPage : null;
-    tabBar.update(workspace.tabs(), page == null ? shownTab() : Optional.empty(), this::titleOf);
+    tabBar.update(workspace.tabs(), page == null ? shownTab() : Optional.empty(), this::titleOf,
+        this::alertOf);
     for (var each : pages) {
       each.header.pseudoClassStateChanged(SELECTED_PAGE, each == page);
     }
@@ -796,6 +801,37 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     var title = tab.name().isEmpty() ? frames.get(tab.focused()).title() : tab.name();
     long count = tab.root().panes().count();
     return count > 1 ? title + " (" + count + ")" : title;
+  }
+
+  /**
+   * What the programs of a tab said to call the user, one for each line, or an empty string.
+   */
+  private String alertOf(TabState tab) {
+    boolean several = tab.root().panes().count() > 1;
+    return tab.root().panes().map(frames::get)
+        .filter(frame -> !frame.terminal().alertProperty().get().isEmpty())
+        .map(frame -> (several ? frame.title() + ": " : "") + frame.terminal().alertProperty().get())
+        .collect(Collectors.joining("\n"));
+  }
+
+  private void onAlert(PaneId pane) {
+    clearSeenAlerts();
+    if (frames.containsKey(pane)) {
+      updateTabs();
+    }
+  }
+
+  /**
+   * A call is for who is looking elsewhere: another tab, a page or another window. A tab shown only
+   * while something is dragged over it does not count.
+   */
+  private void clearSeenAlerts() {
+    var window = getScene() == null ? null : getScene().getWindow();
+    if (window == null || !window.isFocused() || shownPage != null || previewed != null) {
+      return;
+    }
+    workspace.selectedTab().stream().flatMap(tab -> tab.visibleRoot().panes())
+        .map(frames::get).filter(Objects::nonNull).forEach(frame -> frame.terminal().clearAlert());
   }
 
   private PaneId createPane(TerminalSession.Factory factory) {
@@ -814,7 +850,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
   }
 
   private void addFrame(PaneId pane, TerminalSession.Factory factory, TerminalPane terminal) {
-    var frame = new PaneFrame(pane, factory, terminal, this::updateTabs,
+    var frame = new PaneFrame(pane, factory, terminal, this::updateTabs, () -> onAlert(pane),
         new PaneFrame.Actions(() -> toggleFiles(pane), () -> toggleForwards(pane),
             () -> toggleFileManager(pane)));
     frames.put(pane, frame);

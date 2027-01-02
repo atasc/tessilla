@@ -35,7 +35,7 @@ final class PaneFrame extends BorderPane {
   private final HBox header;
   private final Button menuButton = new Button("⋮");
   private final Label title = new Label();
-  private final Subscription titleChanges;
+  private final Subscription changes;
 
   /**
    * What the buttons of the header do, besides the menu.
@@ -45,15 +45,17 @@ final class PaneFrame extends BorderPane {
 
   /**
    * @param onTitleChange called when the title changes, until {@link #release}
+   * @param onAlert       called when the program calls the user, or the user has seen it, until then
    * @param actions       what the buttons of the header do, or null for a frame without them
    */
   PaneFrame(PaneId paneId, TerminalSession.Factory factory, TerminalPane terminal, Runnable onTitleChange,
-            Actions actions) {
+            Runnable onAlert, Actions actions) {
     this.paneId = paneId;
     this.factory = factory;
     this.terminal = terminal;
 
-    titleChanges = terminal.titleProperty().subscribe((_, _) -> onTitleChange.run());
+    changes = terminal.titleProperty().subscribe((_, _) -> onTitleChange.run())
+        .and(terminal.alertProperty().subscribe((_, _) -> onAlert.run()));
     title.textProperty().bind(terminal.titleProperty()
         .map(text -> text.isEmpty() ? tr("paneFrame.terminal") : text));
     title.setMaxWidth(Double.MAX_VALUE);
@@ -119,7 +121,7 @@ final class PaneFrame extends BorderPane {
    * Lets go of the terminal, so it can be shown elsewhere. The frame cannot be used any more.
    */
   void release() {
-    titleChanges.unsubscribe();
+    changes.unsubscribe();
     title.textProperty().unbind();
     setCenter(null);
   }

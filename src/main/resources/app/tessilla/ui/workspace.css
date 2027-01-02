@@ -46,6 +46,12 @@
   -fx-text-fill: -tessilla-frame-text-strong;
 }
 
+/* A program in the tab calls the user, with the bell or a notification. */
+.tab-header > .label > .tab-alert {
+  -fx-icon-color: -tessilla-frame-accent;
+  -fx-icon-size: 13px;
+}
+
 /* Where a dragged tab would go: a bar in the gap between two tabs, taller than them. */
 .tab-gap-marker {
   -fx-background-color: -tessilla-frame-accent;
